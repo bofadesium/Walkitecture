@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ViewMode } from "./cameras";
 import { type DoorFocus, Viewer } from "./engine";
 import type { MeshMeta, SceneResponse } from "./types";
+import { detectXrSupport, type XrMode, type XrStatus, type XrSupport } from "./xr";
 
 interface Props {
   /** Scene to show (GET /api/plans/{id}/scene or a fixture); null while loading. Drives the HUD stats. */
@@ -35,13 +36,28 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
   const [mode, setMode] = useState<ViewMode>("first-person");
   const [locked, setLocked] = useState(false);
   const [door, setDoor] = useState<DoorFocus | null>(null);
+  const [xrSupport, setXrSupport] = useState<XrSupport>({ vr: false, mr: false });
+  const [xr, setXr] = useState<XrStatus | null>(null);
+  const [xrError, setXrError] = useState<string | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
     const viewer = new Viewer(canvas);
     viewerRef.current = viewer;
     viewer.onDoorFocus = setDoor;
+    viewer.xr.onChange = (status) => {
+      setXr(status);
+      setMode(viewer.cameras.mode);
+    };
     onReady?.(viewer);
+    let alive = true;
+    // PICO Browser (and other WebXR browsers): offer the headset views it supports. The XR helper is built
+    // up front so that "Enter VR" can start the session inside the click itself.
+    void detectXrSupport().then((support) => {
+      if (!alive) return;
+      setXrSupport(support);
+      if (support.vr || support.mr) viewer.xr.prepare().catch((error: unknown) => setXrError(String(error)));
+    });
 
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -53,6 +69,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
     window.addEventListener("keydown", onKey);
     document.addEventListener("pointerlockchange", onLockChange);
     return () => {
+      alive = false;
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerlockchange", onLockChange);
       viewer.dispose();
@@ -95,6 +112,13 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
 
   const toggle = () => viewerRef.current && setMode(viewerRef.current.toggleMode());
 
+  const enterXr = (xrMode: XrMode) => {
+    setXrError(null);
+    viewerRef.current?.xr.enter(xrMode).catch((error: unknown) => {
+      setXrError(`Couldn't start ${xrMode === "vr" ? "VR" : "mixed reality"}: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  };
+
   const stats = scene
     ? `${scene.model.walls?.length ?? 0} walls · ${scene.model.rooms?.length ?? 0} rooms · ${scene.model.furniture?.length ?? 0} furniture`
     : "Loading…";
@@ -122,7 +146,33 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
           <button type="button" onClick={toggle}>
             {mode === "first-person" ? "Top-down view (T)" : "First person (T)"}
           </button>
+          {!xr && xrSupport.vr && (
+            <button type="button" onClick={() => enterXr("vr")} title="Walk through it in your headset">
+              Enter VR
+            </button>
+          )}
+          {!xr && xrSupport.mr && (
+            <button type="button" onClick={() => enterXr("mr")} title="See it over your real room (passthrough)">
+              Enter MR
+            </button>
+          )}
+          {xr && (
+            <button type="button" onClick={() => void viewerRef.current?.xr.exit()}>
+              Exit {xr.mode === "vr" ? "VR" : "MR"}
+            </button>
+          )}
         </div>
+        {(xrSupport.vr || xrSupport.mr) && !xr && (
+          <div className="hud-help">
+            Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
+            B / Y exits
+          </div>
+        )}
+        {xrError && (
+          <div className="hud-help" role="alert">
+            {xrError}
+          </div>
+        )}
         {hudExtra}
       </div>
       {children && <div className="overlays">{children}</div>}

@@ -68,7 +68,8 @@ The goal is **spatial understanding and rapid design iteration**, not photoreali
 ## What makes Walkitecture different?
 
 - **Experience-first:** A plan becomes a first-person, game-like space instead of only an orbitable 3D model.
-- **No client installation:** The walkthrough runs in a modern web browser.
+- **No client installation:** The walkthrough runs in a modern web browser, including a PICO headset's browser in
+  VR or mixed reality.
 - **Editable while exploring:** Stand in a room, request a change, and see it happen in place.
 - **AI with guardrails:** Geometry stays structured and deterministic. The AI proposes classifications, fixes, and
   commands; application code validates and executes them.
@@ -180,6 +181,26 @@ cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs
 
 **Controls:** click the view to look around, WASD / arrows to walk, hold Shift to run, T for top-down, click an object to select it
 (crosshair in first person), Esc to free the mouse.
+
+### PICO headsets (VR and mixed reality)
+
+The walkthrough also runs on **PICO 4 / 4 Ultra / Neo3** (and other WebXR headsets such as Quest) in the headset's
+built-in browser. Nothing to install: open the site in **PICO Browser**, open a plan, and press **Enter VR** or
+**Enter MR**. The buttons only appear in a browser that supports them.
+
+- **VR**: walk through the building at real scale, with the sky and landscape around it.
+- **MR** (passthrough): the building over your real room. No sky and no ceiling, so the real room shows through.
+- **Tabletop**: press A / X in either mode to shrink the building to a model on a table in front of you, and walk
+  around it for real. Press again to go back to life size where you stood.
+
+**Controllers:** left stick walks where you look · hold grip to run · right stick turns in 30° steps · trigger on a
+door opens or closes it · A / X tabletop model · B / Y leaves the headset view. Walls, closed doors and furniture
+stop you, as on the desktop.
+
+WebXR needs HTTPS (or `localhost`). To try a local dev server on the headset, connect it by USB with developer mode
+on and forward the port: `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in PICO Browser.
+Without a headset: `cd frontend && npm run e2e:xr -- http://localhost:5173` checks VR and MR on an emulated headset
+(Meta's `iwer`).
 
 Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features. Production deployment
 behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).

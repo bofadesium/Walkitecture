@@ -4,6 +4,7 @@ import {
   Color4,
   DirectionalLight,
   Engine,
+  type FreeCamera,
   HemisphericLight,
   HighlightLayer,
   InstancedMesh,
@@ -21,6 +22,7 @@ import { createRoomLabel } from "./load/labels";
 import { Materials } from "./load/materials";
 import { Registry } from "./registry";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
+import { type XrHost, XrSession } from "./xr";
 
 const GRAVITY = -9.81 / 60; // per frame at 60 fps
 const SPAWN_RAYS = 72; // every 5°
@@ -29,6 +31,7 @@ const MAX_SIGHTLINE = 100; // m
 const SELECTION_COLOR = Color3.FromHexString("#ff9f1c");
 const BLUEPRINT = new Color4(0.059, 0.239, 0.447, 1); // top-down background (--blueprint in styles.css)
 const SKY = Color4.FromHexString("#5B93B5FF"); // first person: behind the sky photo's edges
+const PASSTHROUGH = new Color4(0, 0, 0, 0); // mixed reality: the headset's camera image shows through
 const FELL_BELOW = -2; // m: a walker this far under the floor is put back at the spawn point
 const OUT_OF_MAP = 0.5; // m beyond the map's boundary walls, likewise
 const DOOR_REACH = 2.5; // m: a door this close under the crosshair can be opened with E
@@ -91,6 +94,8 @@ export class Viewer {
   readonly engine: Engine;
   readonly scene: Scene;
   readonly cameras: Cameras;
+  /** Headset sessions (PICO Browser and other WebXR browsers): VR walkthrough and MR passthrough. */
+  readonly xr: XrSession;
   private readonly registry = new Registry();
   private readonly materials: Materials;
   private readonly furniture: FurnitureLibrary;
@@ -133,6 +138,7 @@ export class Viewer {
     this.materials = new Materials(scene);
     this.furniture = new FurnitureLibrary(scene);
     this.doors = new Doors(scene);
+    this.xr = new XrSession(this.xrHost());
     scene.onAfterRenderObservable.add(() => {
       if (++this.frame % FOCUS_EVERY === 0) this.updateDoorFocus();
     });
@@ -274,7 +280,7 @@ export class Viewer {
   private updateDoorFocus(): void {
     let focus: DoorFocus | null = null;
     if (this.cameras.mode === "first-person" && this.spec) {
-      const camera = this.cameras.walker;
+      const camera = this.body;
       const ray = new Ray(camera.position.clone(), camera.getDirection(Vector3.Forward()), DOOR_REACH);
       const target = (mesh: AbstractMesh) =>
         mesh.isEnabled() && !!mesh.metadata && (mesh.isVisible || mesh.name.endsWith(":doorway"));
@@ -337,11 +343,53 @@ export class Viewer {
    */
   private syncMode(): void {
     const firstPerson = this.cameras.mode === "first-person";
+    const xr = this.xr.current;
+    // Mixed reality shows the real room instead of the sky and landscape, and no ceiling (the real one is
+    // there). A tabletop model has neither ceiling nor scenery either: you look at it from above.
+    const passthrough = xr?.mode === "mr";
+    const bare = passthrough || !!xr?.tabletop;
     for (const mesh of this.scene.meshes) {
       const kind = (mesh.metadata as MeshMeta | undefined)?.kind;
-      if (kind === "ceiling" || (kind && SCENERY.has(kind))) mesh.isVisible = firstPerson;
+      if (kind === "ceiling" || (kind && SCENERY.has(kind))) mesh.isVisible = firstPerson && !bare;
     }
-    this.scene.clearColor = firstPerson ? SKY : BLUEPRINT;
+    this.scene.clearColor = passthrough ? PASSTHROUGH : firstPerson ? SKY : BLUEPRINT;
+  }
+
+  /** The camera that walks: the headset's while a life-size XR session runs, else the keyboard walker. */
+  private get body(): FreeCamera {
+    const camera = this.xr.camera;
+    return camera && !this.xr.current?.tabletop ? camera : this.cameras.walker;
+  }
+
+  private xrHost(): XrHost {
+    return {
+      scene: this.scene,
+      spec: () => this.spec,
+      enterFrom: () => {
+        // The headset starts where the walker stands, facing the same way.
+        this.setMode("first-person");
+        if (document.pointerLockElement) document.exitPointerLock();
+      },
+      walker: () => ({ position: this.cameras.walker.position.clone(), yaw: this.cameras.walker.rotation.y }),
+      exitTo: (position) => {
+        // Babylon copies the headset's pose (at real head height) to the walker: put it back on its feet, where
+        // the headset walked to, or at the spawn point after the tabletop view.
+        // That copy can land after the session's end is reported, so do it on the next frame.
+        this.scene.onBeforeRenderObservable.addOnce(() => {
+          const spec = this.spec;
+          if (!spec) return;
+          const [x, y, z] = spec.camera.position;
+          this.cameras.walker.position.set(position?.x ?? x, y, position?.z ?? z);
+          this.cameras.walker.cameraDirection.setAll(0);
+        });
+      },
+      doorOf: (mesh) => {
+        const meta = mesh?.metadata as MeshMeta | undefined;
+        return meta?.kind === "door" && meta.openingId && this.doors.has(meta.openingId) ? meta.openingId : null;
+      },
+      toggleDoor: (id) => void this.toggleDoor(id),
+      sync: () => this.syncMode(),
+    };
   }
 
   /**
@@ -358,8 +406,8 @@ export class Viewer {
     for (const mesh of this.ghosts) {
       if (mesh.isDisposed()) this.ghosts.delete(mesh);
     }
-    if (this.cameras.mode !== "first-person") return;
-    const walker = this.cameras.walker;
+    if (this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return;
+    const walker = this.body;
     const { ellipsoid, ellipsoidOffset, position } = walker;
     const radius = ellipsoid.x;
     // Babylon centers the collision ellipsoid at position - ellipsoid.y + ellipsoidOffset: sample the body's
@@ -386,8 +434,9 @@ export class Viewer {
   /** Guardrail: whatever happens (a gap in a collider, a glitch), the walker never leaves the map. */
   private keepOnTheMap(): void {
     const spec = this.spec;
-    if (!spec || this.cameras.mode !== "first-person") return;
-    const { position } = this.cameras.walker;
+    if (!spec || this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return;
+    const body = this.body;
+    const { position } = body;
     const [x0, , z0] = spec.mapBounds.min;
     const [x1, , z1] = spec.mapBounds.max;
     const off =
@@ -398,13 +447,15 @@ export class Viewer {
       position.z > z1 + OUT_OF_MAP;
     if (off) {
       const [x, y, z] = spec.camera.position;
-      position.set(x, y, z);
-      this.cameras.walker.cameraDirection.setAll(0);
+      // In the headset the height is the person's real head height: keep it.
+      position.set(x, this.xr.camera ? Math.max(position.y, 0) : y, z);
+      body.cameraDirection.setAll(0);
     }
   }
 
   dispose(): void {
     window.removeEventListener("resize", this.onResize);
+    this.xr.dispose();
     this.cameras.dispose();
     this.registry.disposeAll();
     this.furniture.dispose();

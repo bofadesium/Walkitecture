@@ -2,6 +2,21 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-15 — PICO headsets: VR and mixed reality
+
+- **Walk a plan in a PICO headset.** In PICO Browser (PICO 4, 4 Ultra, Neo3, and other WebXR headsets such as
+  Quest), the viewer shows **Enter VR** and **Enter MR** buttons. Nothing to install.
+- **VR**: the life-size walkthrough with the sky and landscape. **MR**: the building over your real room through
+  passthrough, with no sky and no ceiling.
+- **Controllers:** left stick walks where you look, grip runs, right stick turns in 30° steps, trigger opens the door
+  you point at (within 3 m), A / X shows the building as a model on a table in front of you and back, B / Y leaves.
+  Walls, closed doors and furniture stop you as on the desktop, and the "never stuck" and "never off the map"
+  guardrails also apply in the headset.
+- You start where the walker stands, facing the same way, and when you leave the walker continues from where you
+  walked to.
+- **Headset test without a headset:** `npm run e2e:xr -- <url>` checks all of the above on an emulated headset
+  (Meta's `iwer`, a new dev dependency). README has the PICO setup, including `adb reverse` for a local dev server.
+
 ## 2026-11-08 — Pitch deck notes kept off GitHub
 
 - `PRESENTATION.md` (the pitch deck content) is no longer in the repository. It stays only on its author's

@@ -2,6 +2,15 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-17 — Instagram reel kit for the PICO Space Program
+
+- **`social/instagram-reel/`**: everything needed to build the show-and-tell reel. Eight slides (the bottom half of a
+  vertical video: the problem, DWG upload, first-person walk, VR / MR on PICO, WebSpatial panel, PICO Emulator test,
+  tech stack and #PICOSpaceProgram), the demo clips and PICO emulator screenshots sized for them, the caption and the
+  recording script.
+- **`compose.py`** puts a camera clip on top and the slides underneath, changing slide at the 7 longest pauses in
+  what you say (or at times you give it), and writes one 1080×1920 MP4 ready for Instagram. Needs ffmpeg.
+
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
 
 - **PICO's WebSpatial SDK** (`@webspatial/react-sdk` 2.0) is now part of the frontend. On PICO OS 6, when the site

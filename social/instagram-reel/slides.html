@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><head>
+<link href="https://fonts.googleapis.com/css2?family="Inter Display",Inter:wght@700;800&family=Inter:wght@400;600&display=block" rel="stylesheet">
+<style>
+*{margin:0;box-sizing:border-box}
+body{width:1080px;height:960px;background:#0a1028;font-family:Inter,sans-serif;color:#fff;position:relative;overflow:hidden}
+.top{position:absolute;left:0;top:0;width:1080px;height:6px;background:linear-gradient(90deg,#22d3ee,#ff8a3d)}
+.count{position:absolute;left:80px;top:40px;font:700 32px "Inter Display",Inter;color:#22d3ee}
+.dots{position:absolute;right:80px;top:50px;display:flex;gap:12px}
+.dots i{width:14px;height:14px;border-radius:7px;background:#24305e;display:block}
+.dots i.on{background:#22d3ee;width:36px}
+.kicker{position:absolute;left:80px;top:100px;font:800 34px "Inter Display",Inter;letter-spacing:4px;color:#ff8a3d}
+h1{position:absolute;left:80px;width:920px;font:800 68px/1.08 "Inter Display",Inter}
+p{position:absolute;left:80px;width:920px;font:400 40px/1.35 Inter}
+.c{color:#22d3ee}.o{color:#ff8a3d}
+.slot{position:absolute;left:80px;width:920px;border-radius:28px;background:#17245a}
+.plan{position:absolute;left:80px;top:540px;width:920px;height:340px;border:5px solid #22d3ee;border-radius:6px}
+.plan b{position:absolute;border:5px solid #22d3ee}
+.tag{position:absolute;left:80px;font:800 64px "Inter Display",Inter;color:#22d3ee}
+</style></head><body><div class="top"></div><div class="count"></div><div class="dots"></div><div id="c"></div>
+<script>
+const S=[
+`<div class="kicker">WALKITECTURE</div><h1 style="top:160px">Don't just see the floor plan. Walk it.</h1><p class="c" style="top:340px;font-size:36px">Show-and-tell · #PICOSpaceProgram</p>
+ <div class="plan"><b style="left:520px;top:-5px;width:5px;height:200px;border-width:0 0 0 5px"></b><b style="left:520px;top:190px;width:400px;height:5px;border-width:5px 0 0 0"></b><b style="left:120px;top:150px;width:300px;height:190px;border-width:5px 5px 0 5px"></b><b style="left:430px;top:188px;width:90px;height:0;border:4px solid #ff8a3d;border-width:4px 0 0 0"></b></div>`,
+`<div class="kicker">THE PROBLEM</div><h1 style="top:160px">2D floor plans show measurements…</h1><h1 class="c" style="top:380px">…but not how a space feels.</h1><p style="top:640px;font-size:36px;color:#9fb0d8">Flat drawings hide height, light and scale. You have to imagine the room.</p>`,
+`<h1 style="top:100px">Upload a DWG floor plan</h1><p class="o" style="top:200px">AI reads walls, doors, windows, rooms &amp; furniture</p><div class="slot" style="top:380px;height:518px"></div>`,
+`<h1 style="top:100px">Walk it in first person</h1><p class="c" style="top:200px">At human scale. Open doors, step outside.</p><div class="slot" style="top:380px;height:518px"></div>`,
+`<h1 style="top:100px">Now on PICO</h1><p class="c" style="top:196px"><b>Enter VR</b> for the life-size walkthrough. <b>Enter MR</b> to see it over your real room.</p><div class="slot" style="top:380px;height:518px"></div>`,
+`<h1 style="top:100px;font-size:62px">Built with PICO's WebSpatial SDK</h1><p class="o" style="top:270px;font-size:36px">The info panel floats as its own glass panel on PICO OS 6.</p><div class="slot" style="top:400px;height:518px"></div>`,
+`<h1 style="top:100px;font-size:62px">Tested in the PICO Emulator</h1><p class="c" style="top:270px;font-size:36px">Via pico-cli. No install: it's just a website (WebXR).</p><div class="slot" style="top:400px;height:518px"></div>`,
+`<div class="kicker" style="font-size:30px;letter-spacing:2px">REACT · BABYLON.JS · WEBXR · WEBSPATIAL</div><h1 style="top:170px">Upload a plan. Walk through it. Change it live.</h1><div class="tag" style="top:480px">#PICOSpaceProgram</div><p style="top:600px;font-size:36px;color:#9fb0d8">github.com/bofadesium/Walkitecture</p>`];
+function show(i){document.getElementById('c').innerHTML=S[i];document.querySelector('.count').textContent=(i+1)+'/8';
+document.querySelector('.dots').innerHTML=S.map((_,j)=>`<i class="${j==i?'on':''}"></i>`).join('');}
+</script></body></html>

@@ -2,6 +2,14 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
+
+- **PICO's WebSpatial SDK** (`@webspatial/react-sdk` 2.0) is now part of the frontend. On PICO OS 6, when the site
+  runs as a web app, the viewer's info panel (stats, help, Enter VR / MR) floats in front of the 3D view as its own
+  glass panel. Other browsers look exactly as before, and if WebSpatial fails to start the page still opens flat.
+- **Checked in PICO's own emulator** (PICO Emulator 6.3.1 via `pico-cli`): the walkthrough opens in PICO Browser,
+  Enter VR and Enter MR both work there, and the spatial panel shows when it runs as a web app.
+
 ## 2026-12-15 — PICO headsets: VR and mixed reality
 
 - **Walk a plan in a PICO headset.** In PICO Browser (PICO 4, 4 Ultra, Neo3, and other WebXR headsets such as

@@ -132,7 +132,8 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
           Press <kbd>E</kbd> to {door.open ? "close" : "open"} the door
         </div>
       )}
-      <div className="hud">
+      {/* enable-xr: on PICO OS 6 (WebSpatial) the HUD floats in front of the 3D view as its own glass panel. */}
+      <div className="hud" enable-xr>
         <strong>{title ?? "Walkitecture"}</strong>
         <div>{stats}</div>
         <div className="hud-help">

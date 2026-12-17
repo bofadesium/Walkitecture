@@ -15,6 +15,8 @@
   "dependencies": {
     "@babylonjs/core": "^9.35.0",
     "@babylonjs/loaders": "^9.35.0",
+    "@webspatial/core-sdk": "^2.0.0",
+    "@webspatial/react-sdk": "^2.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5"

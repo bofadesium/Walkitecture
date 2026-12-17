@@ -1,0 +1,14 @@
+{
+  "name": "Walkitecture",
+  "short_name": "Walkitecture",
+  "description": "Upload a DWG floor plan and walk through it in 3D.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "minimal-ui",
+  "background_color": "#0f3d72",
+  "theme_color": "#0f3d72",
+  "icons": [
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "maskable" }
+  ]
+}

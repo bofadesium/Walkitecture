@@ -5,6 +5,7 @@ Usage: python3 compose.py CAMERA_CLIP.mp4 [OUT.mp4]
 
 The camera clip is split into 8 parts at its 7 longest pauses (one script line per slide).
 Override the cut points with CUTS="5.2,10.8,..." (7 times in seconds) if a cut lands wrong.
+CROPY=0.7 moves the top-half crop lower (0 = top of the frame, 1 = bottom; default 0.35).
 Needs ffmpeg and ffprobe on PATH.
 """
 import os, re, subprocess, sys, tempfile
@@ -28,7 +29,7 @@ def find_cuts(cam, total):
     if os.environ.get("CUTS"):
         return sorted(float(x) for x in os.environ["CUTS"].split(","))
     log = subprocess.run(["ffmpeg", "-hide_banner", "-i", cam, "-vn", "-af",
-                          "silencedetect=noise=-32dB:d=0.45", "-f", "null", "-"],
+                          "highpass=f=150,lowpass=f=4000,silencedetect=noise=-38dB:d=0.4", "-f", "null", "-"],
                          capture_output=True, text=True).stderr
     starts = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", log)]
     ends = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", log)]
@@ -94,7 +95,7 @@ def main():
         run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", bottom])
         # Top: cover 1080x960 from the camera, keep the upper-middle (where a face usually is).
         top = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,"
-               f"crop={W}:{H}:(iw-{W})/2:(ih-{H})*0.35,fps={FPS},setsar=1[t]")
+               f"crop={W}:{H}:(iw-{W})/2:(ih-{H})*{float(os.environ.get('CROPY', 0.35))},fps={FPS},setsar=1[t]")
         fc = f"{top};[t][1:v]vstack=inputs=2,format=yuv420p[v]"
         run(["ffmpeg", "-v", "error", "-y", "-i", cam, "-i", bottom, "-filter_complex", fc,
              "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", "20",

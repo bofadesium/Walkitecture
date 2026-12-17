@@ -10,6 +10,7 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   recording script.
 - **`compose.py`** puts a camera clip on top and the slides underneath, changing slide at the 7 longest pauses in
   what you say (or at times you give it), and writes one 1080×1920 MP4 ready for Instagram. Needs ffmpeg.
+  `CROPY` moves the camera crop up or down, and pause detection ignores low room hum.
 
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
 

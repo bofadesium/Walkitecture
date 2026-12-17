@@ -221,6 +221,11 @@ The first Enter VR / Enter MR in PICO Browser asks for permission once (Allow). 
 `localhost` to `10.0.2.2`, which is not a secure origin, so the Enter VR / MR buttons only show in the web app when
 it is served over HTTPS (as in production); use PICO Browser on `localhost` for VR and MR in the emulator.
 
+**PICO app (APK).** [`pico-app/`](pico-app/README.md) is an installable PICO OS 6 app built with the PICO Spatial SDK:
+a SpatialUI panel with the web app inside, and a **Walk in VR / MR** button that hands the plan to PICO Browser for
+the immersive walkthrough. `cd pico-app && ./gradlew assembleDebug`, then `adb install -r
+app/build/outputs/apk/debug/app-debug.apk`.
+
 Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features. Production deployment
 behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 

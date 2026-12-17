@@ -2,6 +2,19 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-17 — Walkitecture as an installable PICO app (APK)
+
+- **New `pico-app/`: an Android app for PICO OS 6**, made with PICO's own tools (`pico-cli` and the PICO Spatial
+  SDK 6.3, Kotlin + SpatialUI). Install the APK and Walkitecture opens as a floating panel with the sample office
+  already loaded in 3D. A toolbar has Back, My plans, Sample office, Reload and **Walk in VR / MR**.
+- The panel shows the live site (https://walkitecture.severyn.xyz). Uploading a floor plan works from inside the
+  app (the system file picker opens).
+- **Walk in VR / MR** opens the same page in PICO Browser, where Enter VR and Enter MR work (the panel's built-in
+  web view can't do VR). For a local dev server, build with `-PwalkitectureUrl=http://localhost:5173`.
+- **Checked in the PICO Emulator 6.3.1:** the app installs and opens with the walkthrough, the hand-off to PICO
+  Browser works, and Enter VR starts the immersive walk (against the current code; the live site needs a redeploy
+  first to show the VR buttons). Two launch tests pass on the emulator.
+
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
 
 - **PICO's WebSpatial SDK** (`@webspatial/react-sdk` 2.0) is now part of the frontend. On PICO OS 6, when the site

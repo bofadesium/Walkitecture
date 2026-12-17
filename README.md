@@ -202,6 +202,25 @@ on and forward the port: `adb reverse tcp:5173 tcp:5173`, then open `http://loca
 Without a headset: `cd frontend && npm run e2e:xr -- http://localhost:5173` checks VR and MR on an emulated headset
 (Meta's `iwer`).
 
+**PICO OS 6 spatial web app (WebSpatial).** The frontend uses PICO's [WebSpatial SDK](https://webspatial.dev)
+(`@webspatial/react-sdk`). Opened as a PICO web app (PICO Browser: "Run as a standalone app", or from its manifest
+`/app.webmanifest`), the viewer's info panel leaves the page and floats in front of the 3D view as its own glass
+panel. In other browsers nothing changes.
+
+**PICO Emulator (pico-cli, Windows or macOS), no headset needed:**
+
+```bash
+pico-cli emulator create --avd Walkitecture_Test -y && pico-cli emulator start --avd Walkitecture_Test
+cd frontend && npx vite --host 127.0.0.1                      # IPv4, so the emulator can reach it
+adb reverse tcp:5173 tcp:5173
+adb shell am start -a android.intent.action.VIEW -d "http://localhost:5173/viewer?fixture=call-center-offices" com.picoxr.browser
+pico-cli url launch --manifest-url http://localhost:5173/app.webmanifest   # as a spatial web app
+```
+
+The first Enter VR / Enter MR in PICO Browser asks for permission once (Allow). `pico-cli url launch` rewrites
+`localhost` to `10.0.2.2`, which is not a secure origin, so the Enter VR / MR buttons only show in the web app when
+it is served over HTTPS (as in production); use PICO Browser on `localhost` for VR and MR in the emulator.
+
 Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features. Production deployment
 behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 

@@ -914,6 +914,14 @@ a.plan-name:hover {
   gap: 7px;
 }
 
+/* PICO OS 6 web app (WebSpatial): the HUD is lifted off the page as its own translucent glass panel, in front of
+   the 3D view. These custom properties are ignored by ordinary browsers. */
+html.is-spatial .hud {
+  --xr-back: 60px;
+  --xr-background-material: translucent;
+  background: rgba(9, 38, 72, 0.78);
+}
+
 .hud > strong {
   font-size: 0.95rem;
   font-weight: 500;

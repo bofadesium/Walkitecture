@@ -4,7 +4,8 @@ import { defineConfig } from "vite";
 // Dev: `npm run dev` on the host, backend from `docker compose up` on :8000.
 // Prod: the built `dist/` is served by FastAPI from the same origin, so no proxy is needed.
 export default defineConfig({
-  plugins: [react()],
+  // WebSpatial's JSX runtime turns `enable-xr` elements into spatial panels on PICO OS 6 (see src/spatial/).
+  plugins: [react({ jsxImportSource: "@webspatial/react-sdk" })],
   server: {
     port: 5173,
     // Fixtures are imported from ../contracts (see src/viewer/fixtures.ts).

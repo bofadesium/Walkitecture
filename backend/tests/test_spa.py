@@ -39,6 +39,14 @@ def test_static_files_are_served_with_cache_headers(tmp_path):
     assert glb.status_code == 200 and glb.content == b"glTF" and glb.headers["cache-control"] == "no-cache"
 
 
+def test_web_app_manifest_is_served_as_json(tmp_path):
+    client = _client(tmp_path)
+    (tmp_path / "dist" / "app.webmanifest").write_text('{"name": "Walkitecture"}')
+    response = client.get("/app.webmanifest")
+    assert response.status_code == 200 and response.json() == {"name": "Walkitecture"}
+    assert response.headers["content-type"].startswith("application/manifest+json")
+
+
 def test_client_routes_fall_back_to_index(tmp_path):
     client = _client(tmp_path)
     for path in ("/", "/plans", "/plans/123/view"):

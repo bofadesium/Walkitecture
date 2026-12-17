@@ -5,6 +5,7 @@
 * Unknown ``/api/*`` paths keep returning the API's JSON 404 instead of the SPA.
 """
 
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -15,6 +16,10 @@ from app.api.errors import ApiError
 # Hashed build output never changes under the same name; everything else must be revalidated.
 _IMMUTABLE = "public, max-age=31536000, immutable"
 _REVALIDATE = "no-cache"
+
+# The web app manifest (PICO OS 6 runs the site as a spatial web app from it) must be served as JSON; slim Python
+# images may not know the extension.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def mount_spa(app: FastAPI, static_dir: Path) -> None:

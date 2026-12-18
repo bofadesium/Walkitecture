@@ -1,0 +1,53 @@
+# Builds the PICO app (pico-app/, PICO Spatial SDK) into an installable APK.
+#
+# - Every pull request that touches pico-app/, or a manual run (Actions -> PICO APK -> Run workflow): build it and keep the APK as a workflow artifact.
+# - A pushed tag such as v1.0-pico: also attach the APK to a GitHub release for that tag (the hackathon's
+#   "installable APK attached as a release"). Create the tag on GitHub (Releases -> Draft a new release) or with
+#   `git tag v1.0-pico && git push origin v1.0-pico`.
+name: PICO APK
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["pico-app/**", ".github/workflows/pico-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pico-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/walkitecture-pico-${GITHUB_REF_NAME//\//-}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: walkitecture-pico-apk
+          path: pico-app/dist/*.apk
+      - name: Attach the APK to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: pico-app/dist/*.apk
+          body: |
+            Walkitecture for PICO OS 6 (PICO Spatial SDK app). Install on a PICO headset in developer mode or the
+            PICO Emulator: `adb install -r <this apk>`, then open **Walkitecture** from the app library.
+            Testing steps: see the README section "For PICO Space Program judges".

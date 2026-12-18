@@ -1,9 +1,14 @@
 import {
   type AbstractMesh,
+  Color3,
+  DynamicTexture,
+  Mesh,
+  MeshBuilder,
   type Observer,
   PointerEventTypes,
   type PointerInfo,
   type Scene,
+  StandardMaterial,
   Vector3,
   type WebXRCamera,
   WebXRDefaultExperience,
@@ -69,6 +74,14 @@ const DOOR_REACH = 3;
 const SQUEEZE = 1;
 const PRIMARY = 4; // A on the right controller, X on the left
 const SECONDARY = 5; // B on the right controller, Y on the left
+/** Onboarding card in the headset: how long it stays (ms), and the walk (m) that dismisses it early. */
+const GUIDE_MS = 15000;
+const GUIDE_TABLETOP_MS = 6000;
+const GUIDE_WALK_AWAY = 2;
+/** The card's distance in front of you and size (m). */
+const GUIDE_DISTANCE = 1.3;
+const GUIDE_WIDTH = 0.8;
+const GUIDE_HEIGHT = 0.5;
 
 export async function detectXrSupport(): Promise<XrSupport> {
   const supported = async (mode: XRSessionMode) => {
@@ -84,7 +97,8 @@ export async function detectXrSupport(): Promise<XrSupport> {
 
 /**
  * Immersive sessions on top of the viewer's scene: thumbstick walking with collisions, snap turning, doors opened
- * with the trigger, a tabletop model view, and exit with B / Y. Controls (PICO and Quest controllers alike):
+ * with the trigger (or a pinch with tracked hands), a tabletop model view, exit with B / Y, and a floating card
+ * that explains the controls when you enter. Controls (PICO and Quest controllers alike):
  * left stick walks, grip runs, right stick snap-turns, trigger opens the door you point at, A / X toggles
  * tabletop, B / Y leaves the headset view.
  */
@@ -103,6 +117,11 @@ export class XrSession {
   private running = false;
   /** Where you stood (scene x, z) before switching to tabletop: switching back returns you there. */
   private lifeSizeSpot: Vector3 | null = null;
+  /** Floating onboarding card shown on entering (and briefly on switching to tabletop). */
+  private guide: Mesh | null = null;
+  private guideTexture: DynamicTexture | null = null;
+  private guideUntil = 0;
+  private guideFrom: Vector3 | null = null;
   /** Called whenever the headset session starts, ends or changes (tabletop). */
   onChange: ((status: XrStatus | null) => void) | null = null;
 
@@ -127,7 +146,8 @@ export class XrSession {
       disableDefaultUI: true,
       // Thumbstick walking with collisions instead of teleporting through walls.
       disableTeleportation: true,
-      disableHandTracking: true,
+      // Hand tracking on PICO 4 / 4 Ultra (and Quest): pinch while pointing at a door opens it, like the trigger.
+      disableHandTracking: false,
       disableNearInteraction: true,
       optionalFeatures: false,
       pointerSelectionOptions: { maxPointerDistance: 50 },
@@ -180,6 +200,7 @@ export class XrSession {
     this.helper!.baseExperience.sessionManager.worldScalingFactor = 1;
     // Babylon starts VR where the walker stands but leaves immersive-ar at the scene origin: put MR there too.
     if (this.status.mode === "mr") this.queued.push(() => this.startAtWalker());
+    this.queued.push(() => this.showGuide(this.status?.mode === "mr" ? "Mixed reality" : "Walk the plan", GUIDE_MS));
     this.host.sync();
     this.onChange?.(this.status);
   }
@@ -190,6 +211,7 @@ export class XrSession {
     const back = this.status?.tabletop ? null : new Vector3(camera.position.x, 0, camera.position.z);
     this.running = false;
     this.status = null;
+    this.hideGuide();
     this.host.exitTo(back);
     this.host.sync();
     this.onChange?.(null);
@@ -207,7 +229,10 @@ export class XrSession {
     const status = this.status;
     if (!status || !this.host.spec() || status.tabletop === on) return;
     this.status = { ...status, tabletop: on };
-    this.queued.push(() => this.placeTabletop(on));
+    this.queued.push(() => {
+      this.placeTabletop(on);
+      this.showGuide(on ? "Tabletop model" : "Life size", GUIDE_TABLETOP_MS);
+    });
     this.host.sync();
     this.onChange?.(this.status);
   }
@@ -224,6 +249,104 @@ export class XrSession {
     if (!pose) return;
     for (const action of this.queued.splice(0)) action();
     this.readControllers(session.scene.getEngine().getDeltaTime() / 1000);
+    this.updateGuide();
+  }
+
+  /** What the onboarding card says, for the current mode. */
+  private guideLines(title: string): string[] {
+    const status = this.status;
+    if (title === "Tabletop model") {
+      return ["The building as a model on a table.", "Walk around it for real, or use the left stick.", "A / X: back to life size, where you stood."];
+    }
+    if (title === "Life size") return ["Back at real scale, where you stood.", "A / X: the tabletop model again."];
+    return [
+      status?.mode === "mr" ? "The building over your real room (passthrough)." : "You are standing in the plan at real scale.",
+      "Left stick: walk where you look  ·  Grip: run",
+      "Right stick: turn 30°",
+      "Trigger or pinch at a door: open / close it",
+      "A / X: tabletop model  ·  B / Y: leave",
+    ];
+  }
+
+  /** Puts the onboarding card in front of you, at eye level, for `ms`. */
+  private showGuide(title: string, ms: number): void {
+    const camera = this.camera;
+    if (!camera || !this.helper) return;
+    const scene = this.host.scene;
+    if (!this.guide || !this.guideTexture) {
+      const plane = MeshBuilder.CreatePlane("xr-guide", { width: GUIDE_WIDTH, height: GUIDE_HEIGHT }, scene);
+      const texture = new DynamicTexture("xr-guide", { width: 1024, height: 640 }, scene, true);
+      texture.hasAlpha = true;
+      const material = new StandardMaterial("xr-guide", scene);
+      material.diffuseTexture = texture;
+      material.useAlphaFromDiffuseTexture = true;
+      material.emissiveColor = Color3.White();
+      material.disableLighting = true;
+      material.backFaceCulling = false;
+      plane.material = material;
+      plane.isPickable = false;
+      plane.checkCollisions = false;
+      plane.billboardMode = Mesh.BILLBOARDMODE_ALL;
+      // Drawn after the building, so a wall between you and the card never hides it.
+      plane.renderingGroupId = 1;
+      plane.metadata = { kind: "xr-guide" };
+      this.guide = plane;
+      this.guideTexture = texture;
+    }
+    const lines = this.guideLines(title);
+    const ctx = this.guideTexture.getContext() as CanvasRenderingContext2D;
+    const { width, height } = this.guideTexture.getSize();
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(17, 24, 39, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(8, 8, width - 16, height - 16, 48);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 64px system-ui, sans-serif";
+    ctx.fillText(title, width / 2, 100);
+    ctx.font = "40px system-ui, sans-serif";
+    const top = 190;
+    const gap = Math.min(80, (height - top - 50) / Math.max(1, lines.length - 1));
+    lines.forEach((line, i) => ctx.fillText(line, width / 2, top + i * gap, width - 80));
+    this.guideTexture.update();
+
+    const scale = this.helper.baseExperience.sessionManager.worldScalingFactor;
+    const forward = camera.getDirection(Vector3.Forward());
+    forward.y = 0;
+    if (forward.lengthSquared() < 1e-6) forward.set(0, 0, 1);
+    forward.normalize();
+    const position = camera.position.add(forward.scale(GUIDE_DISTANCE * scale));
+    position.y = camera.position.y - 0.1 * scale;
+    this.guide.position.copyFrom(position);
+    this.guide.scaling.setAll(scale);
+    this.guide.setEnabled(true);
+    this.guideUntil = performance.now() + ms;
+    this.guideFrom = camera.position.clone();
+  }
+
+  /** Hides the card when its time is up or once you have walked away from it. */
+  private updateGuide(): void {
+    const guide = this.guide;
+    const camera = this.camera;
+    if (!guide?.isEnabled() || !camera || !this.helper) return;
+    const scale = this.helper.baseExperience.sessionManager.worldScalingFactor;
+    const from = this.guideFrom;
+    const walked = from ? Math.hypot(camera.position.x - from.x, camera.position.z - from.z) / scale : 0;
+    if (performance.now() > this.guideUntil || walked > GUIDE_WALK_AWAY) this.hideGuide();
+  }
+
+  private hideGuide(): void {
+    this.guide?.setEnabled(false);
+  }
+
+  /** Whether the onboarding card is showing (for the headset test). */
+  get guideShowing(): boolean {
+    return !!this.guide?.isEnabled();
   }
 
   private readControllers(seconds: number): void {
@@ -389,6 +512,11 @@ export class XrSession {
 
   dispose(): void {
     if (this.pointerObserver) this.host.scene.onPointerObservable.remove(this.pointerObserver);
+    this.guide?.material?.dispose();
+    this.guideTexture?.dispose();
+    this.guide?.dispose();
+    this.guide = null;
+    this.guideTexture = null;
     this.helper?.dispose();
     this.helper = null;
     this.ready = null;

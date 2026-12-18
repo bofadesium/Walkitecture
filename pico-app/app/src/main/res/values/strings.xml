@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Walkitecture</string>
+    <string name="action_back">Back</string>
+    <string name="action_my_plans">My plans</string>
+    <string name="action_sample">Sample office</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_walk_vr">Walk in VR / MR</string>
+</resources>

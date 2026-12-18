@@ -1,0 +1,89 @@
+/**
+ * Walkthrough sounds, made on the fly with the Web Audio API (no audio files to download or license):
+ * a latch click with a soft swing for doors, and quiet footsteps while you walk, on the desktop and in a headset.
+ *
+ * Browsers only start audio after a click or key press; the first sound after one resumes the context.
+ */
+export class WalkSounds {
+  private context: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  /** Meters walked since the last footstep. */
+  private stride = 0;
+  private alternate = false;
+  muted = false;
+
+  /** Stride between footsteps (m), a relaxed walk. */
+  private static readonly STEP = 0.75;
+
+  private audio(): { ctx: AudioContext; out: GainNode; noise: AudioBuffer } | null {
+    if (this.muted || typeof window === "undefined") return null;
+    try {
+      if (!this.context) {
+        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return null;
+        this.context = new Ctor();
+        this.master = this.context.createGain();
+        this.master.gain.value = 0.5;
+        this.master.connect(this.context.destination);
+        // Half a second of white noise, shaped by filters into thumps and swishes.
+        const length = Math.floor(this.context.sampleRate * 0.5);
+        this.noise = this.context.createBuffer(1, length, this.context.sampleRate);
+        const data = this.noise.getChannelData(0);
+        for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      if (this.context.state === "suspended") void this.context.resume();
+      return { ctx: this.context, out: this.master!, noise: this.noise! };
+    } catch {
+      return null;
+    }
+  }
+
+  /** A burst of filtered noise: `freq` sets the color, `length` (s) and `level` the size. */
+  private burst(at: number, freq: number, q: number, length: number, level: number, type: BiquadFilterType = "bandpass"): void {
+    const audio = this.audio();
+    if (!audio) return;
+    const { ctx, out, noise } = audio;
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    const start = ctx.currentTime + at;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level, start + Math.min(0.01, length / 4));
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    source.connect(filter).connect(gain).connect(out);
+    source.start(start, Math.random() * 0.2, length + 0.05);
+  }
+
+  /** Door: a latch click, then the leaf's swish (opening) or a soft thud as it meets the frame (closing). */
+  door(open: boolean): void {
+    if (open) {
+      this.burst(0, 2800, 8, 0.05, 0.5);
+      this.burst(0.06, 500, 0.8, 0.45, 0.12, "lowpass");
+    } else {
+      this.burst(0, 450, 0.8, 0.35, 0.1, "lowpass");
+      this.burst(0.33, 160, 1.5, 0.12, 0.6, "lowpass");
+      this.burst(0.34, 2400, 8, 0.04, 0.35);
+    }
+  }
+
+  /** Call every frame with the distance walked (m) since the last frame; plays a footstep every stride. */
+  walked(meters: number): void {
+    if (meters <= 0 || meters > 1) return; // a jump (spawn, exit from the headset) is not a step
+    this.stride += meters;
+    if (this.stride < WalkSounds.STEP) return;
+    this.stride = 0;
+    this.alternate = !this.alternate;
+    this.burst(0, this.alternate ? 220 : 190, 1.2, 0.09, 0.22, "lowpass");
+    this.burst(0.005, 1500, 2, 0.05, 0.04);
+  }
+
+  dispose(): void {
+    void this.context?.close().catch(() => undefined);
+    this.context = null;
+  }
+}

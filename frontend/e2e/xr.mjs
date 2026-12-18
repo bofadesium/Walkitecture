@@ -5,7 +5,8 @@
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
 // Checks: Enter VR / Enter MR buttons, thumbstick walking at walking speed, walls stop you, snap turn, trigger opens
-// a door within reach only, A toggles the tabletop model, B leaves, MR shows passthrough (no sky, no ceiling).
+// a door within reach only, A toggles the tabletop model, B leaves, MR shows passthrough (no sky, no ceiling),
+// the onboarding card shows in front of you on entering and goes away once you walk.
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { build } from "vite";
@@ -100,6 +101,13 @@ try {
   const start = await state();
   check(start.status?.mode === "vr" && start.sky && start.ceiling, `VR entered with sky and ceiling: ${JSON.stringify(start)}`);
   log("entered VR at", start.position.map((n) => n.toFixed(2)).join(", "));
+  const guide = await page.evaluate(() => {
+    const plane = window.__viewer.scene.getMeshByName("xr-guide");
+    return { showing: window.__viewer.xr.guideShowing, ahead: plane ? Math.hypot(plane.position.x - window.__viewer.xr.camera.position.x, plane.position.z - window.__viewer.xr.camera.position.z) : null };
+  });
+  check(guide.showing && guide.ahead > 1 && guide.ahead < 1.6, `onboarding card in front on entering: ${JSON.stringify(guide)}`);
+  await shot("xr-00-guide");
+  log(`onboarding card ${guide.ahead?.toFixed(2)} m ahead`);
 
   // Walk: left stick forward for 1 s (about 1.4 m/s), then on into a wall, which must stop you
   await stick("left", 0, -1);
@@ -114,6 +122,7 @@ try {
   check(reached < 11 * 1.4 * 0.8, `walls did not stop the walk: ${reached.toFixed(2)} m in 11 s`);
   check(Math.abs(stopped.position[1] - start.position[1]) < 0.01, "head height changed while walking");
   log(`walked ${speed.toFixed(2)} m/s; stopped by walls after ${reached.toFixed(2)} m`);
+  check(!(await page.evaluate(() => window.__viewer.xr.guideShowing)), "onboarding card still showing after walking away");
   await shot("xr-01-vr-walk");
 
   // Snap turn: right stick right = 30° right, the head stays in place
@@ -150,6 +159,7 @@ try {
   await press("right", "a-button");
   const table = await state();
   check(table.status?.tabletop && table.scale > 1 && !table.ceiling && !table.sky, `tabletop: ${JSON.stringify(table)}`);
+  check(await page.evaluate(() => window.__viewer.xr.guideShowing), "no tabletop hint card");
   await shot("xr-02-tabletop");
   await press("right", "a-button");
   const back = await state();

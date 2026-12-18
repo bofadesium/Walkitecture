@@ -22,6 +22,7 @@ import { createRoomLabel } from "./load/labels";
 import { Materials } from "./load/materials";
 import { Registry } from "./registry";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
+import { WalkSounds } from "./sound";
 import { type XrHost, XrSession } from "./xr";
 
 const GRAVITY = -9.81 / 60; // per frame at 60 fps
@@ -102,6 +103,10 @@ export class Viewer {
   private readonly doors: Doors;
   private focusedDoor: DoorFocus | null = null;
   private frame = 0;
+  /** Door and footstep sounds (synthesized; see sound.ts). */
+  readonly sounds = new WalkSounds();
+  /** Where the walking camera stood on the last frame, for footsteps. */
+  private lastStep: Vector3 | null = null;
   /** Colliders let go of because they overlapped the walker (`freeTheWalker`). */
   private readonly ghosts = new Set<AbstractMesh>();
   /** Called when the door under the crosshair changes (or opens/closes). */
@@ -144,6 +149,7 @@ export class Viewer {
     });
 
     scene.onBeforeRenderObservable.add(() => this.keepOnTheMap());
+    scene.onAfterRenderObservable.add(() => this.footsteps());
     scene.onBeforeRenderObservable.add(() => {
       if (this.frame % UNSTICK_EVERY === 0) this.freeTheWalker();
     });
@@ -264,6 +270,7 @@ export class Viewer {
   toggleDoor(id: string | null = this.focusedDoor?.id ?? null): boolean | null {
     if (!id) return null;
     const open = this.doors.toggle(id);
+    if (open !== null) this.sounds.door(open);
     if (open !== null && this.focusedDoor?.id === id) this.setDoorFocus({ id, open });
     return open;
   }
@@ -353,6 +360,14 @@ export class Viewer {
       if (kind === "ceiling" || (kind && SCENERY.has(kind))) mesh.isVisible = firstPerson && !bare;
     }
     this.scene.clearColor = passthrough ? PASSTHROUGH : firstPerson ? SKY : BLUEPRINT;
+  }
+
+  /** Footsteps while walking in first person (keyboard, thumbstick, or for real in a headset); not in the tabletop. */
+  private footsteps(): void {
+    const walking = this.cameras.mode === "first-person" && !this.xr.current?.tabletop;
+    const here = walking ? this.body.position : null;
+    if (here && this.lastStep) this.sounds.walked(Math.hypot(here.x - this.lastStep.x, here.z - this.lastStep.z));
+    this.lastStep = here ? here.clone() : null;
   }
 
   /** The camera that walks: the headset's while a life-size XR session runs, else the keyboard walker. */
@@ -456,6 +471,7 @@ export class Viewer {
   dispose(): void {
     window.removeEventListener("resize", this.onResize);
     this.xr.dispose();
+    this.sounds.dispose();
     this.cameras.dispose();
     this.registry.disposeAll();
     this.furniture.dispose();

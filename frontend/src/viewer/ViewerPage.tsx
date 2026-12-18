@@ -64,6 +64,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (event.code === "KeyT") setMode(viewer.toggleMode());
       if (event.code === "KeyE" && !event.repeat) viewer.toggleDoor();
+      if (event.code === "KeyM" && !event.repeat) viewer.sounds.muted = !viewer.sounds.muted;
     };
     const onLockChange = () => setLocked(document.pointerLockElement === canvas);
     window.addEventListener("keydown", onKey);
@@ -139,8 +140,8 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
         <div className="hud-help">
           {mode === "first-person"
             ? locked
-              ? "WASD / arrows walk · Shift runs · E opens doors · mouse looks · click selects · Esc frees the mouse · T top-down"
-              : "Click the view to look around · WASD / arrows to walk · Shift to run · E opens doors · T top-down"
+              ? "WASD / arrows walk · Shift runs · E opens doors · mouse looks · click selects · Esc frees the mouse · T top-down · M sound"
+              : "Click the view to look around · WASD / arrows to walk · Shift to run · E opens doors · T top-down · M mutes sound"
             : "Click selects · drag orbits · right-drag pans · wheel zooms · T first person"}
         </div>
         <div className="row">

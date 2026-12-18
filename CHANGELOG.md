@@ -2,6 +2,22 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-18 — Ready for the PICO Space Program judges
+
+- **In the headset, a card explains the controls.** On Enter VR or Enter MR a panel floats in front of you with
+  walking, turning, doors, tabletop and leaving. It goes away after 15 seconds or once you walk. Switching to the
+  tabletop model and back shows a short reminder.
+- **Hand tracking:** on headsets with tracked hands, point at a door and pinch to open or close it.
+- **Sound:** doors click and swing open or thud shut, and footsteps follow you as you walk, on the desktop and in
+  the headset. The sounds are made in the browser (no audio files). Press M on the desktop to mute.
+- **MIT license** (`LICENSE`), so GitHub shows it in the repository's About box, as the hackathon requires.
+- **APK builds on GitHub:** a new workflow (`.github/workflows/pico-apk.yml`) builds `pico-app/` and, for a pushed
+  tag such as `v1.0-pico`, attaches the APK to that GitHub release. `gradlew` is now executable.
+- **README:** a "For PICO Space Program judges" section at the top: track, how to install and test, what existed
+  before November 18 and what was added since, and how it was built with AI (Claude Code with `pico-cli`, and
+  GPT-5 inside the app). Also a credits section for the furniture models.
+- The headset test (`npm run e2e:xr`) now also checks the onboarding card.
+
 ## 2026-12-17 — Walkitecture as an installable PICO app (APK)
 
 - **New `pico-app/`: an Android app for PICO OS 6**, made with PICO's own tools (`pico-cli` and the PICO Spatial

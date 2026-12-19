@@ -382,6 +382,7 @@ def _entity_points(entity: DXFGraphic) -> list[Point2]:
 
 
 def _curve_points(curve: DXFGraphic):
+    """CURVE_SAMPLES points along an arc, circle or ellipse."""
     kind = curve.dxftype()
     if kind == "ELLIPSE":
         start, end = curve.dxf.start_param, curve.dxf.end_param

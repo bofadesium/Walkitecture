@@ -46,6 +46,7 @@ def add(a: Point2, b: Point2) -> Point2:
 
 
 def scale(a: Point2, k: float) -> Point2:
+    """Vector a multiplied by the scalar k."""
     return (a[0] * k, a[1] * k)
 
 

@@ -321,6 +321,10 @@ def _axis_pieces(mask: np.ndarray, min_len: int, max_t: float, min_t: float) -> 
 
 
 def _wall_pieces(walls: np.ndarray, width: float) -> list[_Seg]:
+    """Straight wall pieces in a wall mask whose strokes are about `width` pixels thick.
+
+    Horizontal and vertical runs come first; what they leave is kept as diagonal walls when long and narrow.
+    """
     min_len = max(6, int(round(2.5 * width)))
     max_t, min_t = max(3.0 * width, width + 6), max(2.0, 0.45 * width)
     mask = walls.astype(np.uint8)

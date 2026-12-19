@@ -601,6 +601,7 @@ def _space_graph(building: Building, regions: _Regions) -> _Spaces:
         return x
 
     def union(a: int, b: int) -> None:
+        """Merge the sets of a and b."""
         parent[find(a)] = find(b)
 
     touches_outdoors: set[int] = set()

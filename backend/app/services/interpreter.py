@@ -57,6 +57,7 @@ _BACK_WORDS = ("back", "backward", "backwards", "toward me", "towards me", "clos
 
 
 def _lengths(text: str) -> list[float]:
+    """Every length written in the text ("2 m", "30 cm", ...), converted to meters."""
     return [float(value) * _LENGTH_UNITS[unit.lower()] for value, unit in _LENGTH_RE.findall(text)]
 
 

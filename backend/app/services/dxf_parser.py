@@ -844,6 +844,7 @@ def _extend_into_openings(walls: list[Wall], opening_sets: list[tuple[str, list[
 
 
 def _host_wall(points: list[Point2], walls: list[Wall]) -> Wall | None:
+    """The wall an opening sits in: the one most of its points are near, then the closest on average."""
     best: tuple[int, float, Wall] | None = None
     for wall in walls:
         reach = max(wall.thickness, 0.3)

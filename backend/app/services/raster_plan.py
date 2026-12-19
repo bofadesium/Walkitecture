@@ -683,6 +683,7 @@ def parse_image(
         return ((p[0] - x0) / ppm, (y1 - p[1]) / ppm)
 
     def to_px(p: Point2) -> tuple[float, float]:
+        """Plan meters back to image pixels (inverse of to_plan)."""
         return (p[0] * ppm + x0, y1 - p[1] * ppm)
 
     # Join the pieces across closed gaps and openings; extend ends up to the wall they meet.

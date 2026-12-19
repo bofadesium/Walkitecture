@@ -289,6 +289,7 @@ def _opening_meshes(box, opening: Opening, a: float, b: float, h: float, t: floa
 
 
 def _opening_spec(wall: Wall, opening: Opening, a: float, b: float, rotation: float, dx: float, dz: float):
+    """Where an opening sits in the scene, for the viewer's door leaves and selection."""
     mid = (a + b) / 2
     return OpeningSpec(
         id=opening.id,

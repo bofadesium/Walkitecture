@@ -892,7 +892,7 @@ export interface components {
              * @default block_name
              * @enum {string}
              */
-            matchedBy: "block_name" | "layer" | "size" | "llm" | "manual";
+            matchedBy: "block_name" | "layer" | "size" | "llm" | "manual" | "detector";
             /**
              * Position
              * @description Footprint center in plan coordinates (m)

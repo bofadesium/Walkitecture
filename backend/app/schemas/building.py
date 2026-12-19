@@ -66,7 +66,7 @@ class FurnitureItem(CamelModel):
     category: str = Field(description="A library category (schemas/parse.py FURNITURE_CATEGORIES): bed, chair, ...")
     model: str = Field(description="GLB file name in frontend/public/furniture")
     source_block: str | None = Field(default=None, description="DWG block (INSERT) this came from")
-    matched_by: Literal["block_name", "layer", "size", "llm", "manual"] = "block_name"
+    matched_by: Literal["block_name", "layer", "size", "llm", "manual", "detector"] = "block_name"
     position: Point2 = Field(description="Footprint center in plan coordinates (m)")
     facing: Point2 = Field(description="Unit vector the model's front points to (away from the nearest wall)")
     width: float = Field(gt=0, description="Footprint extent across the facing direction (m)")

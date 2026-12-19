@@ -128,6 +128,7 @@ def to_detail(plan: Plan) -> PlanDetail:
 
 
 def to_scene(plan: Plan) -> SceneResponse:
+    """The plan's building and a freshly built Babylon scene for it, at the current version."""
     building = building_of(plan)
     return SceneResponse(plan_id=plan.id, version=plan.model_version, model=building, babylon=build_scene(building))
 

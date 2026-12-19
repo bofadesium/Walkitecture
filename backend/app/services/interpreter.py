@@ -114,6 +114,7 @@ def interpret_with_rules(
     selected_kind = building.kind_of(selected_id) if selected_id else None
 
     def clarify(message: str) -> Interpretation:
+        """An interpretation that asks the user `message` instead of editing."""
         return Interpretation(
             command=None, source="rules", explanation="Could not map the request.", clarification=message
         )

@@ -136,6 +136,7 @@ class SegmentGrid:
         return range(math.floor(lo / self.cell), math.floor(hi / self.cell) + 1)
 
     def _count(self, x0: float, y0: float, x1: float, y1: float) -> int:
+        """Number of grid cells covered by the box (x0, y0)-(x1, y1)."""
         return len(self._range(x0, x1)) * len(self._range(y0, y1))
 
     def _keys(self, x0: float, y0: float, x1: float, y1: float) -> Iterator[tuple[int, int]]:

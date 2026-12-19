@@ -198,6 +198,12 @@ door (or into an open doorway) opens or closes it · A / X tabletop model · B /
 left stick to turn the comfort vignette off or on. Walls, closed doors and furniture stop you, as on the desktop,
 standing or seated.
 
+**Height:** the viewer's **Eye level** picker sees the plan through the eyes of an average woman (161 cm / 5′4″) or
+an average man (175 cm / 5′9″), U.S. adult averages from the [CDC](https://www.cdc.gov/nchs/fastats/body-measurements.htm),
+or any custom height from 100 to 210 cm. It sets the desktop walker's eye level and, in VR, lifts or lowers your view to
+match (H cycles it in the headset). By default the desktop uses a 6 ft body and VR uses your own height. Mixed reality
+always keeps your real height, so the building stays on your real floor.
+
 **Comfort:** while the stick moves you, the edges of the view darken (a comfort vignette, which reduces motion
 sickness); it clears as soon as you stop. Turning is in 30° snaps rather than smooth. Where the headset supports it,
 fixed foveation renders fewer pixels at the lens edges for a steadier frame rate.
@@ -212,7 +218,16 @@ Without a headset: `cd frontend && npm run e2e:xr -- http://localhost:5173` chec
 `/app.webmanifest`), the viewer's info panel leaves the page and floats in front of the 3D view as its own glass
 panel. In other browsers nothing changes.
 
-**PICO Emulator (pico-cli, Windows or macOS), no headset needed:**
+**PICO Emulator (pico-cli, Windows or macOS), no headset needed.** One command starts the emulator (creating the
+device the first time), the dev server on 127.0.0.1, the port forwarding, and opens the plan in PICO Browser:
+
+```bash
+cd frontend && npm run pico                       # or: npm run pico -- --fixture demo-apartment [--webapp] [--dry-run]
+```
+
+Then press **Enter VR** or **Enter MR**. In the emulator, the keyboard drives the headset view: **WASD** / ↑ ↓ walk ·
+**Shift** runs · **← →** turn 30° · **E** opens the door you look at · **T** tabletop model · **V** comfort vignette ·
+**H** height (yours → average woman → average man) · **Esc** leaves. The same steps by hand:
 
 ```bash
 pico-cli emulator create --avd Walkitecture_Test -y && pico-cli emulator start --avd Walkitecture_Test

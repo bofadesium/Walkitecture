@@ -10,6 +10,7 @@ import {
   WebXRSessionManager,
   WebXRState,
 } from "@babylonjs/core";
+import { eyeHeightOf } from "./height";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
 import { ComfortVignette, TabletopStand } from "./xrComfort";
 
@@ -38,6 +39,8 @@ export interface XrStatus {
 export interface XrHost {
   readonly scene: Scene;
   spec(): BabylonSceneSpec | null;
+  /** Height chosen in the viewer (m), or null: your real height. Used in VR only (MR keeps the real floor). */
+  personHeight(): number | null;
   /** The non-XR walker, which the headset starts from (position and heading) and returns to on exit. */
   enterFrom(): void;
   /** Where the walker stands (scene units) and its heading (radians, Babylon yaw). */
@@ -114,8 +117,15 @@ export class XrSession {
   private running = false;
   /** Where you stood (scene x, z) before switching to tabletop: switching back returns you there. */
   private lifeSizeSpot: Vector3 | null = null;
+  /** Keys held down (KeyboardEvent.code) while a session runs: keyboard controls for the PICO Emulator. */
+  private readonly keys = new Set<string>();
+  private readonly onKeyDown = (event: KeyboardEvent) => this.keyDown(event);
+  private readonly onKeyUp = (event: KeyboardEvent) => this.keys.delete(event.code);
+  private readonly onBlur = () => this.keys.clear();
   private readonly vignette: ComfortVignette;
   private readonly stand: TabletopStand;
+  /** H in the headset: the viewer switches to the next height preset. */
+  onCycleHeight: (() => void) | null = null;
   /** Called whenever the headset session starts, ends or changes (tabletop, vignette). */
   onChange: ((status: XrStatus | null) => void) | null = null;
 
@@ -208,8 +218,40 @@ export class XrSession {
     if (session.isFixedFoveationSupported) session.fixedFoveation = FOVEATION;
     // Babylon starts VR where the walker stands but leaves immersive-ar at the scene origin: put MR there too.
     if (this.status.mode === "mr") this.queued.push(() => this.startAtWalker());
+    else this.queued.push(() => this.liftToHeight());
+    this.keys.clear();
+    window.addEventListener("keydown", this.onKeyDown);
+    window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("blur", this.onBlur);
     this.host.sync();
     this.onChange?.(this.status);
+  }
+
+  /**
+   * Keyboard controls in the headset, for the PICO Emulator (and a keyboard paired with a headset): WASD walk
+   * (arrows up / down too), Shift runs, arrows left / right snap-turn, T tabletop, V vignette, Esc leaves. E opens
+   * doors as on the desktop (the viewer's own key).
+   */
+  private keyDown(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+    this.keys.add(event.code);
+    if (event.repeat) return;
+    if (event.code === "ArrowLeft") this.snapTurn(-1);
+    if (event.code === "ArrowRight") this.snapTurn(1);
+    if (event.code === "KeyT") this.setTabletop(!this.status?.tabletop);
+    if (event.code === "KeyV") this.toggleVignette();
+    if (event.code === "KeyH") this.onCycleHeight?.();
+    if (event.code === "Escape") void this.exit();
+  }
+
+  /** Walking from the keyboard: x (right) and y (forward = -1), like a stick. */
+  private keyboardStick(): [number, number] {
+    const held = (...codes: string[]) => codes.some((code) => this.keys.has(code));
+    const x = (held("KeyD") ? 1 : 0) - (held("KeyA") ? 1 : 0);
+    const y = (held("KeyS", "ArrowDown") ? 1 : 0) - (held("KeyW", "ArrowUp") ? 1 : 0);
+    const length = Math.hypot(x, y);
+    return length > 1 ? [x / length, y / length] : [x, y];
   }
 
   private ended(): void {
@@ -218,6 +260,10 @@ export class XrSession {
     // From the tabletop model: back where you stood at life size before switching to it.
     const back = this.status?.tabletop ? this.lifeSizeSpot : new Vector3(camera.position.x, 0, camera.position.z);
     this.running = false;
+    window.removeEventListener("keydown", this.onKeyDown);
+    window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("blur", this.onBlur);
+    this.keys.clear();
     this.vignette.hide();
     this.stand.hide();
     this.status = null;
@@ -302,6 +348,10 @@ export class XrSession {
       if (down(SECONDARY)) void this.exit();
       if (down(STICK_CLICK) && source.handedness === "left") this.toggleVignette();
     }
+    if (moveX === 0 && moveY === 0) {
+      [moveX, moveY] = this.keyboardStick();
+      run ||= this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
+    }
     if (moveX === 0 && moveY === 0) return false;
     // Walk where you look (heading only), like the keyboard walker.
     const forward = camera.getDirection(Vector3.Forward());
@@ -321,6 +371,24 @@ export class XrSession {
       camera.cameraDirection.addInPlace(step);
     }
     return true;
+  }
+
+  /** The height chosen in the viewer changed: in a life-size VR session, move the view up or down to match. */
+  applyHeight(): void {
+    if (this.status?.mode === "vr" && !this.status.tabletop) this.queued.push(() => this.liftToHeight());
+  }
+
+  /** Eye height in a life-size VR view: the chosen height's eyes, else your real head height. */
+  private eyeHeight(): number {
+    const chosen = this.host.personHeight();
+    return chosen !== null && this.status?.mode === "vr" ? eyeHeightOf(chosen) : this.headHeight();
+  }
+
+  /** Inside an XR frame: puts the view at `eyeHeight()` above the floor, where you stand. */
+  private liftToHeight(): void {
+    const camera = this.camera;
+    if (!camera) return;
+    this.moveHeadTo(new Vector3(camera.position.x, this.eyeHeight(), camera.position.z));
   }
 
   /** Comfort vignette on / off (left-stick click). */
@@ -397,7 +465,7 @@ export class XrSession {
     let delta = walker.yaw - yaw;
     delta = Math.atan2(Math.sin(delta), Math.cos(delta));
     this.turn(delta);
-    this.moveHeadTo(new Vector3(walker.position.x, this.headHeight(), walker.position.z));
+    this.moveHeadTo(new Vector3(walker.position.x, this.eyeHeight(), walker.position.z));
   }
 
   /** Inside an XR frame: switches the world scale and puts the head where the new view needs it. */
@@ -430,7 +498,7 @@ export class XrSession {
       this.stand.hide();
       session.worldScalingFactor = 1;
       const spot = this.lifeSizeSpot;
-      target = new Vector3(spot?.x ?? spec.camera.position[0], head, spot?.z ?? spec.camera.position[2]);
+      target = new Vector3(spot?.x ?? spec.camera.position[0], this.eyeHeight(), spot?.z ?? spec.camera.position[2]);
     }
     camera.checkCollisions = !on;
     this.moveHeadTo(target);
@@ -448,6 +516,9 @@ export class XrSession {
 
   dispose(): void {
     if (this.pointerObserver) this.host.scene.onPointerObservable.remove(this.pointerObserver);
+    window.removeEventListener("keydown", this.onKeyDown);
+    window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("blur", this.onBlur);
     this.vignette.dispose();
     this.stand.dispose();
     this.helper?.dispose();

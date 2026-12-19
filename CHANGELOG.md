@@ -14,6 +14,12 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **Doors in the headset:** pointing the trigger into an open doorway closes the door, as on the desktop.
 - **Performance:** the controller lasers no longer test every triangle of every furniture model each frame (only
   simple boxes), and fixed foveation is on where the headset supports it.
+- **Eye level presets.** A new **Eye level** picker in the viewer: see the plan as an average woman (161 cm) or an
+  average man (175 cm) (U.S. adult averages, CDC), or any custom height. It works on the desktop and in VR; mixed
+  reality keeps your real height so the building stays on your floor.
+- **Ready for the PICO Emulator.** `npm run pico` starts the emulator, the dev server and the port forwarding, and
+  opens the plan in PICO Browser. Inside VR / MR the keyboard works too: WASD walk, arrows turn, E doors,
+  T tabletop, V vignette, H height, Esc leaves, so no controllers are needed.
 - The emulated headset test (`npm run e2e:xr`) checks all of the above.
 
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app

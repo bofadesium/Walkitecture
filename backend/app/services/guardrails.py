@@ -440,6 +440,7 @@ class _Regions:
         return None
 
     def name(self, label: int) -> str:
+        """Room names drawn inside region `label`, or a description by area when it has none."""
         names = self.names.get(label)
         return " / ".join(dict.fromkeys(names)) if names else f"an unnamed {self.areas.get(label, 0):.1f} m² space"
 

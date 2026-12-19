@@ -61,6 +61,7 @@ def cross(a: Point2, b: Point2) -> float:
 
 
 def unit(a: Point2) -> Point2:
+    """Unit vector in the direction of a, or (0, 0) when a is (nearly) zero length."""
     n = math.hypot(*a)
     return (0.0, 0.0) if n < EPS else (a[0] / n, a[1] / n)
 

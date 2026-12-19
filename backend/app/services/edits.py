@@ -281,6 +281,7 @@ def _find_opening_or_reject(b: Building, opening_id: str) -> tuple[Wall, Opening
 
 
 def _set_opening_type(b: Building, cmd: SetOpeningType) -> tuple[list[str], str]:
+    """Turn a window into a door or back, with standard door or window heights that fit under the header."""
     wall, opening = _find_opening_or_reject(b, cmd.target_id)
     new_type = cmd.parameters.type
     if opening.type == new_type:

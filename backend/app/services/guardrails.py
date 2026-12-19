@@ -1710,6 +1710,7 @@ def _outside_findings(b: _Builder) -> None:
 
 
 def _corners(box: Box) -> list[Point2]:
+    """The four corners of a box."""
     vx, vy = -box.uy, box.ux
     return [
         (box.cx + su * box.hu * box.ux + sv * box.hv * vx, box.cy + su * box.hu * box.uy + sv * box.hv * vy)

@@ -58,7 +58,7 @@ def sample_files(settings: Settings) -> list[tuple[str, bytes]]:
     directory = Path(settings.seed_examples_dir) if settings.seed_examples_dir else REPO_EXAMPLES
     if directory.is_dir():
         for path in sorted(directory.iterdir()):
-            if path.suffix.lower() in (".dwg", ".dxf") and path.is_file():
+            if path.suffix.lower() in (".dwg", ".dxf", ".pdf", ".png", ".jpg", ".jpeg", ".webp") and path.is_file():
                 samples.append((path.name, path.read_bytes()))
     return samples
 
@@ -86,7 +86,7 @@ async def run_seed(sessions: async_sessionmaker[AsyncSession], settings: Setting
             continue
         fmt = detect_format(filename, data)
         if fmt is None:
-            report.skipped.append(f"{filename}: not a DWG/DXF file")
+            report.skipped.append(f"{filename}: not a floor plan file")
             continue
         if fmt == "dwg" and not converter_available(settings):
             report.skipped.append(f"{filename}: dwg2dxf not installed")

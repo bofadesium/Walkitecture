@@ -19,9 +19,90 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   name; a test checks this for small to large boxes.
 - **Old plans still work.** Plans saved with a retired model draw its replacement, and every plan gets the
   corrected heights.
-- Re-exported the scene fixtures. 426 backend tests pass, including the real example drawings, and all 26 models
+- Re-exported the scene fixtures. Merged main (picture and PDF uploads, the furniture detector): 449 backend
+  tests pass, including the real example drawings and detected furniture from pictures, and all 26 models
   load in the viewer's furniture library with no errors.
 - Still open: the door leaf (`door_by_wesley_thompson.glb`, not furniture) has no confirmed licence yet.
+## 2026-12-19 — Upload a picture or PDF of a floor plan
+
+- **Uploads now take PDFs and pictures** (PNG, JPEG, WebP) as well as DWG and DXF. The upload page, its file
+  picker and the landing page say so. The server recognises the file by its content, not its name.
+- **Pictures use the new image reader and the furniture detector.** Walls, doors, windows and rooms come from the
+  image (see the entry below), and furniture comes from the trained detector when `DETECTOR_MODEL_PATH` is set.
+  If the detector fails, the plan is still built, without detected furniture. Re-processing works the same way.
+- The sample plans now include pictures from `examples/` too, such as `floor-plan-darkmode.png`.
+- Asking for the "DXF" of a picture upload now says there is none, instead of returning the picture.
+- Tested: 379 backend tests pass, including a PNG uploaded through the API and built into a 3-room plan, and
+  detector boxes ending up as furniture. Checked in the browser: `examples/floor-plan-darkmode.png` uploads
+  and opens as a walkable 3D plan with 25 walls and 10 rooms.
+
+## 2026-12-19 — Furniture detector in the backend
+
+- **The server can now run the trained furniture detector** (`backend/app/services/furniture_detector.py`) on a
+  floor plan image. Large plans are cut into overlapping 1024 px tiles like the training images, and boxes
+  found twice in an overlap are merged. It runs on the CPU with ONNX Runtime (a new backend dependency).
+- Set `DETECTOR_MODEL_PATH` to the trained `best.onnx` to turn it on. Without it, image plans still build,
+  only without detected furniture.
+- Tested with a stand-in model: boxes come back in the image's own pixels, duplicates from overlapping tiles
+  are merged, low scores are dropped. 323 backend tests pass; the database and DWG tests were skipped here.
+
+## 2026-12-19 — Furniture detector: FloorPlanCAD labels checked on the real download
+
+- **Corrected FloorPlanCAD class numbers.** On the real files the class numbers are the published list moved
+  up by 2, with the kitchen classes in another order. Checked by drawing the boxes of three examples per class.
+  The old table would have labeled doors as beds and windows as sofas. Now: sofa, bed, chair, table, TV
+  cabinet, wardrobe, gas stove, sink, shower, bathtub and both toilet types are kept. The "cabinet" and
+  "refrigerator" classes are left out for now, because their examples were unclear.
+- **No overwritten drawings.** FloorPlanCAD's archives reuse 378 file names, so each image is now named
+  after its archive too.
+- **Training output stays in Walkitecture.** `detector/train.py` now always saves to `detector/runs/`, even
+  when the machine has a global Ultralytics setting from another project that pointed elsewhere (this happened
+  on the Jetson).
+- **6x faster conversion.** The FloorPlanCAD converter now uses every CPU core (`--jobs`); on the Jetson that's
+  about an hour instead of six.
+- **Training that keeps going** (`detector/train_loop.py`): round after round, it fine-tunes the best model
+  so far and keeps the new one only if its validation score improves, until a STOP file appears. The test
+  score is logged for every round but never used to pick a model, so it stays an honest measure. The best model is
+  always in `detector/runs/furniture/champion/`, with a log of every round.
+- **Official test set.** FloorPlanCAD's own test archive is the test split, so accuracy can be compared with
+  published results; its training archives are split 90/10 into training and validation.
+
+## 2026-12-18 — Furniture detector, part 1: training images that label themselves
+
+- **Self-labeling training data.** A new tool turns any folder of DWG or DXF floor plans into training images
+  for a furniture detector: each plan is drawn black on white at 40 pixels per meter, cut into 1024 px tiles,
+  and every bed, sofa, toilet and so on that the parser recognises becomes a labeled box. No hand-labeling.
+  Run it with `backend/scripts/make_detector_dataset.py`; it also writes `data.yaml` for YOLO and a report of
+  what each drawing gave.
+- **Training script for the Jetson Orin Nano** (`detector/train.py`): fine-tunes a small YOLO model with
+  settings that fit the Nano, reports accuracy per furniture type, and exports ONNX and TensorRT versions.
+  `detector/README.md` has the setup.
+- **FloorPlanCAD converter** (`detector/floorplancad_to_yolo.py`): turns the open FloorPlanCAD research set
+  (15,663 labeled CAD drawings, non-commercial license) into the same training format. Beds, sofas, chairs,
+  tables, wardrobes, cabinets, stoves, sinks, fridges, baths and toilets are kept and mapped to our furniture
+  types; doors, windows and walls are left out. `--inspect` checks the class numbers on the real download first.
+- Training data and runs are git-ignored, because the plans belong to their authors.
+- Tested: boxes line up with the drawn furniture on a rendered plan, large plans are tiled, and plans
+  without furniture are skipped.
+
+## 2026-12-19 — Floor plan pictures and PDFs become walkable plans
+
+- **Walls, doors, windows and rooms from a picture.** A photo, scan, screenshot or PDF of a floor plan is
+  turned into the same building model as a DWG (`backend/app/services/raster_plan.py`), so it gets the same
+  checks, AI review and 3D walkthrough. Thick strokes become walls; gaps with a door swing become doors, gaps
+  with glazing lines become windows, empty gaps between wall pieces become doorways; enclosed spaces become
+  rooms (named Room 1, Room 2…). Works with dark-mode plans, uneven phone-photo lighting, slightly rotated
+  scans and walls drawn as outlines.
+- **Real sizes without a scale bar:** the scale is measured from the doors (about 0.8 m each). On the dark-mode
+  example plan the house comes out 10.95 × 16.02 m; its drawn size is 10.97 × 15.95 m.
+- **Ready for the furniture detector and the upload:** `pipeline.build_image_model` takes the file plus,
+  optionally, the detector's furniture boxes and a known scale. Detected furniture is placed with the same rules
+  as DWG furniture (`matchedBy: "detector"`). The upload endpoint and the detector are being added separately.
+- **New fixture** `floor-plan-darkmode` (from `examples/floor-plan-darkmode.png`), open it at
+  `/viewer?fixture=floor-plan-darkmode`. New backend dependencies: `opencv-python-headless`, `pypdfium2`.
+- **Tests:** 12 new (synthetic plans in normal, dark-mode rotated JPEG, outlined-wall, PDF and transparent PNG
+  form, detected furniture, the example picture, and the pipeline with and without the AI review). All 366
+  backend tests pass.
 
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
 

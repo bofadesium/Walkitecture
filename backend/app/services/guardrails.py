@@ -1140,6 +1140,7 @@ SIDE_PROBE = 0.6  # m either side of a gap: one side outside the building's outl
 
 
 def _connected(point: Point2, wall: Wall, walls: list[Wall]) -> bool:
+    """Does `point` (an end of `wall`) touch any other wall, within the joint tolerance?"""
     return any(
         other is not wall
         and point_segment_distance(point, other.start, other.end) <= other.thickness / 2 + MAX_JOINT_GAP

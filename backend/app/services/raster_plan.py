@@ -115,6 +115,10 @@ def _to_gray(image: np.ndarray) -> np.ndarray:
 
 
 def _render_pdf(data: bytes) -> np.ndarray:
+    """The first page of a PDF rendered in grayscale, PDF_LONG_SIDE pixels on its long side.
+
+    Raises ImageReadError for unreadable or empty PDFs.
+    """
     import pypdfium2 as pdfium
 
     try:

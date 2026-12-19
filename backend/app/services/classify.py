@@ -63,6 +63,7 @@ class LayerPatterns:
     block_overrides: tuple[tuple[str, str], ...] = ()
 
     def match(self, layer: str) -> str | None:
+        """The role of a layer name ("wall", "window", ...) by case-insensitive glob, first match wins; else None."""
         name = layer.upper()
         for kind in ("wall", "window", "door", "opening", "room", "furniture"):
             if any(fnmatch.fnmatchcase(name, p.upper()) for p in getattr(self, kind)):

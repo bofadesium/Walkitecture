@@ -164,6 +164,10 @@ def line_intersection(a: Point2, b: Point2, c: Point2, d: Point2) -> Point2 | No
 
 
 def point_in_polygon(p: Point2, polygon: list[Point2]) -> bool:
+    """True when p lies inside the polygon, using the even-odd ray casting rule.
+
+    Points exactly on an edge may go either way; the polygon may be given in either winding order.
+    """
     inside = False
     n = len(polygon)
     for i in range(n):

@@ -42,6 +42,7 @@ def _r(value: float) -> float:
 
 
 def _v(x: float, y: float, z: float) -> Vec3:
+    """Rounded 3D vector (see `_r`)."""
     return (_r(x), _r(y), _r(z))
 
 

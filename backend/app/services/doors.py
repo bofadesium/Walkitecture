@@ -76,6 +76,7 @@ class _Swing:
 
 
 def _open_leaf(hinge: Point2, closed: Point2, towards: Point2, width: float) -> Box:
+    """Box of the door leaf standing open at OPEN_ANGLE from `closed` towards `towards`."""
     u = unit(add(scale(closed, math.cos(OPEN_ANGLE)), scale(towards, math.sin(OPEN_ANGLE))))
     center = add(hinge, scale(u, width / 2))
     return Box(center[0], center[1], u[0], u[1], width / 2, LEAF_THICKNESS / 2)

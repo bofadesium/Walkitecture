@@ -1150,6 +1150,7 @@ def _connected(point: Point2, wall: Wall, walls: list[Wall]) -> bool:
 
 @dataclass
 class _Gap:
+    """A hole between a wall's free end and the next wall along its line (see `_wall_gaps`)."""
     wall: Wall  # the wall that stops in mid-air
     point: Point2  # its free end
     outward: Point2

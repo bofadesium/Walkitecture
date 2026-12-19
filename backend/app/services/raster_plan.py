@@ -489,6 +489,7 @@ def _classify_gap(gap: _Gap, thin: np.ndarray, lines: np.ndarray) -> None:
     h = gap.seg.t / 2
 
     def face(point, side):
+        """The point on the wall's face, on side +1 or -1 of the center line."""
         return (point[0] + n[0] * side * h, point[1] + n[1] * side * h)
 
     back = (-d[0], -d[1])

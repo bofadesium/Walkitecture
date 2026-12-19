@@ -348,6 +348,10 @@ def _length(entity: DXFGraphic) -> float:
 
 
 def _segments(entity: DXFGraphic) -> tuple[list[tuple[Point2, Point2]], bool]:
+    """Straight segments of a line or polyline (closed ones closed), and whether the polyline had arcs.
+
+    Mesh polylines give no segments.
+    """
     dxftype = entity.dxftype()
     if dxftype == "LINE":
         s, e = entity.dxf.start, entity.dxf.end

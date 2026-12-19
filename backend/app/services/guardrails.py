@@ -1657,6 +1657,7 @@ def _hull(points: list[Point2]) -> list[Point2]:
         return pts
 
     def turn(o: Point2, a: Point2, c: Point2) -> float:
+        """Cross product of o->a and o->c: positive for a counter-clockwise turn."""
         return (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0])
 
     lower: list[Point2] = []

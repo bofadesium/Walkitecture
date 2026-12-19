@@ -12,6 +12,10 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **Training script for the Jetson Orin Nano** (`detector/train.py`): fine-tunes a small YOLO model with
   settings that fit the Nano, reports accuracy per furniture type, and exports ONNX and TensorRT versions.
   `detector/README.md` has the setup.
+- **FloorPlanCAD converter** (`detector/floorplancad_to_yolo.py`): turns the open FloorPlanCAD research set
+  (15,663 labeled CAD drawings, non-commercial license) into the same training format. Beds, sofas, chairs,
+  tables, wardrobes, cabinets, stoves, sinks, fridges, baths and toilets are kept and mapped to our furniture
+  types; doors, windows and walls are left out. `--inspect` checks the class numbers on the real download first.
 - Training data and runs are git-ignored, because the plans belong to their authors.
 - Tested: boxes line up with the drawn furniture on a rendered plan, large plans are tiled, and plans
   without furniture are skipped.

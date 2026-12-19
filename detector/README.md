@@ -7,7 +7,18 @@ and takes the boxes from the furniture blocks the parser already recognises
 
 ## 1. Build the dataset
 
-On any machine with the backend set up, plus LibreDWG's `dwg2dxf` for DWG files
+Two sources go into one dataset folder (same classes, same YOLO layout):
+
+**FloorPlanCAD** ([floorplancad.github.io](https://floorplancad.github.io), 15,663 CAD drawings with labeled
+symbols, CC BY-NC 4.0: non-commercial use, credit Fan et al., ICCV 2021). Download the three archives
+from its page, unpack them, check the class table, then convert:
+
+```bash
+python detector/floorplancad_to_yolo.py /path/to/floorplancad --inspect
+python detector/floorplancad_to_yolo.py /path/to/floorplancad /path/to/dataset
+```
+
+**Your own DWG/DXF plans**, self-labeled by the Walkitecture parser. On any machine with the backend set up, plus LibreDWG's `dwg2dxf` for DWG files
 (`sudo apt install libredwg-tools` on Ubuntu/JetPack):
 
 ```bash
@@ -23,7 +34,7 @@ the dataset out of git: they belong to their authors.
 JetPack 6 with NVIDIA's PyTorch wheel for Jetson, then:
 
 ```bash
-pip install ultralytics onnx onnxslim
+pip install -r detector/requirements.txt
 sudo nvpmodel -m 0 && sudo jetson_clocks   # full power while training
 python detector/train.py /path/to/dataset/data.yaml --epochs 100 --batch 4
 ```

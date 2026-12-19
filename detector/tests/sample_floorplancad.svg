@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
+<g><path d="M10 10 L60 10 L60 40 L10 40 Z" stroke="rgb(0,255,0)" fill="none" semantic-id="12" instance-id="3"/>
+<path d="M10 15 L60 15" stroke="rgb(0,255,0)" fill="none" semantic-id="12" instance-id="3"/>
+<path d="M100 50 L120 50 L120 90 L100 90 Z" stroke="blue" fill="none" semantic-id="27" instance-id="4"/>
+<path d="M0 0 L200 0" stroke="red" fill="none" semantic-id="33" instance-id="-1"/>
+<path d="M150 20 L170 20" stroke="red" fill="none" semantic-id="1" instance-id="5"/></g></svg>

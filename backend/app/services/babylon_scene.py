@@ -274,6 +274,7 @@ def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], 
 
 
 def _opening_meshes(box, opening: Opening, a: float, b: float, h: float, t: float) -> list[BoxMesh]:
+    """The header above an opening and, for windows, the sill below and the glass between."""
     top = min(opening.sill_height + opening.height, h)
     meshes = []
     if h - top > 1e-3:

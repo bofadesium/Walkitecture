@@ -149,7 +149,7 @@
    {
     "id": "furniture_1",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
     "sourceBlock": "TABLE",
     "matchedBy": "block_name",
     "position": [
@@ -162,7 +162,7 @@
     ],
     "width": 1.2,
     "depth": 0.8,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
@@ -181,7 +181,7 @@
     ],
     "width": 0.5,
     "depth": 0.5,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    },
    {
@@ -200,7 +200,7 @@
     ],
     "width": 0.5,
     "depth": 0.5,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    }
   ]
@@ -637,18 +637,18 @@
    {
     "id": "furniture_1",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
-    "url": "/furniture/table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
+    "url": "/furniture/table_by_kenney.glb",
     "position": [
-     4.4994,
-     0.4565,
-     1.499
+     5.1007,
+     0.0011,
+     1.9009
     ],
     "rotationY": 0.0,
     "scaling": [
-     0.5621,
-     0.6793,
-     0.9744
+     1.4269,
+     2.2018,
+     1.7897
     ],
     "footprintCenter": [
      4.5,
@@ -671,13 +671,13 @@
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      1.5,
-     0.0015,
+     0.0017,
      4.5806
     ],
     "rotationY": 3.141593,
     "scaling": [
      0.6562,
-     0.509,
+     0.5656,
      0.6061
     ],
     "footprintCenter": [
@@ -701,13 +701,13 @@
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      3.4194,
-     0.0015,
+     0.0017,
      1.5
     ],
     "rotationY": 1.570796,
     "scaling": [
      0.6562,
-     0.509,
+     0.5656,
      0.6061
     ],
     "footprintCenter": [

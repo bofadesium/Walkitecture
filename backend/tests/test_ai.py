@@ -161,7 +161,7 @@ def _opening(b: Building):
         ),
         (
             {"operation": "set_furniture_category", "targetId": "f1", "parameters": {"category": "desk"}},
-            lambda b: (b.furniture[0].model, b.furniture[0].matched_by) == ("desk_by_creativetrio.glb", "manual"),
+            lambda b: (b.furniture[0].model, b.furniture[0].matched_by) == ("desk_by_kenney.glb", "manual"),
         ),
         ({"operation": "delete_furniture", "targetId": "f2"}, lambda b: [f.id for f in b.furniture] == ["f1"]),
         (

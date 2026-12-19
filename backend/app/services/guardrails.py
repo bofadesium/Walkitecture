@@ -1099,6 +1099,7 @@ def _space_findings(b: _Builder, spaces: _Spaces) -> None:
 
 
 def _indoor(regions: _Regions, idx: int | None) -> bool:
+    """Is the cell indoors: a real room, or the leaky exterior region of a building with an open entrance?"""
     if idx is None or regions.outdoor[idx]:
         return False
     label = regions.labels[idx]

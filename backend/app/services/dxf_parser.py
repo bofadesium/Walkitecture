@@ -859,6 +859,7 @@ def _host_wall(points: list[Point2], walls: list[Wall]) -> Wall | None:
 
 
 def _merge_spans(spans: list[tuple[str, float, float]], wall_id: str, warnings: list[str]):
+    """Merge overlapping opening spans on one wall; when a door and a window overlap, the first one wins."""
     merged: list[tuple[str, float, float]] = []
     for kind, lo, hi in sorted(spans, key=lambda s: s[1]):
         if merged and lo < merged[-1][2] - 1e-4:

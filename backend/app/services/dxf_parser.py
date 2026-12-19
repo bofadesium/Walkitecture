@@ -343,6 +343,7 @@ def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) 
 
 
 def _length(entity: DXFGraphic) -> float:
+    """Total length of an entity's straight segments, in drawing units."""
     return sum(math.dist(a, b) for a, b in _segments(entity)[0])
 
 

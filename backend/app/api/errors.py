@@ -26,6 +26,7 @@ class ApiError(Exception):
 def _response(
     status: int, code: str, message: str, problems: list[Problem] | None = None, headers: dict[str, str] | None = None
 ) -> JSONResponse:
+    """JSON error response in the uniform {"error": {...}} shape."""
     body = {
         "error": {
             "code": code,

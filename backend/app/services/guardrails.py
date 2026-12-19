@@ -932,6 +932,7 @@ SILENT_SHIFT = 0.03  # m: smaller moves are applied without asking the AI
 
 @dataclass
 class _Builder:
+    """Collects findings for one building, keeping only options whose edits apply and that leave a real choice."""
     building: Building
     findings: list[CheckFinding] = field(default_factory=list)
     new_walls: int = 0

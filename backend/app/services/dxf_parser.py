@@ -270,6 +270,10 @@ def _collect(
     entities, classifier: DrawingClassifier, out: _Collected, warnings: list[str], inherited: str | None = None,
     depth: int = 0,
 ) -> None:  # fmt: skip
+    """Sort `entities` into `out`, recursing into block references that are not doors, windows or furniture.
+
+    Entities on layer "0" inside a block take the layer of the block reference, as in CAD programs.
+    """
     for entity in entities:
         layer = entity.dxf.get("layer", "0")
         if layer == "0" and inherited:

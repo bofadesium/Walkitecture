@@ -86,6 +86,7 @@ class Box:
         return (self.cx - rx, self.cy - ry, self.cx + rx, self.cy + ry)
 
     def moved(self, dx: float, dy: float, k: float = 1.0) -> "Box":
+        """A copy shifted by (dx, dy) with both half extents scaled by k; the axes stay the same."""
         return Box(self.cx + dx, self.cy + dy, self.ux, self.uy, self.hu * k, self.hv * k)
 
 

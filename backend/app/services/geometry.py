@@ -36,6 +36,7 @@ class Problem(CamelModel):
 
 
 def sub(a: Point2, b: Point2) -> Point2:
+    """Vector from b to a (a minus b)."""
     return (a[0] - b[0], a[1] - b[1])
 
 

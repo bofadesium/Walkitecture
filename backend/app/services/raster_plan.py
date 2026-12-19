@@ -679,6 +679,7 @@ def parse_image(
     x0, y1 = min(xs), max(ys)
 
     def to_plan(p) -> Point2:
+        """Image pixels to plan meters, y up, origin at the walls' lower left."""
         return ((p[0] - x0) / ppm, (y1 - p[1]) / ppm)
 
     def to_px(p: Point2) -> tuple[float, float]:

@@ -12,6 +12,8 @@ from app.services.plan_store import NothingToUndo, PlanBusy, PlanNotFound, PlanN
 
 
 class ApiError(Exception):
+    """An error the API returns as-is, with its HTTP status, code, message and optional problems and headers."""
+
     def __init__(
         self, status: int, code: str, message: str, problems: list[Problem] | None = None,
         headers: dict[str, str] | None = None,

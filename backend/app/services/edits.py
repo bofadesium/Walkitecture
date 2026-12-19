@@ -68,6 +68,11 @@ class EditResult:
 
 
 def apply_edit(building: Building, command: AnyCommand) -> EditResult:
+    """Apply one allowlisted edit command to a copy of `building`.
+
+    The input is never modified. Every wall the edit touched is validated afterwards; any problem
+    raises EditRejected, so a returned result is always valid.
+    """
     proposed = building.model_copy(deep=True)
     match command:
         case ResizeSelectedWindow():

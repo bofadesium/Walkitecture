@@ -51,6 +51,7 @@ _SIMPLE_ERRORS: dict[type[Exception], tuple[int, str]] = {
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    """Map ApiError, EditRejected and the services' own exceptions to uniform JSON error responses."""
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
         return _response(exc.status, exc.code, exc.message, exc.problems, exc.headers)

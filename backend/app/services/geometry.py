@@ -214,6 +214,11 @@ def wall_connections(building: Building, wall: Wall) -> list[str]:
 
 
 def validate_wall(wall: Wall) -> list[Problem]:
+    """Check one wall and its openings against the sanity limits above.
+
+    Returns one Problem per violation: wall length, thickness and height, opening sizes, openings that
+    stick out of the wall or leave too little header, and openings that overlap each other.
+    """
     problems: list[Problem] = []
     length = wall.length
     if length < MIN_WALL_LENGTH:

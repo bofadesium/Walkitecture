@@ -373,6 +373,8 @@ def _rect(s: _Seg, pad: float = 0.0, extend: float = 0.0) -> np.ndarray:
 
 @dataclass
 class _Gap:
+    """A gap between the end of a wall piece and the next one, and what fills it (door, window, opening)."""
+
     seg: _Seg
     at_b: bool  # the gap starts at seg.b (else at seg.a)
     partner: _Seg

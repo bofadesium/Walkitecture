@@ -880,6 +880,7 @@ def _text_of(entity: DXFGraphic) -> str:
 
 
 def _building_box(walls: list[Wall], margin: float = 1.0):
+    """A test "is this point within `margin` of the walls' bounding box?" (always true without walls)."""
     xs = [p[0] for w in walls for p in (w.start, w.end)]
     ys = [p[1] for w in walls for p in (w.start, w.end)]
     if not xs:

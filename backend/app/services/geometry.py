@@ -78,6 +78,7 @@ def project_param(p: Point2, a: Point2, b: Point2) -> float:
 
 
 def point_segment_distance(p: Point2, a: Point2, b: Point2) -> float:
+    """Shortest distance from p to the closed segment a-b (falls back to |p-a| for a degenerate segment)."""
     ab = sub(b, a)
     length_sq = dot(ab, ab)
     if length_sq < EPS:

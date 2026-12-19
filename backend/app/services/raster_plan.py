@@ -690,6 +690,7 @@ def parse_image(
     group = list(range(len(segs)))
 
     def root(i: int) -> int:
+        """Root of piece i's group, halving the path on the way."""
         while group[i] != i:
             group[i] = group[group[i]]
             i = group[i]

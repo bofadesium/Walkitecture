@@ -226,6 +226,7 @@ def _wall_or_reject(b: Building, wall_id: str) -> Wall:
 
 
 def _delete_wall(b: Building, cmd: DeleteWall) -> tuple[list[str], str]:
+    """Remove a wall together with its doors and windows."""
     wall = _wall_or_reject(b, cmd.target_id)
     b.walls.remove(wall)
     gone = [o.id for o in wall.openings]

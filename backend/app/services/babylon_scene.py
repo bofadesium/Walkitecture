@@ -65,6 +65,7 @@ def _r(value: float) -> float:
 
 
 def _angle(value: float) -> float:
+    """Angle in radians rounded to 6 decimals, with -0.0 turned into 0.0."""
     return round(value, 6) + 0.0
 
 

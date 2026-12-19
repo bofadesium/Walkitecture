@@ -2347,7 +2347,8 @@
               "layer",
               "size",
               "llm",
-              "manual"
+              "manual",
+              "detector"
             ],
             "title": "Matchedby",
             "default": "block_name"

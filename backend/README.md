@@ -185,6 +185,29 @@ Results on `/examples`: the call center gives 43 walls, 11 windows, 17 doors, 13
 and 20 furniture models; the apartment gives 26 walls, 6 windows, 7 doors, 8 named rooms, and 17
 furniture models.
 
+## Floor plan pictures and PDFs
+
+`services/raster_plan.py` reads a **picture** (PNG, JPEG, WebP, TIFF, BMP) or the **first page of a PDF** into
+the same building model a drawing gives, so the checks, the AI review and the 3D scene are shared
+(`pipeline.build_image_model`). Classic image processing, no trained model:
+
+- **Walls** are the thickest long strokes. Their usual width is measured from the ink; text, swings and
+  furniture outlines are thinner and are dropped. Dark-mode plans (light walls on a dark background) are
+  inverted, phone-photo lighting is flattened, a scan rotated up to 20° is straightened, and walls drawn as
+  two thin outlines are filled first. Grey furniture fills under black walls are told apart by their tone.
+- **Openings** are the gaps between wall pieces: a quarter-circle swing (or two half ones) makes a door,
+  thin lines across the gap inside the wall make a window, an empty gap between two wall pieces in line is
+  a doorway, an empty gap beside a short stub stays open.
+- **Scale** comes from the door gaps (taken as 0.8 m each), else from the wall thickness (0.15 m), or is
+  given (`pixels_per_meter`).
+- **Rooms** are the enclosed spaces once every opening is closed; they are named `Room 1`, `Room 2`… (no text
+  reading yet; the AI review sees the picture and can rename them).
+- **Furniture** comes from the detector (`furniture_boxes`: category and box in the picture's pixels).
+
+`examples/floor-plan-darkmode.png` (a 36'-0" × 52'-4" house) comes out 10.95 × 16.02 m against
+10.97 × 15.95 m, with 25 walls, 12 doors, 13 windows and 10 rooms; it is also a viewer fixture
+(`/viewer?fixture=floor-plan-darkmode`).
+
 ## LLM classification and review
 
 Both need `OPENAI_API_KEY`; without one (or if OpenAI fails) they return `503 llm_unavailable`, and the
@@ -243,6 +266,7 @@ app/
     drawing_reader.py     DXF -> descriptive drawing JSON (module 1)
     classify.py, layers.py  entity classification (block names, layers, geometry)
     dxf_parser.py         DXF -> building model (walls, openings, rooms, furniture)
+    raster_plan.py        floor plan picture / PDF -> building model (walls, doors, windows, rooms)
     furniture_*.py        GLB catalog, rule-based placement, LLM fallback; glb_bounds.py measures GLBs
     babylon_scene.py      building model -> Babylon.js scene spec (module 2)
     edits.py, geometry.py allowlisted edits + validation

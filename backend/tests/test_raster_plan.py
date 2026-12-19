@@ -1,0 +1,295 @@
+"""Floor plan pictures -> building model (services/raster_plan.py).
+
+Synthetic plans are drawn the way plan pictures usually look (thick black walls with gaps, door swings,
+glazing lines, labels, thin furniture outlines, a dimension line), so every expected wall, door, window and
+room is known. The dark-mode example picture in /examples is checked too.
+"""
+
+import io
+import math
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+from PIL import Image
+
+from app.config import Settings
+from app.schemas.parse import ParseOptions
+from app.services import raster_plan
+from app.services.dxf_parser import ParseError
+from app.services.raster_plan import is_plan_image, load_plan_image, parse_image
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "floor-plan-darkmode.png"
+PPM = 50  # px per meter of the synthetic plans
+MARGIN = 60  # px around the plan
+SIZE = (10.0, 8.0)  # m
+
+# (x0, y0, x1, y1, thickness) in plan meters, y up.
+WALLS = [
+    (0, 0, 10, 0, 0.25), (10, 0, 10, 8, 0.25), (10, 8, 0, 8, 0.25), (0, 8, 0, 0, 0.25),  # outside
+    (6, 0, 6, 8, 0.15), (6, 4, 10, 4, 0.15),  # inside: living room | two bedrooms
+]  # fmt: skip
+# (wall index, from, to along the wall in m, kind)
+OPENINGS = [
+    (4, 1.5, 2.4, "door"),  # living -> bedroom 1
+    (4, 5.0, 5.9, "door"),  # living -> bedroom 2
+    (3, 1.2, 2.1, "door"),  # entrance (left wall, from the top)
+    (0, 1.5, 3.0, "window"),
+    (2, 1.0, 2.2, "window"),  # top wall, from the right: x 9.0 .. 7.8
+    (1, 2.0, 3.2, "window"),
+]
+
+
+def _px(p, ppm=PPM):
+    return (MARGIN + p[0] * ppm, MARGIN + (SIZE[1] - p[1]) * ppm)
+
+
+def _along(wall, t):
+    x0, y0, x1, y1, _ = wall
+    length = math.dist((x0, y0), (x1, y1))
+    return (x0 + (x1 - x0) * t / length, y0 + (y1 - y0) * t / length)
+
+
+def draw_plan(*, hollow: bool = False, ppm: int = PPM) -> np.ndarray:
+    """Grayscale picture of the synthetic apartment, black on white."""
+    w = int(2 * MARGIN + SIZE[0] * ppm)
+    h = int(2 * MARGIN + SIZE[1] * ppm)
+    img = np.full((h, w), 255, np.uint8)
+    px = lambda p: _px(p, ppm)  # noqa: E731
+
+    def quad(a, b, half, extend):
+        d = np.subtract(b, a) / math.dist(a, b)
+        n = np.array([-d[1], d[0]])
+        a2, b2 = np.subtract(a, d * extend), np.add(b, d * extend)
+        return np.array([px(a2 + n * half), px(b2 + n * half), px(b2 - n * half), px(a2 - n * half)])
+
+    walls = np.zeros_like(img)
+    for wall in WALLS:
+        x0, y0, x1, y1, t = wall
+        cv2.fillConvexPoly(walls, np.round(quad((x0, y0), (x1, y1), t / 2, t / 2)).astype(np.int32), 255)
+    for index, lo, hi, _kind in OPENINGS:
+        wall = WALLS[index]
+        a, b = _along(wall, lo), _along(wall, hi)
+        cv2.fillConvexPoly(walls, np.round(quad(a, b, wall[4], 0)).astype(np.int32), 0)
+    if hollow:
+        edges = cv2.morphologyEx(walls, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+        img[edges > 0] = 0
+    else:
+        img[walls > 0] = 0
+
+    for index, lo, hi, kind in OPENINGS:
+        wall = WALLS[index]
+        a, b = np.array(_along(wall, lo)), np.array(_along(wall, hi))
+        d = (b - a) / np.linalg.norm(b - a)
+        n = np.array([-d[1], d[0]])
+        t = wall[4]
+        if kind == "door":  # leaf open 90° from the hinge at a, on the wall's face, and the swing
+            hinge = a + n * t / 2
+            r = np.linalg.norm(b - a)
+            arc = [hinge + r * (math.cos(th) * d + math.sin(th) * n) for th in np.linspace(0, math.pi / 2, 40)]
+            cv2.polylines(img, [np.round([px(p) for p in arc]).astype(np.int32)], False, 0, 1, cv2.LINE_AA)
+            cv2.line(img, np.round(px(hinge)).astype(int), np.round(px(hinge + n * r)).astype(int), 0, 2)
+        else:  # glazing: two thin lines along the wall, closed at both ends
+            for off in (-t / 4, t / 4):
+                p, q = a + n * off, b + n * off
+                cv2.line(img, np.round(px(p)).astype(int), np.round(px(q)).astype(int), 0, 1)
+            for end in (a, b):
+                cv2.line(
+                    img, np.round(px(end - n * t / 2)).astype(int), np.round(px(end + n * t / 2)).astype(int), 0, 1
+                )
+
+    # Clutter: labels, furniture outlines, a dimension line.
+    for name, at in (("LIVING", (2.0, 4.5)), ("BEDROOM", (7.0, 2.0)), ("BEDROOM", (7.0, 6.0))):
+        cv2.putText(img, name, np.round(px(at)).astype(int), cv2.FONT_HERSHEY_SIMPLEX, ppm / 70, 0, 1, cv2.LINE_AA)
+    cv2.rectangle(img, np.round(px((8.0, 1.0))).astype(int), np.round(px((9.6, 3.0))).astype(int), 0, 1)  # bed
+    cv2.rectangle(img, np.round(px((1.0, 1.0))).astype(int), np.round(px((3.0, 1.9))).astype(int), 0, 1)  # sofa
+    y = MARGIN // 3
+    cv2.line(img, (MARGIN, y), (int(MARGIN + SIZE[0] * ppm), y), 0, 1)
+    return img
+
+
+def png(img: np.ndarray) -> bytes:
+    ok, data = cv2.imencode(".png", img)
+    assert ok
+    return data.tobytes()
+
+
+def openings(result):
+    return sorted((o.type, round(o.width, 1)) for w in result.building.walls for o in w.openings)
+
+
+def room_areas(result):
+    return sorted(round(abs(raster_plan._signed_area(r.polygon)), 0) for r in result.building.rooms)
+
+
+def parse(data, ppm=None, **kw):
+    return parse_image(data, ParseOptions(), Settings(), pixels_per_meter=ppm, **kw)
+
+
+def test_synthetic_plan_walls_doors_windows_rooms():
+    result = parse(png(draw_plan()), ppm=PPM)
+    stats = result.stats
+    assert stats["source"] == "image" and stats["scaleSource"] == "given"
+    assert stats["doorCount"] == 3 and stats["windowCount"] == 3
+    assert [kind for kind, _ in openings(result)] == ["door"] * 3 + ["window"] * 3
+    widths = dict.fromkeys(("door", "window"), [])
+    for kind, width in openings(result):
+        widths[kind] = [*widths[kind], width]
+    assert all(0.8 <= w <= 1.0 for w in widths["door"]), widths
+    assert sorted(widths["window"]) == pytest.approx([1.2, 1.2, 1.5], abs=0.15)
+    # The extent of the walls' centerlines: 10 x 8 m.
+    assert stats["extent"] == pytest.approx([10.0, 8.0], abs=0.15)
+    # Living 6 x 8, two bedrooms 4 x 4 (less the walls).
+    assert room_areas(result) == pytest.approx([14, 14, 45], abs=2.5)
+    assert all(r.name.startswith("Room ") for r in result.building.rooms)
+    # Wall thickness read from the picture: 0.25 outside, 0.15 inside.
+    thicknesses = sorted(round(w.thickness, 2) for w in result.building.walls)
+    assert thicknesses[0] == pytest.approx(0.15, abs=0.04) and thicknesses[-1] == pytest.approx(0.25, abs=0.04)
+
+
+def test_every_opening_is_on_the_right_wall():
+    result = parse(png(draw_plan()), ppm=PPM)
+    found = []
+    for wall in result.building.walls:
+        d = ((wall.end[0] - wall.start[0]) / wall.length, (wall.end[1] - wall.start[1]) / wall.length)
+        for o in wall.openings:
+            c = (wall.start[0] + d[0] * o.center, wall.start[1] + d[1] * o.center)
+            found.append((o.type, c))
+    for index, lo, hi, kind in OPENINGS:
+        a, b = _along(WALLS[index], lo), _along(WALLS[index], hi)
+        center = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        assert any(k == kind and math.dist(c, center) < 0.2 for k, c in found), (kind, center, found)
+
+
+def test_scale_is_found_from_the_doors():
+    result = parse(png(draw_plan()))
+    assert result.stats["scaleSource"] == "doors"
+    # Doors 0.9 m wide read as a typical 0.8 m door: within 15 %.
+    assert result.stats["pixelsPerMeter"] == pytest.approx(PPM * 0.9 / 0.8, rel=0.05)
+    assert result.stats["extent"][0] == pytest.approx(10.0, rel=0.15)
+
+
+def test_dark_mode_rotated_and_noisy_photo():
+    img = draw_plan()
+    h, w = img.shape
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), 3.0, 1.0)
+    img = cv2.warpAffine(img, matrix, (w, h), borderValue=255)
+    rng = np.random.default_rng(1)
+    img = np.clip(img.astype(np.int16) + rng.normal(0, 12, img.shape), 0, 255).astype(np.uint8)
+    img = 255 - img  # light walls on a dark background
+    ok, jpeg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 70])
+    result = parse(jpeg.tobytes(), ppm=PPM)
+    image = result.stats["image"]
+    assert image["darkMode"] and abs(image["rotatedDegrees"]) == pytest.approx(3.0, abs=0.4)
+    assert result.stats["doorCount"] == 3 and result.stats["windowCount"] == 3
+    assert room_areas(result) == pytest.approx([14, 14, 45], abs=3)
+
+
+def test_hollow_walls():
+    result = parse(png(draw_plan(hollow=True)), ppm=PPM)
+    assert result.stats["image"]["hollowWalls"]
+    assert result.stats["doorCount"] == 3 and result.stats["windowCount"] == 3
+    assert room_areas(result) == pytest.approx([14, 14, 45], abs=3)
+
+
+def test_pdf_and_transparent_png():
+    img = draw_plan()
+    out = io.BytesIO()
+    Image.fromarray(img).save(out, format="PDF", resolution=100)
+    pdf = out.getvalue()
+    assert is_plan_image(pdf)
+    gray = load_plan_image(pdf)
+    assert max(gray.shape) == raster_plan.PDF_LONG_SIDE
+    result = parse(pdf)
+    assert result.stats["doorCount"] == 3 and len(result.building.rooms) == 3
+
+    rgba = np.zeros(img.shape + (4,), np.uint8)
+    rgba[..., 3] = 255 - img  # black ink on a transparent background
+    result = parse(png(rgba), ppm=PPM)
+    assert result.stats["doorCount"] == 3 and len(result.building.rooms) == 3
+
+
+def test_detected_furniture_is_placed():
+    gray = draw_plan()
+    bed = (*map(round, _px((8.0, 3.0))), *map(round, _px((9.6, 1.0))))
+    result = parse(gray, ppm=PPM, furniture_boxes=[("bed", *bed, 0.93), ("spaceship", 0, 0, 10, 10)])
+    [item] = result.building.furniture
+    assert item.category == "bed" and item.matched_by == "detector"
+    assert item.position == pytest.approx((8.8, 2.0), abs=0.15)
+    assert any("unknown categories" in w for w in result.warnings)
+
+
+def test_not_a_plan():
+    with pytest.raises(raster_plan.ImageReadError):
+        load_plan_image(b"not a picture at all")
+    with pytest.raises(ParseError, match="walls"):
+        parse(png(np.full((400, 400), 255, np.uint8)))
+    assert not is_plan_image(b"AC1032 dwg header")
+
+
+@pytest.mark.skipif(not EXAMPLE.is_file(), reason="examples/ not present")
+def test_dark_mode_example_picture():
+    """examples/floor-plan-darkmode.png: a 36'-0" x 52'-4" (10.97 x 15.95 m) house, measured from its doors."""
+    result = parse(EXAMPLE.read_bytes())
+    stats = result.stats
+    assert stats["image"]["darkMode"] and stats["scaleSource"] == "doors"
+    assert stats["extent"] == pytest.approx([10.97, 15.95], rel=0.06)
+    assert stats["doorCount"] >= 8 and stats["windowCount"] >= 10
+    assert len(result.building.rooms) >= 8
+    # The great room + kitchen + dining (open plan, 15 + 11.5 ft by 17.5 ft... ~ 50 m²) is the biggest room.
+    assert max(room_areas(result)) == pytest.approx(52, rel=0.15)
+
+
+# --- Pipeline: the same checks and review as a drawing -------------------------------------------------
+
+
+async def test_image_pipeline_without_ai(settings):
+    from app.services import babylon_scene, pipeline
+
+    stages: list[str] = []
+
+    async def stage(name):
+        stages.append(name)
+
+    built = await pipeline.build_image_model(png(draw_plan()), settings, ai=False, stage=stage)
+    assert built.error is None and built.report.ai == "off"
+    assert stages == ["reading", "checking", "fixing"]
+    assert built.drawing["source"] == "image" and built.drawing["image"]["wallWidthPx"] > 0
+    building = built.result.building
+    assert len(building.rooms) == 3 and built.result.stats["doorCount"] == 3
+    scene = babylon_scene.build_scene(building)  # walkable: the renderer accepts it
+    assert scene is not None
+
+
+async def test_image_pipeline_review_sees_the_picture(monkeypatch, settings):
+    from types import SimpleNamespace
+
+    from app.services import llm, pipeline
+    from app.services.reviewer import _Answer as ReviewAnswer
+
+    requests = []
+
+    async def parse_call(**kwargs):
+        requests.append(kwargs)
+        answer = ReviewAnswer(rooms=[], patches=[], decisions=[], notes="ok")
+        message = SimpleNamespace(parsed=answer, refusal=None)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(parse=parse_call)))
+    monkeypatch.setattr(llm, "make_client", lambda _settings: client)
+    keyed = settings.model_copy(update={"openai_api_key": "sk-test"})
+    built = await pipeline.build_image_model(png(draw_plan()), keyed, ai=True)
+    assert built.error is None and built.report.ai == "used"
+    content = requests[0]["messages"][1]["content"]
+    pictures = [part["image_url"]["url"] for part in content if part["type"] == "image_url"]
+    assert len(pictures) == 2 and all(url.startswith("data:image/png;base64,iVBOR") for url in pictures)
+
+
+async def test_image_pipeline_reports_a_picture_without_walls(settings):
+    from app.services import pipeline
+
+    built = await pipeline.build_image_model(png(np.full((300, 300), 255, np.uint8)), settings, ai=False)
+    assert built.result is None and "walls" in str(built.error)
+    with pytest.raises(raster_plan.ImageReadError):
+        await pipeline.build_image_model(b"garbage", settings, ai=False)

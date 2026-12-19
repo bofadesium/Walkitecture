@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from app.config import Settings
 from app.schemas.checks import CheckReport, ClassificationSummary
 from app.schemas.parse import ParseOptions
-from app.services import guardrails, plan_images, reviewer, workers
+from app.services import guardrails, plan_images, raster_plan, reviewer, workers
 from app.services.drawing_reader import DrawingReadError
 from app.services.dxf_parser import ParseError, ParseResult
 from app.services.furniture_llm import classify_unknown_furniture
@@ -66,20 +66,8 @@ async def build_model(
 ) -> Built:
     """`options=None` means a fresh drawing: the AI may choose the layer roles. Raises ParseError only
     when the file cannot be read at all; a drawing that yields no building comes back with `error`."""
-    use_ai = ai and bool(settings.openai_api_key)
-    report = CheckReport(ai="used" if use_ai else "unavailable" if ai else "off")
-    if ai and not use_ai:
-        report.notes.append("No OpenAI key on the server: the automatic checks used their default fixes.")
-    ai_failures = 0
-
-    def failed(step: str, exc: Exception) -> None:
-        nonlocal ai_failures
-        ai_failures += 1
-        if isinstance(exc, LLMUnavailable):
-            logger.warning("AI %s failed: %s", step, exc)
-        else:
-            logger.exception("AI %s failed unexpectedly", step)
-        report.notes.append(f"AI {step} unavailable ({exc}); used the rule-based result.")
+    ai_run = _AiRun(ai, settings)
+    use_ai, report, failed = ai_run.use_ai, ai_run.report, ai_run.failed
 
     effective = options or ParseOptions()
     await stage("reading")
@@ -113,6 +101,103 @@ async def build_model(
         return Built(drawing, None, outcome, effective, report)
     result = outcome
 
+    return await _check(result, drawing, effective, ai_run, stage, settings, _dxf_pictures(dxf))
+
+
+async def build_image_model(
+    data: bytes,
+    settings: Settings,
+    *,
+    ai: bool,
+    stage: Stage = _no_stage,
+    options: ParseOptions | None = None,
+    pixels_per_meter: float | None = None,
+    furniture_boxes: list | None = None,
+) -> Built:
+    """A floor plan picture or PDF (raster_plan.py) to a checked building model: the same checks, AI review
+    and fixes as a DWG, without the layer steps (a picture has no layers). `pixels_per_meter` and
+    `furniture_boxes` ((category, x0, y0, x1, y1[, score]), e.g. from the furniture detector) are in
+    raster_plan.load_plan_image's pixels. Raises ParseError (ImageReadError) only when the file cannot be
+    read; a picture with no walls comes back with `error`."""
+    ai_run = _AiRun(ai, settings)
+    effective = options or ParseOptions()
+    await stage("reading")
+    gray = await workers.run(settings, raster_plan.load_plan_image, data)
+    drawing = {"source": "image", "width": int(gray.shape[1]), "height": int(gray.shape[0])}
+    try:
+        result = await workers.run(settings, _parse_image, gray, effective, settings, pixels_per_meter, furniture_boxes)
+    except workers.DrawingTooComplex:
+        raise
+    except ParseError as exc:
+        return Built(drawing, None, exc, effective, ai_run.report)
+    drawing["image"] = result.stats.get("image")
+    return await _check(result, drawing, effective, ai_run, stage, settings, _image_pictures(gray))
+
+
+class _AiRun:
+    """Whether the AI steps run, the report they write to, and their failures."""
+
+    def __init__(self, ai: bool, settings: Settings):
+        self.use_ai = ai and bool(settings.openai_api_key)
+        self.report = CheckReport(ai="used" if self.use_ai else "unavailable" if ai else "off")
+        if ai and not self.use_ai:
+            self.report.notes.append("No OpenAI key on the server: the automatic checks used their default fixes.")
+        self.failures = 0
+
+    def failed(self, step: str, exc: Exception) -> None:
+        self.failures += 1
+        if isinstance(exc, LLMUnavailable):
+            logger.warning("AI %s failed: %s", step, exc)
+        else:
+            logger.exception("AI %s failed unexpectedly", step)
+        self.report.notes.append(f"AI {step} unavailable ({exc}); used the rule-based result.")
+
+
+Pictures = Callable[[ParseResult, Settings], Awaitable[tuple[bytes, bytes] | None]]
+
+
+def _dxf_pictures(dxf: bytes) -> Pictures:
+    """The review's pictures of a DWG/DXF plan: (drawing.png, model.png), or None."""
+
+    async def render(result: ParseResult, settings: Settings):
+        factor, origin = result.stats.get("unitFactor"), result.stats.get("planOrigin")
+        if not (factor and origin):
+            return None
+        return await workers.run(settings, plan_images.render_pair, dxf, result.building, factor, tuple(origin))
+
+    return render
+
+
+def _image_pictures(gray) -> Pictures:
+    """The review's pictures of a picture plan: the picture cropped to the walls, beside the model."""
+
+    async def render(result: ParseResult, settings: Settings):
+        return await workers.run(settings, _render_image_pair, gray, result.building, result.stats)
+
+    return render
+
+
+def _parse_image(gray, options: ParseOptions, settings: Settings, pixels_per_meter, furniture_boxes) -> ParseResult:
+    """Worker-process entry point (run_in_executor passes no keyword arguments)."""
+    return raster_plan.parse_image(
+        gray, options, settings, pixels_per_meter=pixels_per_meter, furniture_boxes=furniture_boxes
+    )
+
+
+def _render_image_pair(gray, building, stats: dict) -> tuple[bytes, bytes] | None:
+    crop = plan_images._crop(building)
+    if crop is None:
+        return None
+    picture = raster_plan.render_source(gray, stats, crop, plan_images.LONG_SIDE_PX)
+    return picture, plan_images.render_model(building, crop)
+
+
+async def _check(
+    result: ParseResult, drawing: dict | None, effective: ParseOptions, ai_run: _AiRun, stage: Stage,
+    settings: Settings, pictures: Pictures,
+) -> Built:  # fmt: skip
+    """Everything after the building is read: AI furniture names, guardrail checks, AI review, fixes."""
+    use_ai, report, failed = ai_run.use_ai, ai_run.report, ai_run.failed
     if use_ai and result.unresolved_furniture:
         await stage("furniture")
         try:
@@ -128,11 +213,7 @@ async def build_model(
         images = None
         await stage("rendering")
         try:
-            factor, origin = result.stats.get("unitFactor"), result.stats.get("planOrigin")
-            if factor and origin:
-                images = await workers.run(
-                    settings, plan_images.render_pair, dxf, result.building, factor, tuple(origin)
-                )
+            images = await pictures(result, settings)
         except Exception as exc:  # noqa: BLE001 - the review still runs, without pictures
             logger.warning("Rendering the plan for the visual review failed: %s", exc)
             report.notes.append(f"Visual check skipped: the drawing could not be rendered ({type(exc).__name__}).")
@@ -149,7 +230,7 @@ async def build_model(
             report.notes += [f"Ignored AI answer: {r}" for r in review.rejected]
             if review.notes:
                 report.notes.append(f"AI review: {review.notes}")
-    if use_ai and ai_failures and ai_failures >= 2:
+    if use_ai and ai_run.failures >= 2:
         report.ai = "unavailable"
 
     await stage("fixing")

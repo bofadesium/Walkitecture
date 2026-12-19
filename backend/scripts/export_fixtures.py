@@ -7,6 +7,7 @@ DWG samples need `dwg2dxf`, so run it inside the image:
     docker compose run --rm -v "$PWD/contracts:/contracts" backend \
         python scripts/export_fixtures.py /contracts/fixtures
 
+Plan pictures in examples/ (PNG/JPEG/PDF) become fixtures too (services/raster_plan.py).
 Re-run after any change to the parser, the scene builder, or the schemas, in the same PR.
 """
 
@@ -25,16 +26,21 @@ from app.services.babylon_scene import build_scene  # noqa: E402
 from app.services.dwg_convert import convert_dwg_to_dxf, converter_available  # noqa: E402
 from app.services.dxf_parser import parse_dxf  # noqa: E402
 from app.services.guardrails import analyze, resolve  # noqa: E402
+from app.services.raster_plan import parse_image  # noqa: E402
 from app.services.sample_plan import build_demo_dxf, build_orientation_dxf, furniture_showroom  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_TARGET = REPO / "contracts" / "fixtures"
 EXAMPLE_DIRS = (Path("/examples"), REPO / "examples")
+PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".pdf"}
 NAMESPACE = uuid.UUID("6f1d3f0e-2b7a-4c1e-9f5a-77a1c0ffee00")
 
 
 def _fixture(name: str, dxf: bytes, settings: Settings) -> dict:
-    result = parse_dxf(dxf, ParseOptions(), settings)
+    return _checked(name, parse_dxf(dxf, ParseOptions(), settings))
+
+
+def _checked(name: str, result) -> dict:
     analysis = analyze(result.building)
     checked = resolve(result.building, analysis.findings, [], {})
     building = checked.building
@@ -67,6 +73,11 @@ def main() -> None:
         print("Skipping DWG examples: needs /examples (or ./examples) and dwg2dxf (run inside the image).")
 
     fixtures = [(name, _fixture(name, dxf, settings)) for name, dxf in sources]
+    # Plan pictures (PNG/JPEG/PDF) in examples/: walls, doors, windows and rooms found by raster_plan.py.
+    for picture in sorted(p for p in (examples.iterdir() if examples else []) if p.suffix.lower() in PICTURES):
+        fixtures.append(
+            (picture.stem, _checked(picture.stem, parse_image(picture.read_bytes(), ParseOptions(), settings)))
+        )
     # Every model of the furniture library, facing the visitor (frontend/e2e/smoke.mjs loads them all).
     showroom = furniture_showroom()
     response = SceneResponse(plan_id=uuid.uuid5(NAMESPACE, "furniture-library"), version=1, model=showroom,

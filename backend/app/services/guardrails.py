@@ -970,6 +970,7 @@ class _Builder:
 
 
 def _door_option(wall: Wall, offset: float, width: float, description: str) -> CheckOption:
+    """An option that adds a door `width` m wide at `offset` along `wall`."""
     command = {"operation": "add_opening", "targetId": wall.id,
                "parameters": {"type": "door", "offset": round(offset, 3), "width": width}}  # fmt: skip
     return CheckOption(id=f"door:{wall.id}@{offset:.2f}", description=description, commands=[command])

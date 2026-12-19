@@ -188,6 +188,7 @@ class _FurnitureIndex:
             self.cells[key].append((item, box))
 
     def near(self, bbox: tuple[float, float, float, float], margin: float) -> list[tuple[FurnitureItem, Box]]:
+        """Settled items in cells within `margin` of `bbox`, each item once."""
         x0, y0, x1, y1 = bbox
         seen: dict[str, tuple[FurnitureItem, Box]] = {}
         for key in self._keys(x0 - margin, y0 - margin, x1 + margin, y1 + margin):

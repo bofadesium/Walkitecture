@@ -87,6 +87,9 @@ class ParseError(Exception):
 
 @dataclass
 class ParseResult:
+    """What `parse_dxf` returns: the building, warnings for the user, parse statistics, and furniture
+    blocks it could not classify (left for the LLM classifier).
+    """
     building: Building
     warnings: list[str]
     stats: dict

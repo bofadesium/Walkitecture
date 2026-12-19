@@ -161,6 +161,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     origin = (min(min(a[0], b[0]) for a, b in meters), min(min(a[1], b[1]) for a, b in meters))
 
     def to_plan(p: Point2) -> Point2:
+        """Drawing coordinates to plan meters, with the plan's origin at the walls' lower-left corner."""
         return (p[0] * factor - origin[0], p[1] * factor - origin[1])
 
     segments = [(sub(a, origin), sub(b, origin)) for a, b in meters]

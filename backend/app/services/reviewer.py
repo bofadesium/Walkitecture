@@ -284,6 +284,7 @@ def to_command(patch: _Patch) -> ReviewCommand:
 
 
 def _finding_view(finding: CheckFinding) -> dict[str, Any]:
+    """A finding as shown to the LLM: what it is about and the IDs and descriptions of its options."""
     return {
         "id": finding.id, "kind": finding.kind, "detail": finding.detail, "targetIds": finding.target_ids,
         "options": [{"id": o.id, "description": o.description} for o in finding.options], "default": finding.default,

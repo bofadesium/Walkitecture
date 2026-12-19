@@ -1754,6 +1754,7 @@ def _furniture_findings(b: _Builder, fixes: list[FurnitureFix]) -> None:
 
 @dataclass
 class Analysis:
+    """Result of `analyze`: the findings to review and notes about checks that were skipped."""
     findings: list[CheckFinding]
     notes: list[str]
 

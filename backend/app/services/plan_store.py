@@ -256,6 +256,7 @@ async def apply_and_record(
 async def replace_scene(
     session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UUID, building: Building, base_version: int | None
 ) -> Plan:
+    """Replace the plan's whole building (furniture rule enforced), recording the old one for undo."""
     plan = await get_plan(session, plan_id, owner_id, for_update=True)
     _check_idle(plan)
     if base_version is not None and base_version != plan.model_version:

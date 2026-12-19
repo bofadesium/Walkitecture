@@ -305,6 +305,7 @@ def _delete_opening(b: Building, cmd: DeleteOpening) -> tuple[list[str], str]:
 
 
 def _furniture_or_reject(b: Building, furniture_id: str):
+    """The furniture item with this ID, or reject the edit with target_not_found."""
     item = next((f for f in b.furniture if f.id == furniture_id), None)
     if item is None:
         _reject("target_not_found", f"No furniture with ID {furniture_id}.", furniture_id)

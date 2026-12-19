@@ -37,14 +37,17 @@ EXHAUSTIVE_DOORS = 6  # doors that may meet: every combination up to this many (
 
 
 def _r(value: float) -> float:
+    """Value rounded to 0.1 mm, with -0.0 turned into 0.0."""
     return round(value, 4) + 0.0
 
 
 def _v(x: float, y: float, z: float) -> Vec3:
+    """Rounded 3D vector (see `_r`)."""
     return (_r(x), _r(y), _r(z))
 
 
 def _left(v: Point2) -> Point2:
+    """The vector turned 90 degrees counter-clockwise."""
     return (-v[1], v[0])
 
 
@@ -73,6 +76,7 @@ class _Swing:
 
 
 def _open_leaf(hinge: Point2, closed: Point2, towards: Point2, width: float) -> Box:
+    """Box of the door leaf standing open at OPEN_ANGLE from `closed` towards `towards`."""
     u = unit(add(scale(closed, math.cos(OPEN_ANGLE)), scale(towards, math.sin(OPEN_ANGLE))))
     center = add(hinge, scale(u, width / 2))
     return Box(center[0], center[1], u[0], u[1], width / 2, LEAF_THICKNESS / 2)
@@ -89,6 +93,7 @@ class _Passages:
         self._before: dict[int, dict[str, int]] = {}
 
     def _cells(self, box: Box, grow: float) -> set[int]:
+        """Raster cells whose centers lie within `grow` of the box (round corners)."""
         regions = self.floor.regions
         x0, y0, cell, nx, ny = regions.x0, regions.y0, regions.cell, regions.nx, regions.ny
         bx0, by0, bx1, by1 = box.bbox()
@@ -158,6 +163,7 @@ class _Passages:
 
 
 def _swings(wall: Wall, opening: Opening, obstacles: list[Box], passages: _Passages | None = None) -> list[_Swing]:
+    """The four ways to hang a door (hinge at either jamb, opening to either side), each with its cost key."""
     d = unit(sub(wall.end, wall.start))
     n = _left(d)
     width = opening.width
@@ -198,6 +204,8 @@ def _overlap(a: tuple[Point2, ...], b: tuple[Point2, ...]) -> float:
 
 @dataclass
 class _Door:
+    """A door with its candidate swings."""
+
     wall: Wall
     opening: Opening
     mid: Point2
@@ -216,12 +224,14 @@ def _clash_table(doors: list[_Door]) -> set[tuple[int, int, int, int]]:
 
 
 def _clashing(clashes: set, choice: tuple[int, ...]) -> list[tuple[int, int]]:
+    """Pairs of doors whose chosen swings hit each other."""
     return [
         (i, j) for i in range(len(choice)) for j in range(i + 1, len(choice)) if (i, choice[i], j, choice[j]) in clashes
     ]
 
 
 def _cost(doors: list[_Door], clashes: set, choice: tuple[int, ...]) -> tuple:
+    """Cost of a swing choice: the number of clashes first, then each part of the swings' keys, summed."""
     keys = [doors[i].swings[c].key for i, c in enumerate(choice)]
     return (len(_clashing(clashes, choice)), *(sum(k[f] for k in keys) for f in range(len(keys[0]))))
 
@@ -254,6 +264,7 @@ def _groups(doors: list[_Door]) -> list[list[_Door]]:
     parent = list(range(len(doors)))
 
     def find(x: int) -> int:
+        """Root of x's group, halving the path on the way."""
         while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]
@@ -271,6 +282,7 @@ def _groups(doors: list[_Door]) -> list[list[_Door]]:
 
 
 def _spec(opening: Opening, swing: _Swing) -> DoorLeafSpec:
+    """Placement of the door leaf model for the chosen swing: pivot, rotation, swing angle and model offset."""
     hinge, closed, towards = swing.hinge, swing.closed, swing.towards
     # Pivot rotation: RotationY(a) maps local +x to (cos a, -sin a); +pi/2 swings to the right of `closed`.
     rotation = -math.atan2(closed[1], closed[0])

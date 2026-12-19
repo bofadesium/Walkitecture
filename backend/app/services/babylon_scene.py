@@ -59,18 +59,26 @@ MATERIALS = {
 
 
 def _r(value: float) -> float:
+    """Value rounded to 0.1 mm, with -0.0 turned into 0.0 for stable JSON."""
     return round(value, 4) + 0.0
 
 
 def _angle(value: float) -> float:
+    """Angle in radians rounded to 6 decimals, with -0.0 turned into 0.0."""
     return round(value, 6) + 0.0
 
 
 def _v(x: float, y: float, z: float) -> Vec3:
+    """Rounded 3D vector (see `_r`)."""
     return (_r(x), _r(y), _r(z))
 
 
 def build_scene(building: Building) -> BabylonScene:
+    """Turn a building into the Babylon scene the viewer renders.
+
+    Plan (x, y) becomes Babylon (x, z), with y up. The scene holds wall, floor, ceiling and map-edge
+    boxes, the openings with their door leaves, furniture models, room labels and the start camera.
+    """
     meshes: list[BoxMesh] = []
     openings: list[OpeningSpec] = []
     for wall, span in zip(building.walls, wall_spans(building.walls), strict=True):
@@ -229,6 +237,7 @@ def wall_spans(walls: list[Wall]) -> list[tuple[float, float]]:
 
 
 def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], list[OpeningSpec]]:
+    """Boxes for one wall over `span` (its rendered extent), split around its openings, plus the openings."""
     length = wall.length
     if length <= 0:
         return [], []
@@ -237,6 +246,7 @@ def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], 
     t, h = wall.thickness, wall.height
 
     def box(kind: str, index: int, s0: float, s1: float, y0: float, y1: float, depth: float, opening=None) -> BoxMesh:
+        """One box of the wall from s0 to s1 along it and y0 to y1 up, `depth` thick."""
         mid = (s0 + s1) / 2
         x, z = wall.start[0] + dx * mid, wall.start[1] + dz * mid
         return BoxMesh(
@@ -263,6 +273,7 @@ def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], 
 
 
 def _opening_meshes(box, opening: Opening, a: float, b: float, h: float, t: float) -> list[BoxMesh]:
+    """The header above an opening and, for windows, the sill below and the glass between."""
     top = min(opening.sill_height + opening.height, h)
     meshes = []
     if h - top > 1e-3:
@@ -277,6 +288,7 @@ def _opening_meshes(box, opening: Opening, a: float, b: float, h: float, t: floa
 
 
 def _opening_spec(wall: Wall, opening: Opening, a: float, b: float, rotation: float, dx: float, dz: float):
+    """Where an opening sits in the scene, for the viewer's door leaves and selection."""
     mid = (a + b) / 2
     return OpeningSpec(
         id=opening.id,
@@ -294,6 +306,7 @@ def _opening_spec(wall: Wall, opening: Opening, a: float, b: float, rotation: fl
 
 
 def _furniture_spec(item: FurnitureItem) -> FurnitureSpec | None:
+    """How to load and place a furniture item's model (scale, rotation, offset), or None for unknown models."""
     model = model_by_file(item.model)
     if model is None:
         return None

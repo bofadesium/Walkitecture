@@ -1585,6 +1585,7 @@ def _misplaced_findings(b: _Builder, rooms: _RoomContents, flagged: set[str]) ->
 
 
 def _cell_center(regions: _Regions, idx: int) -> Point2:
+    """Center point, in meters, of raster cell `idx`."""
     return (regions.x0 + (idx % regions.nx + 0.5) * regions.cell, regions.y0 + (idx // regions.nx + 0.5) * regions.cell)
 
 

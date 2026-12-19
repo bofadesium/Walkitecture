@@ -102,6 +102,7 @@ def load_plan_image(data: bytes) -> np.ndarray:
 
 
 def _to_gray(image: np.ndarray) -> np.ndarray:
+    """8-bit grayscale copy of an image of any depth; transparent pixels are put on white."""
     if image.dtype != np.uint8:  # 16-bit PNG/TIFF
         image = cv2.normalize(image, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
     if image.ndim == 2:

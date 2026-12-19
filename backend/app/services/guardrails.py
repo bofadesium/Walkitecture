@@ -575,6 +575,7 @@ def _sides(regions: _Regions, wall: Wall, s: float) -> tuple[int | None, int | N
 
 @dataclass
 class _Spaces:
+    """Regions joined into connected spaces by the doors between them."""
     regions: _Regions
     space_of: dict[int, int]  # region label -> component root (spaces >= MIN_SPACE_AREA, plus outdoors)
     outside: int  # component root of the outdoors

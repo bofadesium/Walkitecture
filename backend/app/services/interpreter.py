@@ -109,6 +109,7 @@ def _direction_sign(building: Building, wall_id: str, camera_forward: Point2 | N
 def interpret_with_rules(
     text: str, selected_id: str | None, building: Building, camera_forward: Point2 | None = None
 ) -> Interpretation:
+    """Map a chat request to an edit with keyword rules, without an LLM."""
     lowered = text.lower()
     selected_kind = building.kind_of(selected_id) if selected_id else None
 

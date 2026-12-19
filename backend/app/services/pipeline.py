@@ -56,6 +56,7 @@ async def _no_stage(_: str) -> None:
 
 
 async def _read(dxf: bytes, options: ParseOptions, settings: Settings) -> tuple[dict, ParseResult | ParseError]:
+    """Read and parse a DXF in a worker; read errors become ParseError."""
     try:
         return await workers.read_drawing(dxf, layer_patterns(settings, options), options, settings)
     except DrawingReadError as exc:

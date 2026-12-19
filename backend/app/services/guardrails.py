@@ -956,6 +956,10 @@ class _Builder:
                 return candidate
 
     def add(self, kind, target_ids, detail, options: list[CheckOption], default: str) -> None:
+        """Record a finding with its valid options.
+
+        The finding is dropped when fewer than two options apply, or when the default is not among them.
+        """
         options = [o for o in options if self.valid(o.commands)]
         if not any(o.id == default for o in options) or len(options) < 2:
             return  # nothing to decide

@@ -18,7 +18,11 @@ class ConversionError(Exception):
 
 
 def detect_format(filename: str, data: bytes) -> str | None:
-    """Return 'dwg' or 'dxf' based on file content, or None if it is neither."""
+    """Return 'dwg', 'dxf' or 'image' (a picture or PDF of a plan) based on file content, or None."""
+    from app.services.raster_plan import is_plan_image
+
+    if is_plan_image(data):
+        return "image"
     if data.startswith(DWG_MAGIC_PREFIX):
         return "dwg"
     if data.startswith(b"AutoCAD Binary DXF"):

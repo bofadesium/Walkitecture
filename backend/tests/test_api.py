@@ -125,9 +125,30 @@ async def test_upload_with_parse_failure_records_error(auth_client):
 
 
 async def test_upload_rejects_unsupported_files(auth_client):
-    response = await auth_client.post("/api/plans", files={"file": ("plan.png", b"\x89PNG\r\n\x1a\n", "image/png")})
+    response = await auth_client.post("/api/plans", files={"file": ("notes.txt", b"just some notes", "text/plain")})
     assert response.status_code == 415
     assert response.json()["error"]["code"] == "unsupported_file_type"
+
+
+async def test_a_floor_plan_picture_is_uploaded_and_built(auth_client):
+    """A PNG of a plan goes through the image pipeline (raster_plan.py) and becomes a walkable scene."""
+    from tests.test_raster_plan import draw_plan, png
+
+    response = await auth_client.post("/api/plans", files={"file": ("plan.png", png(draw_plan()), "image/png")})
+    assert response.status_code == 201
+    plan = response.json()
+    assert plan["sourceFormat"] == "image"
+    if plan["status"] == "processing":  # background job: wait for it
+        import asyncio
+
+        for _ in range(100):
+            await asyncio.sleep(0.2)
+            plan = (await auth_client.get(f"/api/plans/{plan['id']}")).json()
+            if plan["status"] != "processing":
+                break
+    assert plan["status"] == "parsed", plan.get("error")
+    scene = (await auth_client.get(f"/api/plans/{plan['id']}/scene")).json()
+    assert len(scene["model"]["rooms"]) == 3
 
 
 async def test_failed_dwg_conversion_is_recorded_on_the_plan(auth_client):

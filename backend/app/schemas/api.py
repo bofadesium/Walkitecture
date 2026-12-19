@@ -48,7 +48,7 @@ class TokenResponse(CamelModel):
 class PlanSummary(CamelModel):
     id: uuid.UUID
     filename: str
-    source_format: Literal["dwg", "dxf"]
+    source_format: Literal["dwg", "dxf", "image"]
     file_size: int
     status: Literal["uploaded", "processing", "parsed", "failed"]
     stage: str | None = Field(

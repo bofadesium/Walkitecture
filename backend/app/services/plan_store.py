@@ -118,6 +118,7 @@ def to_summary(plan: Plan) -> PlanSummary:
 
 
 def to_detail(plan: Plan) -> PlanDetail:
+    """The plan with its parse warnings, parse stats and check report."""
     return PlanDetail(
         **to_summary(plan).model_dump(),
         parse_warnings=plan.parse_warnings or [],

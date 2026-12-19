@@ -75,6 +75,11 @@ def _v(x: float, y: float, z: float) -> Vec3:
 
 
 def build_scene(building: Building) -> BabylonScene:
+    """Turn a building into the Babylon scene the viewer renders.
+
+    Plan (x, y) becomes Babylon (x, z), with y up. The scene holds wall, floor, ceiling and map-edge
+    boxes, the openings with their door leaves, furniture models, room labels and the start camera.
+    """
     meshes: list[BoxMesh] = []
     openings: list[OpeningSpec] = []
     for wall, span in zip(building.walls, wall_spans(building.walls), strict=True):

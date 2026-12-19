@@ -611,6 +611,11 @@ def _bridge_gaps(
 def _try_bridge(
     w1: _Centerline, w2: _Centerline, opening_sets: list[list[Point2]], small_gap: float
 ) -> _Centerline | None:
+    """Join two collinear wall pieces of the same thickness into one, or None.
+
+    They join when they overlap, when the gap between them is at most `small_gap`, or when a door or
+    window spans the gap (up to MAX_BRIDGE_GAP).
+    """
     if abs(w1.thickness - w2.thickness) > 0.02:
         return None
     d1 = unit(sub(w1.b, w1.a))

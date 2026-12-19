@@ -168,6 +168,7 @@ def _set_ceiling_height(b: Building, cmd: SetCeilingHeight) -> tuple[list[str], 
 
 
 def _move_selected_wall(b: Building, cmd: MoveSelectedWall) -> tuple[list[str], str]:
+    """Move a free-standing wall along its normal, rejecting walls that are joined to others or would collide."""
     wall = b.find_wall(cmd.target_id)
     if wall is None:
         kind = b.kind_of(cmd.target_id)

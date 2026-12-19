@@ -149,6 +149,7 @@ def _resize_windows(b: Building, cmd: ResizeWindows) -> tuple[list[str], str]:
 
 
 def _set_ceiling_height(b: Building, cmd: SetCeilingHeight) -> tuple[list[str], str]:
+    """Change the ceiling height; full-height walls follow it and taller walls are clamped to it."""
     new_height = round(cmd.parameters.height, 4)
     if not MIN_CEILING_HEIGHT <= new_height <= MAX_CEILING_HEIGHT:
         _reject(

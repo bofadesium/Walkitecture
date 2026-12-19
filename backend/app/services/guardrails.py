@@ -769,6 +769,10 @@ class _Floor:
 
 
 def _floor(building: Building) -> _Floor | None:
+    """Rasterize where a walker can go: free floor, tight spots near walls and furniture, and door entries.
+
+    Returns None when the plan has no regions (see `_regions`).
+    """
     regions = _regions(building, [box for _, box in wall_boxes(building.walls)])
     if regions is None:
         return None

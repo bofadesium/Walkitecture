@@ -356,6 +356,7 @@ def _wall_pieces(walls: np.ndarray, width: float) -> list[_Seg]:
 
 
 def _rect(s: _Seg, pad: float = 0.0, extend: float = 0.0) -> np.ndarray:
+    """The four corners of a wall piece's rectangle, grown by `pad` sideways and `extend` at both ends."""
     dx, dy = s.d
     nx, ny = -dy, dx
     h = s.t / 2 + pad

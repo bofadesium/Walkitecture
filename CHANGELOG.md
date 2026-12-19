@@ -16,7 +16,20 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   and credit in `sources.jsonl`.
 - **README:** how to use both, and the floor plan datasets found with these classes, with their licenses.
 - Tested: 21 detector tests pass, including a check that every box fits the drawing it labels.
-- Merged the latest detector work (backend inference, champion picked by validation score) into this branch.
+- Merged the latest detector work (backend inference, champion picked by validation score, picture and PDF uploads) into this branch.
+
+## 2026-12-19 — Upload a picture or PDF of a floor plan
+
+- **Uploads now take PDFs and pictures** (PNG, JPEG, WebP) as well as DWG and DXF. The upload page, its file
+  picker and the landing page say so. The server recognises the file by its content, not its name.
+- **Pictures use the new image reader and the furniture detector.** Walls, doors, windows and rooms come from the
+  image (see the entry below), and furniture comes from the trained detector when `DETECTOR_MODEL_PATH` is set.
+  If the detector fails, the plan is still built, without detected furniture. Re-processing works the same way.
+- The sample plans now include pictures from `examples/` too, such as `floor-plan-darkmode.png`.
+- Asking for the "DXF" of a picture upload now says there is none, instead of returning the picture.
+- Tested: 379 backend tests pass, including a PNG uploaded through the API and built into a 3-room plan, and
+  detector boxes ending up as furniture. Checked in the browser: `examples/floor-plan-darkmode.png` uploads
+  and opens as a walkable 3D plan with 25 walls and 10 rooms.
 
 ## 2026-12-19 — Furniture detector in the backend
 
@@ -66,6 +79,25 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - Training data and runs are git-ignored, because the plans belong to their authors.
 - Tested: boxes line up with the drawn furniture on a rendered plan, large plans are tiled, and plans
   without furniture are skipped.
+
+## 2026-12-19 — Floor plan pictures and PDFs become walkable plans
+
+- **Walls, doors, windows and rooms from a picture.** A photo, scan, screenshot or PDF of a floor plan is
+  turned into the same building model as a DWG (`backend/app/services/raster_plan.py`), so it gets the same
+  checks, AI review and 3D walkthrough. Thick strokes become walls; gaps with a door swing become doors, gaps
+  with glazing lines become windows, empty gaps between wall pieces become doorways; enclosed spaces become
+  rooms (named Room 1, Room 2…). Works with dark-mode plans, uneven phone-photo lighting, slightly rotated
+  scans and walls drawn as outlines.
+- **Real sizes without a scale bar:** the scale is measured from the doors (about 0.8 m each). On the dark-mode
+  example plan the house comes out 10.95 × 16.02 m; its drawn size is 10.97 × 15.95 m.
+- **Ready for the furniture detector and the upload:** `pipeline.build_image_model` takes the file plus,
+  optionally, the detector's furniture boxes and a known scale. Detected furniture is placed with the same rules
+  as DWG furniture (`matchedBy: "detector"`). The upload endpoint and the detector are being added separately.
+- **New fixture** `floor-plan-darkmode` (from `examples/floor-plan-darkmode.png`), open it at
+  `/viewer?fixture=floor-plan-darkmode`. New backend dependencies: `opencv-python-headless`, `pypdfium2`.
+- **Tests:** 12 new (synthetic plans in normal, dark-mode rotated JPEG, outlined-wall, PDF and transparent PNG
+  form, detected furniture, the example picture, and the pipeline with and without the AI review). All 366
+  backend tests pass.
 
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
 

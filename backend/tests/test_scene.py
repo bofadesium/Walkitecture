@@ -75,7 +75,7 @@ def test_furniture_spec_scales_and_turns_the_model():
     (spec,) = build_scene(Building(ceiling_height=3.0, furniture=[item])).furniture
     assert spec.url == "/furniture/bed_single_by_quaternius.glb"
     assert spec.rotation_y == pytest.approx(math.pi / 2)  # local +z -> (sin a, cos a) = +x
-    assert spec.scaling == pytest.approx((1.0 / 1.979, 0.6 / 1.355, 2.0 / 3.94), rel=1e-3)
+    assert spec.scaling == pytest.approx((1.0 / 1.979, 0.65 / 1.355, 2.0 / 3.94), rel=1e-3)  # library height
     assert spec.footprint_center == (2.0, 0.0, 3.0)
     assert spec.position[1] == pytest.approx(0.0, abs=1e-3)  # model bottom on the floor
 
@@ -184,16 +184,16 @@ def test_collinear_pieces_are_bridged():
 
 
 def test_furniture_keeps_its_proportions_when_the_block_is_oversized():
-    # An "armchair with a person" block: 1.0 x 0.94 m for a 0.5 x 0.55 m chair model.
+    # An "armchair with a person" block: 1.0 x 0.94 m for a 0.46 x 0.5 m chair model.
     item = FurnitureItem(
         id="f", category="chair", model="chair_by_quaternius.glb", position=(1, 1), facing=(0.0, 1.0),
         width=1.0, depth=0.94, height=0.9,
     )  # fmt: skip
     (spec,) = build_scene(Building(ceiling_height=3, furniture=[item])).furniture
     width, depth = spec.footprint
-    stretch = (width / depth) / (0.5 / 0.55)
+    stretch = (width / depth) / (0.46 / 0.5)
     assert 1 / 1.3**2 <= stretch <= 1.3**2  # each axis at most 1.3x off the chair's own proportions
-    assert math.sqrt(width * depth / (0.5 * 0.55)) == pytest.approx(
+    assert math.sqrt(width * depth / (0.46 * 0.5)) == pytest.approx(
         1.6, abs=1e-3
     )  # overall size capped at 1.6x the real chair
 
@@ -260,3 +260,13 @@ def test_a_wall_end_reaches_the_wall_ahead_not_one_meeting_it_from_the_side():
     (piece,) = [m for m in scene.meshes if m.wall_id == "a"]
     bottom = piece.position[2] - piece.size[0] / 2
     assert bottom == pytest.approx(-0.035, abs=0.01)  # down to c's far face: no slit between a and c
+
+
+def test_a_plan_saved_with_a_retired_model_draws_its_replacement():
+    item = FurnitureItem(
+        id="f", category="desk", model="desk_by_creativetrio.glb", position=(1, 1), facing=(0.0, 1.0),
+        width=1.4, depth=0.7, height=0.75,
+    )  # fmt: skip
+    (spec,) = build_scene(Building(ceiling_height=3, furniture=[item])).furniture
+    assert (spec.model, spec.url) == ("desk_by_kenney.glb", "/furniture/desk_by_kenney.glb")
+    assert spec.scaling[1] * 0.384 == pytest.approx(0.72, abs=1e-3)  # the library's desk height

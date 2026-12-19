@@ -31,7 +31,7 @@ from app.schemas.checks import CheckChange, CheckFinding, CheckOption
 from app.schemas.edits import AnyCommand, AnyCommandAdapter
 from app.services.babylon_scene import MAX_JOINT_GAP, SIZE_RANGE, rendered_footprint, wall_spans
 from app.services.edits import EditRejected, apply_edit
-from app.services.furniture_catalog import CATALOG
+from app.services.furniture_catalog import model_by_file
 from app.services.geometry import (
     SegmentGrid,
     add,
@@ -62,7 +62,6 @@ CATEGORY_RANK = {
     "bed": 6, "bathtub": 6, "shower": 6, "kitchen": 6, "fridge": 6, "sink": 6, "toilet": 5, "closet": 5, "sofa": 5,
     "table": 4, "desk": 4, "bookshelf": 4, "dresser": 4, "cabinet": 3, "nightstand": 2, "chair": 1,
 }  # fmt: skip
-_REAL_SIZE = {m.file: m.real_size for m in CATALOG}
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,7 +218,7 @@ SEARCH = _search_offsets()
 
 def _min_scale(item: FurnitureItem) -> float:
     """Shrinking stops at MIN_SCALE, and before the model would fall below its smallest believable size."""
-    real = _REAL_SIZE.get(item.model)
+    real = model.real_size if (model := model_by_file(item.model)) else None
     if real is None:
         return MIN_SCALE
     width, depth = rendered_footprint(item)

@@ -787,7 +787,7 @@
    {
     "id": "furniture_1",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
     "sourceBlock": "33550102",
     "matchedBy": "size",
     "position": [
@@ -800,13 +800,13 @@
     ],
     "width": 1.5979,
     "depth": 0.6848,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
     "id": "furniture_2",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
     "sourceBlock": "33550102",
     "matchedBy": "size",
     "position": [
@@ -819,13 +819,13 @@
     ],
     "width": 1.5979,
     "depth": 0.6848,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
     "id": "furniture_3",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
     "sourceBlock": "33550102",
     "matchedBy": "size",
     "position": [
@@ -838,13 +838,13 @@
     ],
     "width": 1.5979,
     "depth": 0.6848,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
     "id": "furniture_4",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
     "sourceBlock": "mesareunion",
     "matchedBy": "block_name",
     "position": [
@@ -857,13 +857,13 @@
     ],
     "width": 3.0164,
     "depth": 1.9749,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
     "id": "furniture_5",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
     "sourceBlock": "33550102",
     "matchedBy": "size",
     "position": [
@@ -876,7 +876,7 @@
     ],
     "width": 1.5979,
     "depth": 0.6848,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
@@ -1042,7 +1042,7 @@
     ],
     "width": 0.639,
     "depth": 0.5756,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    },
    {
@@ -1061,7 +1061,7 @@
     ],
     "width": 0.639,
     "depth": 0.5756,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    },
    {
@@ -1080,7 +1080,7 @@
     ],
     "width": 0.639,
     "depth": 0.5756,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    },
    {
@@ -1099,7 +1099,7 @@
     ],
     "width": 0.639,
     "depth": 0.5756,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    },
    {
@@ -1118,7 +1118,7 @@
     ],
     "width": 0.639,
     "depth": 0.5756,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    },
    {
@@ -4008,18 +4008,18 @@
    {
     "id": "furniture_1",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
-    "url": "/furniture/desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
+    "url": "/furniture/desk_by_kenney.glb",
     "position": [
-     15.5479,
-     0.0009,
-     5.9242
+     15.2199,
+     0.0,
+     6.2923
     ],
     "rotationY": -1.570796,
     "scaling": [
-     1.2783,
-     1.7321,
-     1.101
+     2.177,
+     1.875,
+     1.7469
     ],
     "footprintCenter": [
      15.5413,
@@ -4038,18 +4038,18 @@
    {
     "id": "furniture_2",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
-    "url": "/furniture/desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
+    "url": "/furniture/desk_by_kenney.glb",
     "position": [
-     3.9669,
-     0.0009,
-     8.6925
+     4.2949,
+     0.0,
+     8.3244
     ],
     "rotationY": 1.570796,
     "scaling": [
-     1.2783,
-     1.7321,
-     1.101
+     2.177,
+     1.875,
+     1.7469
     ],
     "footprintCenter": [
      3.9735,
@@ -4068,18 +4068,18 @@
    {
     "id": "furniture_3",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
-    "url": "/furniture/desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
+    "url": "/furniture/desk_by_kenney.glb",
     "position": [
-     8.4353,
-     0.0009,
-     9.5107
+     8.1073,
+     0.0,
+     9.8788
     ],
     "rotationY": -1.570796,
     "scaling": [
-     1.2783,
-     1.7321,
-     1.101
+     2.177,
+     1.875,
+     1.7469
     ],
     "footprintCenter": [
      8.4287,
@@ -4098,18 +4098,18 @@
    {
     "id": "furniture_4",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
-    "url": "/furniture/table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
+    "url": "/furniture/table_by_kenney.glb",
     "position": [
-     4.8135,
-     0.4565,
-     1.8429
+     6.0024,
+     0.0011,
+     2.6233
     ],
     "rotationY": 0.0,
     "scaling": [
-     1.1114,
-     0.6793,
-     1.8923
+     2.8215,
+     2.2018,
+     3.4755
     ],
     "footprintCenter": [
      4.8146,
@@ -4128,18 +4128,18 @@
    {
     "id": "furniture_5",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
-    "url": "/furniture/desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
+    "url": "/furniture/desk_by_kenney.glb",
     "position": [
-     2.3064,
-     0.0009,
-     1.8739
+     2.6745,
+     0.0,
+     2.2019
     ],
     "rotationY": 0.0,
     "scaling": [
-     1.2783,
-     1.7321,
-     1.101
+     2.177,
+     1.875,
+     1.7469
     ],
     "footprintCenter": [
      1.8973,
@@ -4372,13 +4372,13 @@
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      1.14,
-     0.0015,
+     0.0017,
      5.8965
     ],
     "rotationY": 1.570796,
     "scaling": [
      0.8386,
-     0.509,
+     0.5656,
      0.6977
     ],
     "footprintCenter": [
@@ -4402,13 +4402,13 @@
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      1.13,
-     0.0015,
+     0.0017,
      6.5303
     ],
     "rotationY": 1.570796,
     "scaling": [
      0.8386,
-     0.509,
+     0.5656,
      0.6977
     ],
     "footprintCenter": [
@@ -4432,13 +4432,13 @@
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      1.1163,
-     0.0015,
+     0.0017,
      7.1643
     ],
     "rotationY": 1.570796,
     "scaling": [
      0.8386,
-     0.509,
+     0.5656,
      0.6977
     ],
     "footprintCenter": [
@@ -4462,13 +4462,13 @@
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      1.14,
-     0.0015,
+     0.0017,
      7.7986
     ],
     "rotationY": 1.570796,
     "scaling": [
      0.8386,
-     0.509,
+     0.5656,
      0.6977
     ],
     "footprintCenter": [
@@ -4492,13 +4492,13 @@
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      1.14,
-     0.0015,
+     0.0017,
      8.4329
     ],
     "rotationY": 1.570796,
     "scaling": [
      0.8386,
-     0.509,
+     0.5656,
      0.6977
     ],
     "footprintCenter": [

@@ -20,7 +20,7 @@ from app.services.sample_plan import build_demo_dxf, furniture_showroom
 
 T, H = 0.2, 3.048
 CLOSET, BED, CHAIR, DESK = (
-    "closet_by_quaternius.glb", "bed_king_by_quaternius.glb", "chair_by_quaternius.glb", "desk_by_creativetrio.glb"
+    "closet_by_quaternius.glb", "bed_king_by_quaternius.glb", "chair_by_quaternius.glb", "desk_by_kenney.glb"
 )  # fmt: skip
 
 
@@ -329,7 +329,7 @@ def test_a_new_door_can_open_a_closed_room():
 
 def test_furniture_outside_the_building_is_removed_by_default():
     far = item("f1", "chair", CHAIR, (12.0, 2.0), 0.5, 0.55)
-    near = item("f2", "table", "table_by_darwin_yamamoto.glb", (9.0, 2.0), 1.6, 0.9)  # a terrace, maybe
+    near = item("f2", "table", "table_by_kenney.glb", (9.0, 2.0), 1.6, 0.9)  # a terrace, maybe
     analysis = guardrails.analyze(two_rooms([door("door_2", 1.5)], furniture=[far, near]))
     assert [(f.kind, f.target_ids, f.default) for f in analysis.findings] == [
         ("furniture_outside", ["f1"], "remove"),
@@ -541,7 +541,7 @@ async def test_retry_processes_the_drawing_again(auth_client):
 
 def test_a_kitchen_sink_never_shares_a_room_with_a_toilet():
     toilet = item("f1", "toilet", "toilet_by_quaternius.glb", (0.5, 1.0), 0.4, 0.7, facing=(1.0, 0.0))
-    sink = item("f2", "sink", "kitchen_sink_by_kay_lousberg.glb", (2.0, 3.4), 1.2, 0.7)  # a washbasin, misread
+    sink = item("f2", "sink", "kitchen_sink_by_kenney.glb", (2.0, 3.4), 1.2, 0.7)  # a washbasin, misread
     building = two_rooms([door("door_2", 1.5)], furniture=[toilet, sink])
     building.rooms[0].name = "Bathroom"
     (finding,) = [f for f in guardrails.analyze(building).findings if f.kind == "incompatible_furniture"]

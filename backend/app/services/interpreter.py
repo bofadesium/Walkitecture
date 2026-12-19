@@ -346,6 +346,7 @@ async def interpret_edit(
     settings: Settings,
     camera_forward: Point2 | None = None,
 ) -> Interpretation:
+    """Map a chat request to an edit: OpenAI when a key is set, the rules otherwise or when OpenAI fails."""
     if settings.openai_api_key:
         try:
             return await interpret_with_openai(text, selected_id, building, camera_forward, settings)

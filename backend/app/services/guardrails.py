@@ -198,6 +198,7 @@ class _FurnitureIndex:
 
 
 def _allowance(a: FurnitureItem, b: FurnitureItem) -> float:
+    """How deep two pieces of furniture may overlap: a chair may tuck under a table or desk, others only touch."""
     pair = {a.category, b.category}
     return CHAIR_TUCK if "chair" in pair and pair & {"table", "desk"} else TOUCH
 

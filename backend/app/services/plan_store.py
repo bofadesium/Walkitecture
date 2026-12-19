@@ -284,6 +284,10 @@ async def replace_scene(
 
 
 async def undo_last(session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UUID) -> EditResponse:
+    """Restore the model from before the last recorded edit and delete that edit.
+
+    The version still goes up, so clients holding the undone version get a conflict.
+    """
     plan = await get_plan(session, plan_id, owner_id, for_update=True)
     _check_idle(plan)
     stmt = (

@@ -98,6 +98,7 @@ class ParseResult:
 
 @dataclass
 class _Centerline:
+    """A wall as a center line from a to b with a thickness, before it becomes a Wall."""
     a: Point2
     b: Point2
     thickness: float

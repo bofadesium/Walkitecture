@@ -81,6 +81,7 @@ class Box:
         return self.hu * abs(self.ux * ax + self.uy * ay) + self.hv * abs(self.ux * ay - self.uy * ax)
 
     def bbox(self) -> tuple[float, float, float, float]:
+        """Axis-aligned bounding box (x0, y0, x1, y1) of the rotated rectangle."""
         rx, ry = self.radius(1.0, 0.0), self.radius(0.0, 1.0)
         return (self.cx - rx, self.cy - ry, self.cx + rx, self.cy + ry)
 

@@ -238,6 +238,7 @@ def wall_spans(walls: list[Wall]) -> list[tuple[float, float]]:
 
 
 def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], list[OpeningSpec]]:
+    """Boxes for one wall over `span` (its rendered extent), split around its openings, plus the openings."""
     length = wall.length
     if length <= 0:
         return [], []

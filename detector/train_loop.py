@@ -13,7 +13,6 @@ To stop: create detector/runs/furniture/STOP (the loop ends after the current ro
 
 import argparse
 import csv
-import os
 import platform
 import shutil
 import time
@@ -26,7 +25,7 @@ RUNS = Path(__file__).resolve().parent / "runs" / "furniture"
 CHAMPION = RUNS / "champion"
 STOP = RUNS / "STOP"
 LOG = RUNS / "loop.csv"
-AUG = dict(fliplr=0.5, flipud=0.5, degrees=0.0, hsv_h=0.0, hsv_s=0.0, hsv_v=0.2, mosaic=1.0, scale=0.3)
+AUG = {"fliplr": 0.5, "flipud": 0.5, "degrees": 0.0, "hsv_h": 0.0, "hsv_s": 0.0, "hsv_v": 0.2, "mosaic": 1.0, "scale": 0.3}
 
 
 def score(weights: Path, data: str, imgsz: int, batch: int) -> tuple[float, float]:
@@ -76,7 +75,7 @@ def main() -> None:
             raise SystemExit("No champion yet: pass --start with the first model's best.pt")
         crown(args.start, args.imgsz)
     best_map, best_map50 = score(CHAMPION / "best.pt", args.data, args.imgsz, args.batch)
-    log({"time": datetime.now().isoformat(timespec="seconds"), "round": 0, "map50_95": round(best_map, 4),
+    log({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "round": 0, "map50_95": round(best_map, 4),
          "map50": round(best_map50, 4), "kept": True, "note": "starting champion"})  # fmt: skip
 
     rnd = 0
@@ -93,14 +92,13 @@ def main() -> None:
         if kept:
             crown(candidate, args.imgsz)
             best_map, best_map50 = m, m50
-        log({"time": datetime.now().isoformat(timespec="seconds"), "round": rnd, "map50_95": round(m, 4),
+        log({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "round": rnd, "map50_95": round(m, 4),
              "map50": round(m50, 4), "kept": kept, "note": f"champion {best_map:.4f}"})  # fmt: skip
         # Keep the disk in check: only the champion's weights matter once a round is scored.
         for extra in (RUNS / name / "weights").glob("*.pt"):
             if extra.name != "best.pt" or not kept:
                 extra.unlink(missing_ok=True)
     print(f"Stopped after round {rnd}: champion test mAP50-95 {best_map:.4f} (mAP50 {best_map50:.4f})")
-    os._exit(0)
 
 
 if __name__ == "__main__":

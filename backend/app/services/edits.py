@@ -410,6 +410,7 @@ def _shift_wall(b: Building, cmd: ShiftWall) -> tuple[list[str], str]:
 
 
 def _add_opening(b: Building, cmd: AddOpening) -> tuple[list[str], str]:
+    """Add a door or window to a wall, with the next free door_N / window_N ID and standard heights."""
     wall = _wall_or_reject(b, cmd.target_id)
     kind, params = cmd.parameters.type, cmd.parameters
     taken = {o.id for w in b.walls for o in w.openings}

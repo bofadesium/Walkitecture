@@ -275,6 +275,7 @@ def _place(item: FurnitureItem, walls: _WallIndex, placed: _FurnitureIndex) -> t
 
 @dataclass
 class FurnitureFix:
+    """One change `settle` made to a piece of furniture, with a sentence for the user describing it."""
     item_id: str
     category: str
     action: str  # moved | resized | removed

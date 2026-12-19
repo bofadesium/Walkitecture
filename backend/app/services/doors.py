@@ -281,6 +281,7 @@ def _groups(doors: list[_Door]) -> list[list[_Door]]:
 
 
 def _spec(opening: Opening, swing: _Swing) -> DoorLeafSpec:
+    """Placement of the door leaf model for the chosen swing: pivot, rotation, swing angle and model offset."""
     hinge, closed, towards = swing.hinge, swing.closed, swing.towards
     # Pivot rotation: RotationY(a) maps local +x to (cos a, -sin a); +pi/2 swings to the right of `closed`.
     rotation = -math.atan2(closed[1], closed[0])

@@ -111,6 +111,7 @@ class _Centerline:
 
 @dataclass
 class _Collected:
+    """Entities sorted by what the layer and block classifier thinks they are, gathered by `_collect`."""
     walls: list[DXFGraphic] = field(default_factory=list)
     layer0_lines: list[DXFGraphic] = field(default_factory=list)
     unclassified_lines: list[DXFGraphic] = field(default_factory=list)

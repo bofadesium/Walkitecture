@@ -183,6 +183,7 @@ async def store_built(session: AsyncSession, plan: Plan, built: pipeline.Built, 
 
 
 def _check_idle(plan: Plan) -> None:
+    """Raise PlanBusy while the plan is being processed, so edits cannot race the worker."""
     if plan.status == "processing":
         raise PlanBusy("The drawing is still being processed; try again when it is ready.")
 

@@ -216,6 +216,10 @@ async def apply_and_record(
     source: str,
     dry_run: bool = False,
 ) -> EditResponse:
+    """Apply an edit to a plan and record it for undo, or only preview it with `dry_run`.
+
+    Raises VersionConflict when `base_version` is given and is not the plan's current version.
+    """
     plan = await get_plan(session, plan_id, owner_id, for_update=not dry_run)
     _check_idle(plan)
     if base_version is not None and base_version != plan.model_version:

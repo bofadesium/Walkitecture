@@ -171,6 +171,7 @@ class _WallIndex:
 
 class _FurnitureIndex:
     """Uniform grid of settled furniture boxes, filled as items are placed one by one."""
+
     CELL = 2.0
 
     def __init__(self) -> None:
@@ -276,6 +277,7 @@ def _place(item: FurnitureItem, walls: _WallIndex, placed: _FurnitureIndex) -> t
 @dataclass
 class FurnitureFix:
     """One change `settle` made to a piece of furniture, with a sentence for the user describing it."""
+
     item_id: str
     category: str
     action: str  # moved | resized | removed
@@ -576,6 +578,7 @@ def _sides(regions: _Regions, wall: Wall, s: float) -> tuple[int | None, int | N
 @dataclass
 class _Spaces:
     """Regions joined into connected spaces by the doors between them."""
+
     regions: _Regions
     space_of: dict[int, int]  # region label -> component root (spaces >= MIN_SPACE_AREA, plus outdoors)
     outside: int  # component root of the outdoors
@@ -933,6 +936,7 @@ SILENT_SHIFT = 0.03  # m: smaller moves are applied without asking the AI
 @dataclass
 class _Builder:
     """Collects findings for one building, keeping only options whose edits apply and that leave a real choice."""
+
     building: Building
     findings: list[CheckFinding] = field(default_factory=list)
     new_walls: int = 0
@@ -1151,6 +1155,7 @@ def _connected(point: Point2, wall: Wall, walls: list[Wall]) -> bool:
 @dataclass
 class _Gap:
     """A hole between a wall's free end and the next wall along its line (see `_wall_gaps`)."""
+
     wall: Wall  # the wall that stops in mid-air
     point: Point2  # its free end
     outward: Point2
@@ -1755,6 +1760,7 @@ def _furniture_findings(b: _Builder, fixes: list[FurnitureFix]) -> None:
 @dataclass
 class Analysis:
     """Result of `analyze`: the findings to review and notes about checks that were skipped."""
+
     findings: list[CheckFinding]
     notes: list[str]
 
@@ -1798,6 +1804,7 @@ def analyze(building: Building) -> Analysis:
 @dataclass
 class Resolution:
     """Result of `resolve`: the corrected building, the findings, what changed, and edits that were skipped."""
+
     building: Building
     findings: list[CheckFinding]
     changes: list[CheckChange]

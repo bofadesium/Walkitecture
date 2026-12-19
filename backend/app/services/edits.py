@@ -54,6 +54,7 @@ BUILDING_ID = "building"
 
 class EditRejected(Exception):
     """An edit that would break the building; `problems` says why, in words safe to show the user."""
+
     def __init__(self, problems: list[Problem]):
         self.problems = problems
         super().__init__("; ".join(p.message for p in problems))
@@ -62,6 +63,7 @@ class EditRejected(Exception):
 @dataclass
 class EditResult:
     """The edited building, the IDs the edit touched, and a one-line summary for the history."""
+
     building: Building
     affected_ids: list[str]
     summary: str

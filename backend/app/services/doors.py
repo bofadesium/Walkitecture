@@ -205,6 +205,7 @@ def _overlap(a: tuple[Point2, ...], b: tuple[Point2, ...]) -> float:
 @dataclass
 class _Door:
     """A door with its candidate swings."""
+
     wall: Wall
     opening: Opening
     mid: Point2

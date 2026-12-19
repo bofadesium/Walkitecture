@@ -90,6 +90,7 @@ class ParseResult:
     """What `parse_dxf` returns: the building, warnings for the user, parse statistics, and furniture
     blocks it could not classify (left for the LLM classifier).
     """
+
     building: Building
     warnings: list[str]
     stats: dict
@@ -99,6 +100,7 @@ class ParseResult:
 @dataclass
 class _Centerline:
     """A wall as a center line from a to b with a thickness, before it becomes a Wall."""
+
     a: Point2
     b: Point2
     thickness: float
@@ -112,6 +114,7 @@ class _Centerline:
 @dataclass
 class _Collected:
     """Entities sorted by what the layer and block classifier thinks they are, gathered by `_collect`."""
+
     walls: list[DXFGraphic] = field(default_factory=list)
     layer0_lines: list[DXFGraphic] = field(default_factory=list)
     unclassified_lines: list[DXFGraphic] = field(default_factory=list)

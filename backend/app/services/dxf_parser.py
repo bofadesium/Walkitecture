@@ -105,6 +105,7 @@ class _Centerline:
 
     @property
     def length(self) -> float:
+        """Length of the center line."""
         return math.dist(self.a, self.b)
 
 

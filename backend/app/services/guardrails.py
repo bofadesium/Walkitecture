@@ -293,6 +293,10 @@ def _priority(item: FurnitureItem) -> tuple[int, float]:
 
 
 def _adjusted(item: FurnitureItem, dx: float, dy: float, k: float) -> FurnitureItem:
+    """A copy of `item` moved by (dx, dy) and, when k < 1, shrunk to k of its rendered size.
+
+    The drawn footprint is kept in `drawn` so later passes can still see where the item was drawn.
+    """
     drawn = item.drawn or Footprint(position=item.position, width=item.width, depth=item.depth)
     update: dict = {"position": (round(item.position[0] + dx, 4) + 0.0, round(item.position[1] + dy, 4) + 0.0)}
     if k < 1:

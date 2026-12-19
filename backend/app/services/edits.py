@@ -496,6 +496,7 @@ def _validate_affected(b: Building, affected: list[str]) -> list[Problem]:
 
 
 def _round_point(p: tuple[float, float]) -> tuple[float, float]:
+    """Point rounded to 0.1 mm, so edits do not accumulate float noise."""
     return (round(p[0], 4), round(p[1], 4))
 
 

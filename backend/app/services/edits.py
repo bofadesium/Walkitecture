@@ -325,6 +325,7 @@ def _set_furniture_category(b: Building, cmd: SetFurnitureCategory) -> tuple[lis
 
 
 def _delete_furniture(b: Building, cmd: DeleteFurniture) -> tuple[list[str], str]:
+    """Remove one piece of furniture."""
     item = _furniture_or_reject(b, cmd.target_id)
     b.furniture.remove(item)
     return [item.id], f"Deleted {item.category} {item.id}."

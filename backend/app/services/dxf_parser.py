@@ -686,6 +686,10 @@ def _place_openings(
     settings: Settings,
     warnings: list[str],
 ) -> None:
+    """Cut each door and window entity into the wall it sits on, as an Opening with a fresh ID.
+
+    Entities on no wall, or narrower than MIN_OPENING_WIDTH, are skipped with a warning.
+    """
     spans: dict[str, list[tuple[str, float, float]]] = {w.id: [] for w in walls}
     skipped = 0
     for kind, points in opening_sets:

@@ -131,6 +131,7 @@ def _resize_selected_window(b: Building, cmd: ResizeSelectedWindow) -> tuple[lis
 
 
 def _resize_windows(b: Building, cmd: ResizeWindows) -> tuple[list[str], str]:
+    """Scale the width of every window in the building by the same factor."""
     params = ResizeWindowParams(factor=cmd.parameters.factor)
     affected: list[str] = []
     count = 0

@@ -628,6 +628,7 @@ def _try_bridge(
     l1 = w1.length
 
     def joined() -> _Centerline:
+        """One center line covering both pieces."""
         lo, hi = min(0.0, t2[0]), max(l1, t2[1])
         return _Centerline(add(w1.a, scale(d1, lo)), add(w1.a, scale(d1, hi)), w1.thickness)
 

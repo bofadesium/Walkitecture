@@ -170,6 +170,7 @@ class _WallIndex:
 
 
 class _FurnitureIndex:
+    """Uniform grid of settled furniture boxes, filled as items are placed one by one."""
     CELL = 2.0
 
     def __init__(self) -> None:

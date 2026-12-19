@@ -344,6 +344,7 @@ def _rename_room(b: Building, cmd: RenameRoom) -> tuple[list[str], str]:
 
 
 def _add_wall(b: Building, cmd: AddWall) -> tuple[list[str], str]:
+    """Add a full-height wall with a new, unused ID."""
     if b.kind_of(cmd.target_id) is not None:
         _reject("duplicate_id", f"ID {cmd.target_id} is already used.", cmd.target_id)
     params = cmd.parameters

@@ -1107,6 +1107,7 @@ def _indoor(regions: _Regions, idx: int | None) -> bool:
 
 
 def _window_findings(b: _Builder, spaces: _Spaces) -> None:
+    """Findings for windows between two indoor spaces: turn into a door, remove, or keep as a glazed partition."""
     regions = spaces.regions
     for wall in b.building.walls:
         for window in (o for o in wall.openings if o.type == "window"):

@@ -41,3 +41,14 @@ python detector/train.py /path/to/dataset/data.yaml --epochs 100 --batch 4
 
 At 1024 px, batch 4 fits the Nano's 8 GB. Results land in `detector/runs/furniture/v1/`: `best.pt`, `best.onnx`
 and `best.engine` (TensorRT FP16), plus test-split accuracy per class.
+
+## 3. Keep training until told to stop
+
+```bash
+nohup python detector/train_loop.py /path/to/dataset/data.yaml \
+  --start detector/runs/furniture/v1/weights/best.pt > ~/data/train-loop.log 2>&1 &
+```
+
+Each round fine-tunes the best model so far for 30 more epochs and keeps the result only if its test score
+improves. The best model is always in `detector/runs/furniture/champion/`, and `loop.csv` has every
+round's score. To stop after the current round: `touch detector/runs/furniture/STOP`.

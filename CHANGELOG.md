@@ -16,6 +16,9 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   on the Jetson).
 - **6x faster conversion.** The FloorPlanCAD converter now uses every CPU core (`--jobs`); on the Jetson that's
   about an hour instead of six.
+- **Training that keeps going** (`detector/train_loop.py`): round after round, it fine-tunes the best model
+  so far and keeps the new one only if its test score improves, until a STOP file appears. The best model is
+  always in `detector/runs/furniture/champion/`, with a log of every round.
 - **Official test set.** FloorPlanCAD's own test archive is the test split, so accuracy can be compared with
   published results; its training archives are split 90/10 into training and validation.
 

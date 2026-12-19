@@ -60,6 +60,7 @@ _MODELS = {m.file: m for m in CATALOG}
 
 
 def _r(value: float) -> float:
+    """Value rounded to 0.1 mm, with -0.0 turned into 0.0 for stable JSON."""
     return round(value, 4) + 0.0
 
 

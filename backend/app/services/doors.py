@@ -163,6 +163,7 @@ class _Passages:
 
 
 def _swings(wall: Wall, opening: Opening, obstacles: list[Box], passages: _Passages | None = None) -> list[_Swing]:
+    """The four ways to hang a door (hinge at either jamb, opening to either side), each with its cost key."""
     d = unit(sub(wall.end, wall.start))
     n = _left(d)
     width = opening.width

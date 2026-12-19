@@ -141,6 +141,7 @@ def _object_summaries(building: Building, suspects: list[Suspect]) -> dict[str, 
 
 
 def _polygon_area(polygon: list[tuple[float, float]]) -> float:
+    """Area of a polygon in m², rounded to 0.01."""
     n = len(polygon)
     twice = sum(polygon[i][0] * polygon[(i + 1) % n][1] - polygon[(i + 1) % n][0] * polygon[i][1] for i in range(n))
     return round(abs(twice) / 2, 2)

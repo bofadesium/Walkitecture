@@ -315,6 +315,10 @@ def _collect(
 
 
 def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) -> list[DXFGraphic]:
+    """The entities to build walls from, falling back to layer "0" or unclassified lines, with a warning.
+
+    Raises ParseError when there is no line geometry at all.
+    """
     if collected.walls:
         wall_length = sum(_length(e) for e in collected.walls)
         layer0_length = sum(_length(e) for e in collected.layer0_lines)

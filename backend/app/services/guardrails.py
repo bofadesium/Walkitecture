@@ -1265,6 +1265,7 @@ BATHROOM_GAP = 2.0  # m: widest hole considered a bathroom's door-free connectio
 
 
 def _region_label(regions: _Regions, point: Point2) -> int | None:
+    """Label of the free region containing `point`, or None for walls and points off the raster."""
     idx = regions.index(point)
     return None if idx is None or regions.labels[idx] < 0 else regions.labels[idx]
 

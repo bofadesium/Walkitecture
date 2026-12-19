@@ -88,6 +88,10 @@ def point_segment_distance(p: Point2, a: Point2, b: Point2) -> float:
 
 
 def segments_intersect(a: Point2, b: Point2, c: Point2, d: Point2) -> bool:
+    """True when segments a-b and c-d properly cross each other.
+
+    Touching at an endpoint or overlapping collinearly does not count as an intersection.
+    """
     d1, d2 = cross(sub(b, a), sub(c, a)), cross(sub(b, a), sub(d, a))
     d3, d4 = cross(sub(d, c), sub(a, c)), cross(sub(d, c), sub(b, c))
     return (d1 * d2 < 0) and (d3 * d4 < 0)

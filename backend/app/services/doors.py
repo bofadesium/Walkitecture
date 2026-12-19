@@ -47,6 +47,7 @@ def _v(x: float, y: float, z: float) -> Vec3:
 
 
 def _left(v: Point2) -> Point2:
+    """The vector turned 90 degrees counter-clockwise."""
     return (-v[1], v[0])
 
 

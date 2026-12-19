@@ -332,6 +332,7 @@ def _delete_furniture(b: Building, cmd: DeleteFurniture) -> tuple[list[str], str
 
 
 def _rename_room(b: Building, cmd: RenameRoom) -> tuple[list[str], str]:
+    """Rename a room, collapsing runs of whitespace; empty names are rejected."""
     room = next((r for r in b.rooms if r.id == cmd.target_id), None)
     if room is None:
         _reject("target_not_found", f"No room with ID {cmd.target_id}.", cmd.target_id)

@@ -1720,6 +1720,11 @@ def _corners(box: Box) -> list[Point2]:
 
 
 def _furniture_findings(b: _Builder, fixes: list[FurnitureFix]) -> None:
+    """Findings for furniture `make_walkable` had to move, shrink or remove.
+
+    Tiny moves (under SILENT_SHIFT) are applied without asking. Each finding offers accepting the fix,
+    removing the item instead, or removing one of the pieces it collided with.
+    """
     items = {f.id: f for f in b.building.furniture}
     for fix in fixes:
         if fix.action != "removed" and fix.shift < SILENT_SHIFT and fix.scale >= 1:

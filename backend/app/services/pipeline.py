@@ -152,6 +152,7 @@ class _AiRun:
         self.failures = 0
 
     def failed(self, step: str, exc: Exception) -> None:
+        """Record that an AI step failed, so the rule-based result is used and the report says so."""
         self.failures += 1
         if isinstance(exc, LLMUnavailable):
             logger.warning("AI %s failed: %s", step, exc)

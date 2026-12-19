@@ -560,6 +560,7 @@ def _regions(building: Building, boxes: list[Box]) -> _Regions | None:
 
 
 def _wall_frame(wall: Wall) -> tuple[Point2, Point2]:
+    """The wall's unit direction and its left normal."""
     d = unit(sub(wall.end, wall.start))
     return d, (-d[1], d[0])
 

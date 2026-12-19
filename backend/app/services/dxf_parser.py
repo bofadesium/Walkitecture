@@ -126,6 +126,11 @@ class _Collected:
 
 
 def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseResult:
+    """Turn a DXF drawing into a Building: walls, doors and windows, rooms and furniture.
+
+    Units are taken from `options`, the drawing header, or guessed from the building's size. Raises
+    ParseError when the file cannot be read or holds no usable wall geometry.
+    """
     try:
         doc = read_dxf(data)
     except DrawingReadError as exc:

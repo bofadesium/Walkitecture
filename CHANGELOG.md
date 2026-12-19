@@ -23,6 +23,7 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   tests pass, including the real example drawings and detected furniture from pictures, and all 26 models
   load in the viewer's furniture library with no errors.
 - Still open: the door leaf (`door_by_wesley_thompson.glb`, not furniture) has no confirmed licence yet.
+
 ## 2026-12-19 — Upload a picture or PDF of a floor plan
 
 - **Uploads now take PDFs and pictures** (PNG, JPEG, WebP) as well as DWG and DXF. The upload page, its file

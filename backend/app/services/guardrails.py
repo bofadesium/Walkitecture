@@ -183,6 +183,7 @@ class _FurnitureIndex:
                 yield (gx, gy)
 
     def add(self, item: FurnitureItem, box: Box) -> None:
+        """Register a settled item under every cell its bounding box covers."""
         for key in self._keys(*box.bbox()):
             self.cells[key].append((item, box))
 

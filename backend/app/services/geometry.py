@@ -132,6 +132,7 @@ class SegmentGrid:
                 self.cells[key].append(index)
 
     def _range(self, lo: float, hi: float) -> range:
+        """Grid cell indices covering the interval [lo, hi] along one axis."""
         return range(math.floor(lo / self.cell), math.floor(hi / self.cell) + 1)
 
     def _count(self, x0: float, y0: float, x1: float, y1: float) -> int:

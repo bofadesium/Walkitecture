@@ -436,6 +436,10 @@ def _add_opening(b: Building, cmd: AddOpening) -> tuple[list[str], str]:
 
 
 def _resolve_window(b: Building, target_id: str) -> tuple[Wall, Opening, str | None]:
+    """Find the window an edit targets: the opening itself, or the only window of a selected wall.
+
+    Returns the wall, the window and a note when a wall was resolved to its window.
+    """
     if found := b.find_opening(target_id):
         wall, opening = found
         if opening.type != "window":

@@ -273,6 +273,7 @@ def _merge_walls(b: Building, cmd: MergeWalls) -> tuple[list[str], str]:
 
 
 def _find_opening_or_reject(b: Building, opening_id: str) -> tuple[Wall, Opening]:
+    """The wall and opening with this ID, or reject the edit with target_not_found."""
     found = b.find_opening(opening_id)
     if found is None:
         _reject("target_not_found", f"No door or window with ID {opening_id}.", opening_id)

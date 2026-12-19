@@ -78,6 +78,11 @@ def _aabb(item: FurnitureItem) -> tuple[float, float, float, float]:
 
 
 def find_suspects(building: Building, warnings: list[str], stats: dict[str, Any] | None) -> list[Suspect]:
+    """Things in the parsed building worth a second look by the AI reviewer, at most MAX_SUSPECTS.
+
+    Short or isolated walls, openings on no wall, furniture outside every room, unnamed rooms and
+    furniture blocks nobody could classify.
+    """
     suspects: list[Suspect] = []
     for wall in building.walls:
         if wall.length < SHORT_WALL:

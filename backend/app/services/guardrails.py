@@ -998,6 +998,7 @@ def _connections(building: Building, spaces: _Spaces, inner: set[int], outer: se
         length = wall.length
 
         def facing(s: float, wall: Wall = wall, index: int = index) -> int | None:
+            """The cell across `wall` at `s` when one side is in `inner` and the other in `outer`, else None."""
             if not crossing.clear(index, s):
                 return None
             left, right = _sides(regions, wall, s)

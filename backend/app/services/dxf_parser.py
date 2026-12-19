@@ -534,6 +534,7 @@ def _pair_double_lines(
 
 
 def _param_range(segment: tuple[Point2, Point2], direction: Point2, p: Point2, q: Point2) -> tuple[float, float]:
+    """Positions of p and q along `direction` from the segment's start, smaller first."""
     start = segment[0]
     return tuple(sorted((dot(sub(p, start), direction), dot(sub(q, start), direction))))  # type: ignore[return-value]
 

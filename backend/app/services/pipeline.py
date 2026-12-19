@@ -193,6 +193,7 @@ def _parse_image(gray, options: ParseOptions, settings: Settings, pixels_per_met
 
 
 def _render_image_pair(gray, building, stats: dict) -> tuple[bytes, bytes] | None:
+    """The source picture and the model, both cropped to the walls, as PNGs for the review; None without walls."""
     crop = plan_images._crop(building)
     if crop is None:
         return None

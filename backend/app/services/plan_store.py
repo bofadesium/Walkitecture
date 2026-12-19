@@ -31,7 +31,7 @@ class PlanNotFound(Exception):
 
 
 class PlanNotParsed(Exception):
-    pass
+    """The plan has no building model yet: it was uploaded but not parsed."""
 
 
 class VersionConflict(Exception):

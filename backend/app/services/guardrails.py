@@ -1457,6 +1457,7 @@ def _with_defaults(building: Building, findings: list[CheckFinding], kinds: tupl
 
 
 def _what(items: list[FurnitureItem]) -> str:
+    """Readable list of up to four furniture items ("bed f3, sofa f7 (+2)")."""
     return ", ".join(f"{CATEGORY_WORDS.get(i.category, i.category)} {i.id}" for i in items[:4]) + (
         f" (+{len(items) - 4})" if len(items) > 4 else ""
     )

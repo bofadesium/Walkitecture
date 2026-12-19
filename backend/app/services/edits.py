@@ -486,6 +486,7 @@ def _resize_window(wall: Wall, window: Opening, params: ResizeWindowParams) -> b
 
 
 def _validate_affected(b: Building, affected: list[str]) -> list[Problem]:
+    """Problems on the walls an edit touched (other walls are not re-checked)."""
     problems: list[Problem] = []
     affected_set = set(affected)
     for wall in b.walls:

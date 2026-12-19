@@ -104,7 +104,10 @@ export interface paths {
         put?: never;
         /**
          * Upload Plan
-         * @description Upload a DWG/DXF. By default the drawing is processed in the background: DWG -> DXF -> descriptive
+         * @description Upload a DWG/DXF, or a picture or PDF of a plan (walls, doors and rooms are found in the image and
+         *     furniture by the trained detector, raster_plan.py + furniture_detector.py).
+         *
+         *     By default the drawing is processed in the background: DWG -> DXF -> descriptive
          *     drawing JSON -> AI layer classification -> building model -> automatic checks (AI review + guardrails)
          *     -> Babylon.js scene. The plan comes back with status "processing"; poll GET /plans/{id} (its `stage`
          *     shows progress) until it is "parsed" or "failed" (with `error`).
@@ -448,7 +451,7 @@ export interface components {
         Body_upload_plan_api_plans_post: {
             /**
              * File
-             * @description A .dwg or .dxf floor plan.
+             * @description A floor plan: .dwg, .dxf, .pdf, .png, .jpg or .webp.
              */
             file: string;
         };
@@ -1304,7 +1307,7 @@ export interface components {
              * Sourceformat
              * @enum {string}
              */
-            sourceFormat: "dwg" | "dxf";
+            sourceFormat: "dwg" | "dxf" | "image";
             /** Filesize */
             fileSize: number;
             /**
@@ -1355,7 +1358,7 @@ export interface components {
              * Sourceformat
              * @enum {string}
              */
-            sourceFormat: "dwg" | "dxf";
+            sourceFormat: "dwg" | "dxf" | "image";
             /** Filesize */
             fileSize: number;
             /**

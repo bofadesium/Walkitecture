@@ -293,3 +293,55 @@ async def test_image_pipeline_reports_a_picture_without_walls(settings):
     assert built.result is None and "walls" in str(built.error)
     with pytest.raises(raster_plan.ImageReadError):
         await pipeline.build_image_model(b"garbage", settings, ai=False)
+
+
+async def test_uploaded_picture_gets_furniture_from_the_detector(monkeypatch, settings):
+    """Upload path (pipeline.build_uploaded_image): detector boxes become furniture in the built plan."""
+    from app.services import furniture_detector, pipeline
+
+    async def inline(_settings, fn, *args):  # run worker functions in-process, so the fake detector is used
+        return fn(*args)
+
+    # A 1.6 x 2 m bed against bedroom 1's right wall (x 8.2..9.8, y 0.8..2.8 m), in load_plan_image's pixels.
+    (x0, y1), (x1, y0) = _px((8.2, 0.8)), _px((9.8, 2.8))
+    seen = []
+
+    def detect(gray, _settings):
+        seen.append(gray.shape)
+        return [("bed", x0, y0, x1, y1, 0.9)]
+
+    monkeypatch.setattr(pipeline.workers, "run", inline)
+    monkeypatch.setattr(furniture_detector, "model_available", lambda _s: True)
+    monkeypatch.setattr(furniture_detector, "detect_furniture", detect)
+    stages = []
+
+    async def stage(name):
+        stages.append(name)
+
+    built = await pipeline.build_uploaded_image(png(draw_plan()), settings, ai=False, stage=stage)
+    assert built.error is None and seen and stages[0] == "furniture"
+    beds = [f for f in built.result.building.furniture if f.category == "bed"]
+    assert len(beds) == 1 and beds[0].matched_by == "detector"
+    # Where it was drawn, as a share of the building's extent (the upload path guesses the scale from the doors).
+    xs = [x for w in built.result.building.walls for x in (w.start[0], w.end[0])]
+    ys = [y for w in built.result.building.walls for y in (w.start[1], w.end[1])]
+    fx = (beds[0].position[0] - min(xs)) / (max(xs) - min(xs))
+    fy = (beds[0].position[1] - min(ys)) / (max(ys) - min(ys))
+    assert abs(fx - 0.9) < 0.05 and abs(fy - 1.8 / 8) < 0.05, (fx, fy)
+    assert any("detector found 1" in n for n in built.report.notes)
+
+
+async def test_uploaded_picture_without_a_detector_model_still_builds(settings):
+    from app.services import pipeline
+
+    built = await pipeline.build_uploaded_image(png(draw_plan()), settings, ai=False)
+    assert built.error is None and built.result.building.furniture == []
+    assert any("DETECTOR_MODEL_PATH" in n for n in built.report.notes)
+
+
+def test_pictures_and_pdfs_are_detected_as_image_uploads():
+    from app.services.dwg_convert import detect_format
+
+    assert detect_format("plan.png", png(draw_plan())) == "image"
+    assert detect_format("plan.pdf", b"%PDF-1.7\n...") == "image"
+    assert detect_format("plan.dxf", b"0\nSECTION\n2\nHEADER\n") == "dxf"

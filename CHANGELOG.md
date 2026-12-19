@@ -2,6 +2,19 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-19 — Upload a picture or PDF of a floor plan
+
+- **Uploads now take PDFs and pictures** (PNG, JPEG, WebP) as well as DWG and DXF. The upload page, its file
+  picker and the landing page say so. The server recognises the file by its content, not its name.
+- **Pictures use the new image reader and the furniture detector.** Walls, doors, windows and rooms come from the
+  image (see the entry below), and furniture comes from the trained detector when `DETECTOR_MODEL_PATH` is set.
+  If the detector fails, the plan is still built, without detected furniture. Re-processing works the same way.
+- The sample plans now include pictures from `examples/` too, such as `floor-plan-darkmode.png`.
+- Asking for the "DXF" of a picture upload now says there is none, instead of returning the picture.
+- Tested: 379 backend tests pass, including a PNG uploaded through the API and built into a 3-room plan, and
+  detector boxes ending up as furniture. Checked in the browser: `examples/floor-plan-darkmode.png` uploads
+  and opens as a walkable 3D plan with 25 walls and 10 rooms.
+
 ## 2026-12-19 — Furniture detector in the backend
 
 - **The server can now run the trained furniture detector** (`backend/app/services/furniture_detector.py`) on a

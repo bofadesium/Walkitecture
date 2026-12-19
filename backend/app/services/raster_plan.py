@@ -439,6 +439,7 @@ def _find_gaps(segs: list[_Seg], max_gap: float) -> list[_Gap]:
 
 
 def _sample(mask: np.ndarray, x: float, y: float) -> bool:
+    """Is the mask set at the pixel nearest (x, y)? False outside the image."""
     xi, yi = int(round(x)), int(round(y))
     return 0 <= yi < mask.shape[0] and 0 <= xi < mask.shape[1] and bool(mask[yi, xi])
 

@@ -313,6 +313,7 @@ def _furniture_or_reject(b: Building, furniture_id: str):
 
 
 def _set_furniture_category(b: Building, cmd: SetFurnitureCategory) -> tuple[list[str], str]:
+    """Recategorize a furniture item and swap in the library model that best fits its footprint."""
     item = _furniture_or_reject(b, cmd.target_id)
     category = cmd.parameters.category
     model = choose_model(category, item.width, item.depth, name=item.source_block or "")

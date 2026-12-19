@@ -58,6 +58,10 @@ async def get_plan(
     files: bool = False,
     drawing: bool = False,
 ) -> Plan:
+    """Load a plan owned by `owner_id`, raising PlanNotFound otherwise.
+
+    `files` and `drawing` also load those deferred columns; `for_update` locks the row for an edit.
+    """
     stmt = select(Plan).where(Plan.id == plan_id, Plan.owner_id == owner_id)
     if files:
         stmt = stmt.options(undefer(Plan.original_file), undefer(Plan.dxf_file))

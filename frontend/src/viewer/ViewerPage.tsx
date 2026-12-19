@@ -166,7 +166,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
         {(xrSupport.vr || xrSupport.mr) && !xr && (
           <div className="hud-help">
             Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
-            B / Y exits
+            B / Y exits · click the left stick to turn the comfort vignette off or on
           </div>
         )}
         {xrError && (

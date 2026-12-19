@@ -194,8 +194,13 @@ built-in browser. Nothing to install: open the site in **PICO Browser**, open a 
   around it for real. Press again to go back to life size where you stood.
 
 **Controllers:** left stick walks where you look · hold grip to run · right stick turns in 30° steps · trigger on a
-door opens or closes it · A / X tabletop model · B / Y leaves the headset view. Walls, closed doors and furniture
-stop you, as on the desktop.
+door (or into an open doorway) opens or closes it · A / X tabletop model · B / Y leaves the headset view · click the
+left stick to turn the comfort vignette off or on. Walls, closed doors and furniture stop you, as on the desktop,
+standing or seated.
+
+**Comfort:** while the stick moves you, the edges of the view darken (a comfort vignette, which reduces motion
+sickness); it clears as soon as you stop. Turning is in 30° snaps rather than smooth. Where the headset supports it,
+fixed foveation renders fewer pixels at the lens edges for a steadier frame rate.
 
 WebXR needs HTTPS (or `localhost`). To try a local dev server on the headset, connect it by USB with developer mode
 on and forward the port: `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in PICO Browser.

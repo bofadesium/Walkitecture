@@ -76,6 +76,7 @@ async def get_plan(
 
 
 def building_of(plan: Plan) -> Building:
+    """The plan's building model, or PlanNotParsed when it has none yet."""
     if plan.model is None:
         raise PlanNotParsed(f"Plan {plan.id} has no scene yet. Call POST /api/plans/{plan.id}/parse first.")
     return Building.model_validate(plan.model)

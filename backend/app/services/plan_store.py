@@ -83,6 +83,7 @@ def building_of(plan: Plan) -> Building:
 
 
 def dump_building(building: Building) -> dict:
+    """Building as stored in the database and sent to clients: JSON-safe, with camelCase keys."""
     return building.model_dump(mode="json", by_alias=True)
 
 

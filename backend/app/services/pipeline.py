@@ -51,6 +51,7 @@ class Built:
 
 
 async def _no_stage(_: str) -> None:
+    """Stage callback that reports nothing (for callers without progress updates)."""
     return None
 
 

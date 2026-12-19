@@ -874,6 +874,7 @@ def _merge_spans(spans: list[tuple[str, float, float]], wall_id: str, warnings: 
 
 
 def _text_of(entity: DXFGraphic) -> str:
+    """Plain text of a TEXT or MTEXT entity, whitespace collapsed and cut to 80 characters."""
     text = entity.plain_text() if entity.dxftype() == "MTEXT" else entity.dxf.get("text", "")
     return " ".join(str(text).split())[:80]
 

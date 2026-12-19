@@ -150,6 +150,7 @@ class DrawingClassifier:
         return Classification("other", f"block {name!r} on unclassified layer {layer!r}")
 
     def _compute_block_has_arc(self, name: str, depth: int = 0) -> bool:
+        """Does the block, or a block nested in it (8 levels at most), contain an arc or ellipse? Cached per name."""
         block = self.doc.blocks.get(name)
         if block is None or depth > 8:
             return False

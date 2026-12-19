@@ -27,7 +27,7 @@ from app.services.edits import EditResult, apply_edit
 
 
 class PlanNotFound(Exception):
-    pass
+    """No such plan for this user (other users' plans are reported the same way)."""
 
 
 class PlanNotParsed(Exception):

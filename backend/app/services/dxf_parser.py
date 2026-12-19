@@ -403,6 +403,11 @@ def _has_circle(entity: DXFGraphic) -> bool:
 def _unit_factor(
     insunits: int, options: ParseOptions, segments: list[tuple[Point2, Point2]], warnings: list[str]
 ) -> tuple[float, str]:
+    """Factor from drawing units to meters, and a label for the stats.
+
+    Order of preference: an explicit scale, explicit units, the declared $INSUNITS when they give a
+    plausible building size, then the first unit that does. Guesses add a warning.
+    """
     if options.scale:
         return options.scale, "custom scale"
     if options.units != "auto":

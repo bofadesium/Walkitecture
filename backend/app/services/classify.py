@@ -81,6 +81,10 @@ class Classification:
 
 
 class DrawingClassifier:
+    """Decides what each entity of a drawing is (wall, door, window, room label, furniture...) from its
+    type, layer and block name, applying the user's block overrides first.
+    """
+
     def __init__(self, doc: Drawing, patterns: LayerPatterns):
         self.doc = doc
         self.patterns = patterns

@@ -586,6 +586,11 @@ OUTDOORS = -10  # pseudo label of the outdoors in the space graph
 
 
 def _space_graph(building: Building, regions: _Regions) -> _Spaces:
+    """Join regions that a usable door connects, with union-find, into connected spaces.
+
+    Regions touching the outdoors join the OUTDOORS node. `main` is the part reachable from outside, or
+    the biggest connected part when no door leads out.
+    """
     parent: dict[int, int] = {OUTDOORS: OUTDOORS}
 
     def find(x: int) -> int:

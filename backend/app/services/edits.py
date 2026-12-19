@@ -501,4 +501,5 @@ def _round_point(p: tuple[float, float]) -> tuple[float, float]:
 
 
 def _reject(code: str, message: str, target_id: str | None = None) -> NoReturn:
+    """Reject the edit with a single problem (always raises EditRejected)."""
     raise EditRejected([Problem(code=code, message=message, target_id=target_id)])

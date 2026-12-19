@@ -81,10 +81,12 @@ class Box:
         return self.hu * abs(self.ux * ax + self.uy * ay) + self.hv * abs(self.ux * ay - self.uy * ax)
 
     def bbox(self) -> tuple[float, float, float, float]:
+        """Axis-aligned bounding box (x0, y0, x1, y1) of the rotated rectangle."""
         rx, ry = self.radius(1.0, 0.0), self.radius(0.0, 1.0)
         return (self.cx - rx, self.cy - ry, self.cx + rx, self.cy + ry)
 
     def moved(self, dx: float, dy: float, k: float = 1.0) -> "Box":
+        """A copy shifted by (dx, dy) with both half extents scaled by k; the axes stay the same."""
         return Box(self.cx + dx, self.cy + dy, self.ux, self.uy, self.hu * k, self.hv * k)
 
 
@@ -160,25 +162,34 @@ class _WallIndex:
         self.grid = SegmentGrid(segments, cell=2.0)
 
     def near(self, bbox: tuple[float, float, float, float], margin: float) -> list[tuple[str, Box]]:
+        """Walls and clearances whose boxes may come within `margin` of `bbox`.
+
+        The grid holds center lines, so the query is grown by the thickest half extent to catch the box faces.
+        """
         return [self.items[i] for i in self.grid.near(*bbox, margin=margin + self.max_half)]
 
 
 class _FurnitureIndex:
+    """Uniform grid of settled furniture boxes, filled as items are placed one by one."""
+
     CELL = 2.0
 
     def __init__(self) -> None:
         self.cells: dict[tuple[int, int], list[tuple[FurnitureItem, Box]]] = defaultdict(list)
 
     def _keys(self, x0: float, y0: float, x1: float, y1: float):
+        """Yield every grid cell key covered by the box (x0, y0)-(x1, y1)."""
         for gx in range(math.floor(x0 / self.CELL), math.floor(x1 / self.CELL) + 1):
             for gy in range(math.floor(y0 / self.CELL), math.floor(y1 / self.CELL) + 1):
                 yield (gx, gy)
 
     def add(self, item: FurnitureItem, box: Box) -> None:
+        """Register a settled item under every cell its bounding box covers."""
         for key in self._keys(*box.bbox()):
             self.cells[key].append((item, box))
 
     def near(self, bbox: tuple[float, float, float, float], margin: float) -> list[tuple[FurnitureItem, Box]]:
+        """Settled items in cells within `margin` of `bbox`, each item once."""
         x0, y0, x1, y1 = bbox
         seen: dict[str, tuple[FurnitureItem, Box]] = {}
         for key in self._keys(x0 - margin, y0 - margin, x1 + margin, y1 + margin):
@@ -188,6 +199,7 @@ class _FurnitureIndex:
 
 
 def _allowance(a: FurnitureItem, b: FurnitureItem) -> float:
+    """How deep two pieces of furniture may overlap: a chair may tuck under a table or desk, others only touch."""
     pair = {a.category, b.category}
     return CHAIR_TUCK if "chair" in pair and pair & {"table", "desk"} else TOUCH
 
@@ -264,6 +276,8 @@ def _place(item: FurnitureItem, walls: _WallIndex, placed: _FurnitureIndex) -> t
 
 @dataclass
 class FurnitureFix:
+    """One change `settle` made to a piece of furniture, with a sentence for the user describing it."""
+
     item_id: str
     category: str
     action: str  # moved | resized | removed
@@ -275,11 +289,16 @@ class FurnitureFix:
 
 
 def _priority(item: FurnitureItem) -> tuple[int, float]:
+    """Sort key for settling: higher category rank first, then the bigger footprint."""
     width, depth = rendered_footprint(item)
     return (CATEGORY_RANK.get(item.category, 2), width * depth)
 
 
 def _adjusted(item: FurnitureItem, dx: float, dy: float, k: float) -> FurnitureItem:
+    """A copy of `item` moved by (dx, dy) and, when k < 1, shrunk to k of its rendered size.
+
+    The drawn footprint is kept in `drawn` so later passes can still see where the item was drawn.
+    """
     drawn = item.drawn or Footprint(position=item.position, width=item.width, depth=item.depth)
     update: dict = {"position": (round(item.position[0] + dx, 4) + 0.0, round(item.position[1] + dy, 4) + 0.0)}
     if k < 1:
@@ -290,6 +309,7 @@ def _adjusted(item: FurnitureItem, dx: float, dy: float, k: float) -> FurnitureI
 
 
 def _fix_summary(item: FurnitureItem, dx: float, dy: float, k: float, conflicts: list[str]) -> tuple[str, str]:
+    """The fix's action ("moved" or "resized") and a sentence for the user naming up to three conflicts."""
     what = f"{item.category} {item.id}"
     clear = f"to clear {', '.join(conflicts[:3])}"
     shift = math.hypot(dx, dy)
@@ -405,6 +425,7 @@ class _Regions:
         return self.areas.get(label, 0) >= MIN_SPACE_AREA and self.widths.get(label, 0) >= MIN_SPACE_WIDTH
 
     def index(self, p: Point2) -> int | None:
+        """Raster cell index of point p, or None when it falls outside the raster."""
         i, j = math.floor((p[0] - self.x0) / self.cell), math.floor((p[1] - self.y0) / self.cell)
         if 0 <= i < self.nx and 0 <= j < self.ny:
             return j * self.nx + i
@@ -421,11 +442,13 @@ class _Regions:
         return None
 
     def name(self, label: int) -> str:
+        """Room names drawn inside region `label`, or a description by area when it has none."""
         names = self.names.get(label)
         return " / ".join(dict.fromkeys(names)) if names else f"an unnamed {self.areas.get(label, 0):.1f} m² space"
 
 
 def _rasterize(boxes: list[Box], x0: float, y0: float, cell: float, nx: int, ny: int, grow: float) -> bytearray:
+    """Cells whose center lies inside a box grown by `grow` on every side (square corners)."""
     blocked = bytearray(nx * ny)
     for box in boxes:
         bx0, by0, bx1, by1 = box.bbox()
@@ -443,6 +466,7 @@ def _rasterize(boxes: list[Box], x0: float, y0: float, cell: float, nx: int, ny:
 
 
 def _neighbors(idx: int, nx: int, n: int):
+    """Yield the 4-connected neighbours of cell `idx` on a raster `nx` cells wide with `n` cells in total."""
     i = idx % nx
     if i > 0:
         yield idx - 1
@@ -455,6 +479,12 @@ def _neighbors(idx: int, nx: int, n: int):
 
 
 def _regions(building: Building, boxes: list[Box]) -> _Regions | None:
+    """Rasterize the walls and flood fill the free cells into connected regions.
+
+    Also marks which free cells are outdoors and attaches the room names drawn inside each region.
+    Returns None for an empty plan, or when the drawing is so big that cells would be coarser than
+    MAX_REGION_CELL.
+    """
     points = [p for w in building.walls for p in (w.start, w.end)]
     if not points or not boxes:
         return None
@@ -532,6 +562,7 @@ def _regions(building: Building, boxes: list[Box]) -> _Regions | None:
 
 
 def _wall_frame(wall: Wall) -> tuple[Point2, Point2]:
+    """The wall's unit direction and its left normal."""
     d = unit(sub(wall.end, wall.start))
     return d, (-d[1], d[0])
 
@@ -546,6 +577,8 @@ def _sides(regions: _Regions, wall: Wall, s: float) -> tuple[int | None, int | N
 
 @dataclass
 class _Spaces:
+    """Regions joined into connected spaces by the doors between them."""
+
     regions: _Regions
     space_of: dict[int, int]  # region label -> component root (spaces >= MIN_SPACE_AREA, plus outdoors)
     outside: int  # component root of the outdoors
@@ -556,15 +589,22 @@ OUTDOORS = -10  # pseudo label of the outdoors in the space graph
 
 
 def _space_graph(building: Building, regions: _Regions) -> _Spaces:
+    """Join regions that a usable door connects, with union-find, into connected spaces.
+
+    Regions touching the outdoors join the OUTDOORS node. `main` is the part reachable from outside, or
+    the biggest connected part when no door leads out.
+    """
     parent: dict[int, int] = {OUTDOORS: OUTDOORS}
 
     def find(x: int) -> int:
+        """Root of x's set, halving the path on the way."""
         while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
 
     def union(a: int, b: int) -> None:
+        """Merge the sets of a and b."""
         parent[find(a)] = find(b)
 
     touches_outdoors: set[int] = set()
@@ -578,6 +618,7 @@ def _space_graph(building: Building, regions: _Regions) -> _Spaces:
         union(label, OUTDOORS)
 
     def node(idx: int | None) -> int | None:
+        """Space-graph node for a raster cell: OUTDOORS, a region label, or None for walls and small pockets."""
         if idx is None:
             return None
         if regions.outdoor[idx]:
@@ -612,6 +653,7 @@ def _space_graph(building: Building, regions: _Regions) -> _Spaces:
 
 
 def _component_labels(spaces: _Spaces, root: int) -> set[int]:
+    """Region labels that belong to the connected space with root `root` (the outdoors excluded)."""
     return {label for label, r in spaces.space_of.items() if r == root and label != OUTDOORS}
 
 
@@ -696,6 +738,7 @@ def blocked_doors(walls: list[Wall]) -> set[str]:
 
 
 def _solid_wall_pieces(walls: list[Wall]) -> list[tuple[Wall, Box]]:
+    """Each wall as rendered, split into boxes around its doorways (windows stay solid)."""
     out = []
     for wall, (s0, s1) in zip(walls, wall_spans(walls), strict=True):
         if wall.length <= 0:
@@ -730,6 +773,10 @@ class _Floor:
 
 
 def _floor(building: Building) -> _Floor | None:
+    """Rasterize where a walker can go: free floor, tight spots near walls and furniture, and door entries.
+
+    Returns None when the plan has no regions (see `_regions`).
+    """
     regions = _regions(building, [box for _, box in wall_boxes(building.walls)])
     if regions is None:
         return None
@@ -739,6 +786,7 @@ def _floor(building: Building) -> _Floor | None:
     slots = _rasterize([box for _, box in door_clearances(building.walls)], *grid, 0.0)
 
     def outside_slots(cells: bytearray) -> bytearray:
+        """The cells of `cells` that are not inside a door clearance."""
         return bytearray(c and not s for c, s in zip(cells, slots, strict=True))
 
     entries: dict[int, list[tuple[str, int]]] = defaultdict(list)
@@ -887,6 +935,8 @@ SILENT_SHIFT = 0.03  # m: smaller moves are applied without asking the AI
 
 @dataclass
 class _Builder:
+    """Collects findings for one building, keeping only options whose edits apply and that leave a real choice."""
+
     building: Building
     findings: list[CheckFinding] = field(default_factory=list)
     new_walls: int = 0
@@ -910,6 +960,10 @@ class _Builder:
                 return candidate
 
     def add(self, kind, target_ids, detail, options: list[CheckOption], default: str) -> None:
+        """Record a finding with its valid options.
+
+        The finding is dropped when fewer than two options apply, or when the default is not among them.
+        """
         options = [o for o in options if self.valid(o.commands)]
         if not any(o.id == default for o in options) or len(options) < 2:
             return  # nothing to decide
@@ -920,6 +974,7 @@ class _Builder:
 
 
 def _door_option(wall: Wall, offset: float, width: float, description: str) -> CheckOption:
+    """An option that adds a door `width` m wide at `offset` along `wall`."""
     command = {"operation": "add_opening", "targetId": wall.id,
                "parameters": {"type": "door", "offset": round(offset, 3), "width": width}}  # fmt: skip
     return CheckOption(id=f"door:{wall.id}@{offset:.2f}", description=description, commands=[command])
@@ -947,6 +1002,7 @@ def _connections(building: Building, spaces: _Spaces, inner: set[int], outer: se
         length = wall.length
 
         def facing(s: float, wall: Wall = wall, index: int = index) -> int | None:
+            """The cell across `wall` at `s` when one side is in `inner` and the other in `outer`, else None."""
             if not crossing.clear(index, s):
                 return None
             left, right = _sides(regions, wall, s)
@@ -1006,6 +1062,11 @@ def _connections(building: Building, spaces: _Spaces, inner: set[int], outer: se
 
 
 def _space_findings(b: _Builder, spaces: _Spaces) -> None:
+    """Findings for spaces nobody can walk into.
+
+    One for a building with no door to the outside, and one for each enclosed space with no door from the
+    rest of the building, each offering ways to connect it or keep it closed.
+    """
     building, regions = b.building, spaces.regions
     furniture_in: dict[int, list[str]] = defaultdict(list)
     for item in building.furniture:
@@ -1042,6 +1103,7 @@ def _space_findings(b: _Builder, spaces: _Spaces) -> None:
 
 
 def _indoor(regions: _Regions, idx: int | None) -> bool:
+    """Is the cell indoors: a real room, or the leaky exterior region of a building with an open entrance?"""
     if idx is None or regions.outdoor[idx]:
         return False
     label = regions.labels[idx]
@@ -1049,6 +1111,7 @@ def _indoor(regions: _Regions, idx: int | None) -> bool:
 
 
 def _window_findings(b: _Builder, spaces: _Spaces) -> None:
+    """Findings for windows between two indoor spaces: turn into a door, remove, or keep as a glazed partition."""
     regions = spaces.regions
     for wall in b.building.walls:
         for window in (o for o in wall.openings if o.type == "window"):
@@ -1081,6 +1144,7 @@ SIDE_PROBE = 0.6  # m either side of a gap: one side outside the building's outl
 
 
 def _connected(point: Point2, wall: Wall, walls: list[Wall]) -> bool:
+    """Does `point` (an end of `wall`) touch any other wall, within the joint tolerance?"""
     return any(
         other is not wall
         and point_segment_distance(point, other.start, other.end) <= other.thickness / 2 + MAX_JOINT_GAP
@@ -1090,6 +1154,8 @@ def _connected(point: Point2, wall: Wall, walls: list[Wall]) -> bool:
 
 @dataclass
 class _Gap:
+    """A hole between a wall's free end and the next wall along its line (see `_wall_gaps`)."""
+
     wall: Wall  # the wall that stops in mid-air
     point: Point2  # its free end
     outward: Point2
@@ -1204,6 +1270,7 @@ BATHROOM_GAP = 2.0  # m: widest hole considered a bathroom's door-free connectio
 
 
 def _region_label(regions: _Regions, point: Point2) -> int | None:
+    """Label of the free region containing `point`, or None for walls and points off the raster."""
     idx = regions.index(point)
     return None if idx is None or regions.labels[idx] < 0 else regions.labels[idx]
 
@@ -1285,6 +1352,7 @@ WIDE_WINDOW = 1.3  # x the building's typical window: a missing wall most likely
 
 
 def _free_ends(walls: list[Wall]) -> list[tuple[Wall, Point2]]:
+    """Every wall end that touches no other wall, with its wall."""
     out = []
     for wall in walls:
         if wall.length > 0:
@@ -1394,6 +1462,7 @@ def _with_defaults(building: Building, findings: list[CheckFinding], kinds: tupl
 
 
 def _what(items: list[FurnitureItem]) -> str:
+    """Readable list of up to four furniture items ("bed f3, sofa f7 (+2)")."""
     return ", ".join(f"{CATEGORY_WORDS.get(i.category, i.category)} {i.id}" for i in items[:4]) + (
         f" (+{len(items) - 4})" if len(items) > 4 else ""
     )
@@ -1521,6 +1590,7 @@ def _misplaced_findings(b: _Builder, rooms: _RoomContents, flagged: set[str]) ->
 
 
 def _cell_center(regions: _Regions, idx: int) -> Point2:
+    """Center point, in meters, of raster cell `idx`."""
     return (regions.x0 + (idx % regions.nx + 0.5) * regions.cell, regions.y0 + (idx // regions.nx + 0.5) * regions.cell)
 
 
@@ -1592,6 +1662,7 @@ def _hull(points: list[Point2]) -> list[Point2]:
         return pts
 
     def turn(o: Point2, a: Point2, c: Point2) -> float:
+        """Cross product of o->a and o->c: positive for a counter-clockwise turn."""
         return (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0])
 
     lower: list[Point2] = []
@@ -1644,6 +1715,7 @@ def _outside_findings(b: _Builder) -> None:
 
 
 def _corners(box: Box) -> list[Point2]:
+    """The four corners of a box."""
     vx, vy = -box.uy, box.ux
     return [
         (box.cx + su * box.hu * box.ux + sv * box.hv * vx, box.cy + su * box.hu * box.uy + sv * box.hv * vy)
@@ -1653,6 +1725,11 @@ def _corners(box: Box) -> list[Point2]:
 
 
 def _furniture_findings(b: _Builder, fixes: list[FurnitureFix]) -> None:
+    """Findings for furniture `make_walkable` had to move, shrink or remove.
+
+    Tiny moves (under SILENT_SHIFT) are applied without asking. Each finding offers accepting the fix,
+    removing the item instead, or removing one of the pieces it collided with.
+    """
     items = {f.id: f for f in b.building.furniture}
     for fix in fixes:
         if fix.action != "removed" and fix.shift < SILENT_SHIFT and fix.scale >= 1:
@@ -1682,6 +1759,8 @@ def _furniture_findings(b: _Builder, fixes: list[FurnitureFix]) -> None:
 
 @dataclass
 class Analysis:
+    """Result of `analyze`: the findings to review and notes about checks that were skipped."""
+
     findings: list[CheckFinding]
     notes: list[str]
 
@@ -1724,6 +1803,8 @@ def analyze(building: Building) -> Analysis:
 
 @dataclass
 class Resolution:
+    """Result of `resolve`: the corrected building, the findings, what changed, and edits that were skipped."""
+
     building: Building
     findings: list[CheckFinding]
     changes: list[CheckChange]
@@ -1742,6 +1823,7 @@ def resolve(
     notes: list[str] = []
 
     def apply(command: AnyCommand, source: str, label: str) -> None:
+        """Apply one edit to the running building and log it; a rejected edit becomes a note instead."""
         nonlocal building
         try:
             result = apply_edit(building, command)

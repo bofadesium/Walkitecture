@@ -87,6 +87,10 @@ class ParseError(Exception):
 
 @dataclass
 class ParseResult:
+    """What `parse_dxf` returns: the building, warnings for the user, parse statistics, and furniture
+    blocks it could not classify (left for the LLM classifier).
+    """
+
     building: Building
     warnings: list[str]
     stats: dict
@@ -95,17 +99,22 @@ class ParseResult:
 
 @dataclass
 class _Centerline:
+    """A wall as a center line from a to b with a thickness, before it becomes a Wall."""
+
     a: Point2
     b: Point2
     thickness: float
 
     @property
     def length(self) -> float:
+        """Length of the center line."""
         return math.dist(self.a, self.b)
 
 
 @dataclass
 class _Collected:
+    """Entities sorted by what the layer and block classifier thinks they are, gathered by `_collect`."""
+
     walls: list[DXFGraphic] = field(default_factory=list)
     layer0_lines: list[DXFGraphic] = field(default_factory=list)
     unclassified_lines: list[DXFGraphic] = field(default_factory=list)
@@ -120,6 +129,11 @@ class _Collected:
 
 
 def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseResult:
+    """Turn a DXF drawing into a Building: walls, doors and windows, rooms and furniture.
+
+    Units are taken from `options`, the drawing header, or guessed from the building's size. Raises
+    ParseError when the file cannot be read or holds no usable wall geometry.
+    """
     try:
         doc = read_dxf(data)
     except DrawingReadError as exc:
@@ -150,6 +164,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     origin = (min(min(a[0], b[0]) for a, b in meters), min(min(a[1], b[1]) for a, b in meters))
 
     def to_plan(p: Point2) -> Point2:
+        """Drawing coordinates to plan meters, with the plan's origin at the walls' lower-left corner."""
         return (p[0] * factor - origin[0], p[1] * factor - origin[1])
 
     segments = [(sub(a, origin), sub(b, origin)) for a, b in meters]
@@ -258,6 +273,10 @@ def _collect(
     entities, classifier: DrawingClassifier, out: _Collected, warnings: list[str], inherited: str | None = None,
     depth: int = 0,
 ) -> None:  # fmt: skip
+    """Sort `entities` into `out`, recursing into block references that are not doors, windows or furniture.
+
+    Entities on layer "0" inside a block take the layer of the block reference, as in CAD programs.
+    """
     for entity in entities:
         layer = entity.dxf.get("layer", "0")
         if layer == "0" and inherited:
@@ -299,6 +318,10 @@ def _collect(
 
 
 def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) -> list[DXFGraphic]:
+    """The entities to build walls from, falling back to layer "0" or unclassified lines, with a warning.
+
+    Raises ParseError when there is no line geometry at all.
+    """
     if collected.walls:
         wall_length = sum(_length(e) for e in collected.walls)
         layer0_length = sum(_length(e) for e in collected.layer0_lines)
@@ -323,10 +346,15 @@ def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) 
 
 
 def _length(entity: DXFGraphic) -> float:
+    """Total length of an entity's straight segments, in drawing units."""
     return sum(math.dist(a, b) for a, b in _segments(entity)[0])
 
 
 def _segments(entity: DXFGraphic) -> tuple[list[tuple[Point2, Point2]], bool]:
+    """Straight segments of a line or polyline (closed ones closed), and whether the polyline had arcs.
+
+    Mesh polylines give no segments.
+    """
     dxftype = entity.dxftype()
     if dxftype == "LINE":
         s, e = entity.dxf.start, entity.dxf.end
@@ -357,6 +385,7 @@ def _entity_points(entity: DXFGraphic) -> list[Point2]:
 
 
 def _curve_points(curve: DXFGraphic):
+    """CURVE_SAMPLES points along an arc, circle or ellipse."""
     kind = curve.dxftype()
     if kind == "ELLIPSE":
         start, end = curve.dxf.start_param, curve.dxf.end_param
@@ -370,12 +399,18 @@ def _curve_points(curve: DXFGraphic):
 
 
 def _has_circle(entity: DXFGraphic) -> bool:
+    """Does the entity (or the block it references) contain a circle? Used to spot round furniture."""
     return any(e.dxftype() == "CIRCLE" for e in recursive_decompose([entity]))
 
 
 def _unit_factor(
     insunits: int, options: ParseOptions, segments: list[tuple[Point2, Point2]], warnings: list[str]
 ) -> tuple[float, str]:
+    """Factor from drawing units to meters, and a label for the stats.
+
+    Order of preference: an explicit scale, explicit units, the declared $INSUNITS when they give a
+    plausible building size, then the first unit that does. Guesses add a warning.
+    """
     if options.scale:
         return options.scale, "custom scale"
     if options.units != "auto":
@@ -502,11 +537,13 @@ def _pair_double_lines(
 
 
 def _param_range(segment: tuple[Point2, Point2], direction: Point2, p: Point2, q: Point2) -> tuple[float, float]:
+    """Positions of p and q along `direction` from the segment's start, smaller first."""
     start = segment[0]
     return tuple(sorted((dot(sub(p, start), direction), dot(sub(q, start), direction))))  # type: ignore[return-value]
 
 
 def _overlaps(intervals: list[tuple[float, float]], lo: float, hi: float) -> bool:
+    """Does [lo, hi] overlap any of the intervals by more than 1 cm?"""
     return any(lo < h - 0.01 and hi > l + 0.01 for l, h in intervals)
 
 
@@ -577,6 +614,11 @@ def _bridge_gaps(
 def _try_bridge(
     w1: _Centerline, w2: _Centerline, opening_sets: list[list[Point2]], small_gap: float
 ) -> _Centerline | None:
+    """Join two collinear wall pieces of the same thickness into one, or None.
+
+    They join when they overlap, when the gap between them is at most `small_gap`, or when a door or
+    window spans the gap (up to MAX_BRIDGE_GAP).
+    """
     if abs(w1.thickness - w2.thickness) > 0.02:
         return None
     d1 = unit(sub(w1.b, w1.a))
@@ -589,6 +631,7 @@ def _try_bridge(
     l1 = w1.length
 
     def joined() -> _Centerline:
+        """One center line covering both pieces."""
         lo, hi = min(0.0, t2[0]), max(l1, t2[1])
         return _Centerline(add(w1.a, scale(d1, lo)), add(w1.a, scale(d1, hi)), w1.thickness)
 
@@ -617,6 +660,7 @@ def _try_bridge(
 
 
 def _snap_endpoints(centerlines: list[_Centerline]) -> None:
+    """Merge wall ends closer than SNAP_TOLERANCE into their mean point, in place."""
     refs = [(c, end) for c in centerlines for end in ("a", "b")]
     clusters: list[list[tuple[_Centerline, str]]] = []
     for ref in refs:
@@ -645,6 +689,10 @@ def _place_openings(
     settings: Settings,
     warnings: list[str],
 ) -> None:
+    """Cut each door and window entity into the wall it sits on, as an Opening with a fresh ID.
+
+    Entities on no wall, or narrower than MIN_OPENING_WIDTH, are skipped with a warning.
+    """
     spans: dict[str, list[tuple[str, float, float]]] = {w.id: [] for w in walls}
     skipped = 0
     for kind, points in opening_sets:
@@ -799,6 +847,7 @@ def _extend_into_openings(walls: list[Wall], opening_sets: list[tuple[str, list[
 
 
 def _host_wall(points: list[Point2], walls: list[Wall]) -> Wall | None:
+    """The wall an opening sits in: the one most of its points are near, then the closest on average."""
     best: tuple[int, float, Wall] | None = None
     for wall in walls:
         reach = max(wall.thickness, 0.3)
@@ -813,6 +862,7 @@ def _host_wall(points: list[Point2], walls: list[Wall]) -> Wall | None:
 
 
 def _merge_spans(spans: list[tuple[str, float, float]], wall_id: str, warnings: list[str]):
+    """Merge overlapping opening spans on one wall; when a door and a window overlap, the first one wins."""
     merged: list[tuple[str, float, float]] = []
     for kind, lo, hi in sorted(spans, key=lambda s: s[1]):
         if merged and lo < merged[-1][2] - 1e-4:
@@ -827,11 +877,13 @@ def _merge_spans(spans: list[tuple[str, float, float]], wall_id: str, warnings: 
 
 
 def _text_of(entity: DXFGraphic) -> str:
+    """Plain text of a TEXT or MTEXT entity, whitespace collapsed and cut to 80 characters."""
     text = entity.plain_text() if entity.dxftype() == "MTEXT" else entity.dxf.get("text", "")
     return " ".join(str(text).split())[:80]
 
 
 def _building_box(walls: list[Wall], margin: float = 1.0):
+    """A test "is this point within `margin` of the walls' bounding box?" (always true without walls)."""
     xs = [p[0] for w in walls for p in (w.start, w.end)]
     ys = [p[1] for w in walls for p in (w.start, w.end)]
     if not xs:
@@ -883,4 +935,5 @@ def _build_rooms(collected: _Collected, to_plan, inside) -> tuple[list[Room], in
 
 
 def _r(p: Point2) -> Point2:
+    """Point rounded to 0.1 mm, with -0.0 turned into 0.0 for stable output."""
     return (round(p[0], 4) + 0.0, round(p[1], 4) + 0.0)

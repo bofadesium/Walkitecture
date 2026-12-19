@@ -53,6 +53,8 @@ BUILDING_ID = "building"
 
 
 class EditRejected(Exception):
+    """An edit that would break the building; `problems` says why, in words safe to show the user."""
+
     def __init__(self, problems: list[Problem]):
         self.problems = problems
         super().__init__("; ".join(p.message for p in problems))
@@ -60,12 +62,19 @@ class EditRejected(Exception):
 
 @dataclass
 class EditResult:
+    """The edited building, the IDs the edit touched, and a one-line summary for the history."""
+
     building: Building
     affected_ids: list[str]
     summary: str
 
 
 def apply_edit(building: Building, command: AnyCommand) -> EditResult:
+    """Apply one allowlisted edit command to a copy of `building`.
+
+    The input is never modified. Every wall the edit touched is validated afterwards; any problem
+    raises EditRejected, so a returned result is always valid.
+    """
     proposed = building.model_copy(deep=True)
     match command:
         case ResizeSelectedWindow():
@@ -109,6 +118,7 @@ def apply_edit(building: Building, command: AnyCommand) -> EditResult:
 
 
 def _resize_selected_window(b: Building, cmd: ResizeSelectedWindow) -> tuple[list[str], str]:
+    """Resize one window (or the only window of a selected wall) around its center."""
     wall, window, note = _resolve_window(b, cmd.target_id)
     old_width = window.width
     shifted = _resize_window(wall, window, cmd.parameters)
@@ -123,6 +133,7 @@ def _resize_selected_window(b: Building, cmd: ResizeSelectedWindow) -> tuple[lis
 
 
 def _resize_windows(b: Building, cmd: ResizeWindows) -> tuple[list[str], str]:
+    """Scale the width of every window in the building by the same factor."""
     params = ResizeWindowParams(factor=cmd.parameters.factor)
     affected: list[str] = []
     count = 0
@@ -140,6 +151,7 @@ def _resize_windows(b: Building, cmd: ResizeWindows) -> tuple[list[str], str]:
 
 
 def _set_ceiling_height(b: Building, cmd: SetCeilingHeight) -> tuple[list[str], str]:
+    """Change the ceiling height; full-height walls follow it and taller walls are clamped to it."""
     new_height = round(cmd.parameters.height, 4)
     if not MIN_CEILING_HEIGHT <= new_height <= MAX_CEILING_HEIGHT:
         _reject(
@@ -158,6 +170,7 @@ def _set_ceiling_height(b: Building, cmd: SetCeilingHeight) -> tuple[list[str], 
 
 
 def _move_selected_wall(b: Building, cmd: MoveSelectedWall) -> tuple[list[str], str]:
+    """Move a free-standing wall along its normal, rejecting walls that are joined to others or would collide."""
     wall = b.find_wall(cmd.target_id)
     if wall is None:
         kind = b.kind_of(cmd.target_id)
@@ -207,6 +220,7 @@ MERGE_PARALLEL_SIN = math.sin(math.radians(3.0))
 
 
 def _wall_or_reject(b: Building, wall_id: str) -> Wall:
+    """The wall with this ID, or reject the edit with target_not_found."""
     wall = b.find_wall(wall_id)
     if wall is None:
         _reject("target_not_found", f"No wall with ID {wall_id}.", wall_id)
@@ -214,6 +228,7 @@ def _wall_or_reject(b: Building, wall_id: str) -> Wall:
 
 
 def _delete_wall(b: Building, cmd: DeleteWall) -> tuple[list[str], str]:
+    """Remove a wall together with its doors and windows."""
     wall = _wall_or_reject(b, cmd.target_id)
     b.walls.remove(wall)
     gone = [o.id for o in wall.openings]
@@ -222,6 +237,10 @@ def _delete_wall(b: Building, cmd: DeleteWall) -> tuple[list[str], str]:
 
 
 def _merge_walls(b: Building, cmd: MergeWalls) -> tuple[list[str], str]:
+    """Merge collinear walls into the first one, spanning all of them.
+
+    Openings keep their place in the world; the merged wall takes the thickest thickness and tallest height.
+    """
     ids = list(dict.fromkeys(cmd.parameters.wall_ids))
     if len(ids) < 2:
         _reject("merge_needs_two_walls", "merge_walls needs at least two different walls.")
@@ -256,6 +275,7 @@ def _merge_walls(b: Building, cmd: MergeWalls) -> tuple[list[str], str]:
 
 
 def _find_opening_or_reject(b: Building, opening_id: str) -> tuple[Wall, Opening]:
+    """The wall and opening with this ID, or reject the edit with target_not_found."""
     found = b.find_opening(opening_id)
     if found is None:
         _reject("target_not_found", f"No door or window with ID {opening_id}.", opening_id)
@@ -263,6 +283,7 @@ def _find_opening_or_reject(b: Building, opening_id: str) -> tuple[Wall, Opening
 
 
 def _set_opening_type(b: Building, cmd: SetOpeningType) -> tuple[list[str], str]:
+    """Turn a window into a door or back, with standard door or window heights that fit under the header."""
     wall, opening = _find_opening_or_reject(b, cmd.target_id)
     new_type = cmd.parameters.type
     if opening.type == new_type:
@@ -279,12 +300,14 @@ def _set_opening_type(b: Building, cmd: SetOpeningType) -> tuple[list[str], str]
 
 
 def _delete_opening(b: Building, cmd: DeleteOpening) -> tuple[list[str], str]:
+    """Remove a door or window, leaving plain wall."""
     wall, opening = _find_opening_or_reject(b, cmd.target_id)
     wall.openings.remove(opening)
     return [opening.id, wall.id], f"Deleted {opening.type} {opening.id} from wall {wall.id}."
 
 
 def _furniture_or_reject(b: Building, furniture_id: str):
+    """The furniture item with this ID, or reject the edit with target_not_found."""
     item = next((f for f in b.furniture if f.id == furniture_id), None)
     if item is None:
         _reject("target_not_found", f"No furniture with ID {furniture_id}.", furniture_id)
@@ -292,6 +315,7 @@ def _furniture_or_reject(b: Building, furniture_id: str):
 
 
 def _set_furniture_category(b: Building, cmd: SetFurnitureCategory) -> tuple[list[str], str]:
+    """Recategorize a furniture item and swap in the library model that best fits its footprint."""
     item = _furniture_or_reject(b, cmd.target_id)
     category = cmd.parameters.category
     model = choose_model(category, item.width, item.depth, name=item.source_block or "")
@@ -303,12 +327,14 @@ def _set_furniture_category(b: Building, cmd: SetFurnitureCategory) -> tuple[lis
 
 
 def _delete_furniture(b: Building, cmd: DeleteFurniture) -> tuple[list[str], str]:
+    """Remove one piece of furniture."""
     item = _furniture_or_reject(b, cmd.target_id)
     b.furniture.remove(item)
     return [item.id], f"Deleted {item.category} {item.id}."
 
 
 def _rename_room(b: Building, cmd: RenameRoom) -> tuple[list[str], str]:
+    """Rename a room, collapsing runs of whitespace; empty names are rejected."""
     room = next((r for r in b.rooms if r.id == cmd.target_id), None)
     if room is None:
         _reject("target_not_found", f"No room with ID {cmd.target_id}.", cmd.target_id)
@@ -320,6 +346,7 @@ def _rename_room(b: Building, cmd: RenameRoom) -> tuple[list[str], str]:
 
 
 def _add_wall(b: Building, cmd: AddWall) -> tuple[list[str], str]:
+    """Add a full-height wall with a new, unused ID."""
     if b.kind_of(cmd.target_id) is not None:
         _reject("duplicate_id", f"ID {cmd.target_id} is already used.", cmd.target_id)
     params = cmd.parameters
@@ -385,6 +412,7 @@ def _shift_wall(b: Building, cmd: ShiftWall) -> tuple[list[str], str]:
 
 
 def _add_opening(b: Building, cmd: AddOpening) -> tuple[list[str], str]:
+    """Add a door or window to a wall, with the next free door_N / window_N ID and standard heights."""
     wall = _wall_or_reject(b, cmd.target_id)
     kind, params = cmd.parameters.type, cmd.parameters
     taken = {o.id for w in b.walls for o in w.openings}
@@ -410,6 +438,10 @@ def _add_opening(b: Building, cmd: AddOpening) -> tuple[list[str], str]:
 
 
 def _resolve_window(b: Building, target_id: str) -> tuple[Wall, Opening, str | None]:
+    """Find the window an edit targets: the opening itself, or the only window of a selected wall.
+
+    Returns the wall, the window and a note when a wall was resolved to its window.
+    """
     if found := b.find_opening(target_id):
         wall, opening = found
         if opening.type != "window":
@@ -456,6 +488,7 @@ def _resize_window(wall: Wall, window: Opening, params: ResizeWindowParams) -> b
 
 
 def _validate_affected(b: Building, affected: list[str]) -> list[Problem]:
+    """Problems on the walls an edit touched (other walls are not re-checked)."""
     problems: list[Problem] = []
     affected_set = set(affected)
     for wall in b.walls:
@@ -465,8 +498,10 @@ def _validate_affected(b: Building, affected: list[str]) -> list[Problem]:
 
 
 def _round_point(p: tuple[float, float]) -> tuple[float, float]:
+    """Point rounded to 0.1 mm, so edits do not accumulate float noise."""
     return (round(p[0], 4), round(p[1], 4))
 
 
 def _reject(code: str, message: str, target_id: str | None = None) -> NoReturn:
+    """Reject the edit with a single problem (always raises EditRejected)."""
     raise EditRejected([Problem(code=code, message=message, target_id=target_id)])

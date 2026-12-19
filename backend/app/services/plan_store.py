@@ -27,21 +27,23 @@ from app.services.edits import EditResult, apply_edit
 
 
 class PlanNotFound(Exception):
-    pass
+    """No such plan for this user (other users' plans are reported the same way)."""
 
 
 class PlanNotParsed(Exception):
-    pass
+    """The plan has no building model yet: it was uploaded but not parsed."""
 
 
 class VersionConflict(Exception):
+    """The client edited an outdated version of the plan; `current` is the version it should reload."""
+
     def __init__(self, current: int):
         self.current = current
         super().__init__(f"Plan was modified (current version {current}). Reload the scene and retry.")
 
 
 class NothingToUndo(Exception):
-    pass
+    """The plan has no recorded edits left to undo."""
 
 
 class PlanBusy(Exception):
@@ -57,6 +59,10 @@ async def get_plan(
     files: bool = False,
     drawing: bool = False,
 ) -> Plan:
+    """Load a plan owned by `owner_id`, raising PlanNotFound otherwise.
+
+    `files` and `drawing` also load those deferred columns; `for_update` locks the row for an edit.
+    """
     stmt = select(Plan).where(Plan.id == plan_id, Plan.owner_id == owner_id)
     if files:
         stmt = stmt.options(undefer(Plan.original_file), undefer(Plan.dxf_file))
@@ -71,16 +77,19 @@ async def get_plan(
 
 
 def building_of(plan: Plan) -> Building:
+    """The plan's building model, or PlanNotParsed when it has none yet."""
     if plan.model is None:
         raise PlanNotParsed(f"Plan {plan.id} has no scene yet. Call POST /api/plans/{plan.id}/parse first.")
     return Building.model_validate(plan.model)
 
 
 def dump_building(building: Building) -> dict:
+    """Building as stored in the database and sent to clients: JSON-safe, with camelCase keys."""
     return building.model_dump(mode="json", by_alias=True)
 
 
 def dump_scene(scene: BabylonScene) -> dict:
+    """Babylon scene as stored in the database and sent to clients: JSON-safe, with camelCase keys."""
     return scene.model_dump(mode="json", by_alias=True)
 
 
@@ -93,6 +102,7 @@ def _set_model(plan: Plan, building: Building) -> BabylonScene:
 
 
 def to_summary(plan: Plan) -> PlanSummary:
+    """The plan as a list entry; `stage` is only set while it is processing."""
     return PlanSummary(
         id=plan.id,
         filename=plan.filename,
@@ -109,6 +119,7 @@ def to_summary(plan: Plan) -> PlanSummary:
 
 
 def to_detail(plan: Plan) -> PlanDetail:
+    """The plan with its parse warnings, parse stats and check report."""
     return PlanDetail(
         **to_summary(plan).model_dump(),
         parse_warnings=plan.parse_warnings or [],
@@ -118,6 +129,7 @@ def to_detail(plan: Plan) -> PlanDetail:
 
 
 def to_scene(plan: Plan) -> SceneResponse:
+    """The plan's building and a freshly built Babylon scene for it, at the current version."""
     building = building_of(plan)
     return SceneResponse(plan_id=plan.id, version=plan.model_version, model=building, babylon=build_scene(building))
 
@@ -172,6 +184,7 @@ async def store_built(session: AsyncSession, plan: Plan, built: pipeline.Built, 
 
 
 def _check_idle(plan: Plan) -> None:
+    """Raise PlanBusy while the plan is being processed, so edits cannot race the worker."""
     if plan.status == "processing":
         raise PlanBusy("The drawing is still being processed; try again when it is ready.")
 
@@ -190,6 +203,7 @@ def _enforce(result: EditResult) -> EditResult:
 
 
 def preview_edit(plan: Plan, command: AnyCommand) -> EditResult:
+    """The result of applying `command` to the plan, furniture rule included, without saving anything."""
     return _enforce(apply_edit(building_of(plan), command))
 
 
@@ -203,6 +217,10 @@ async def apply_and_record(
     source: str,
     dry_run: bool = False,
 ) -> EditResponse:
+    """Apply an edit to a plan and record it for undo, or only preview it with `dry_run`.
+
+    Raises VersionConflict when `base_version` is given and is not the plan's current version.
+    """
     plan = await get_plan(session, plan_id, owner_id, for_update=not dry_run)
     _check_idle(plan)
     if base_version is not None and base_version != plan.model_version:
@@ -239,6 +257,7 @@ async def apply_and_record(
 async def replace_scene(
     session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UUID, building: Building, base_version: int | None
 ) -> Plan:
+    """Replace the plan's whole building (furniture rule enforced), recording the old one for undo."""
     plan = await get_plan(session, plan_id, owner_id, for_update=True)
     _check_idle(plan)
     if base_version is not None and base_version != plan.model_version:
@@ -266,6 +285,10 @@ async def replace_scene(
 
 
 async def undo_last(session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UUID) -> EditResponse:
+    """Restore the model from before the last recorded edit and delete that edit.
+
+    The version still goes up, so clients holding the undone version get a conflict.
+    """
     plan = await get_plan(session, plan_id, owner_id, for_update=True)
     _check_idle(plan)
     stmt = (
@@ -293,6 +316,7 @@ async def undo_last(session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UU
 
 
 async def list_edits(session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UUID) -> list[PlanEdit]:
+    """The plan's recorded edits, oldest first."""
     await get_plan(session, plan_id, owner_id)
     stmt = select(PlanEdit).where(PlanEdit.plan_id == plan_id).order_by(PlanEdit.id)
     return list((await session.execute(stmt)).scalars())

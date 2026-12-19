@@ -12,6 +12,8 @@ from app.services.plan_store import NothingToUndo, PlanBusy, PlanNotFound, PlanN
 
 
 class ApiError(Exception):
+    """An error the API returns as-is, with its HTTP status, code, message and optional problems and headers."""
+
     def __init__(
         self, status: int, code: str, message: str, problems: list[Problem] | None = None,
         headers: dict[str, str] | None = None,
@@ -24,6 +26,7 @@ class ApiError(Exception):
 def _response(
     status: int, code: str, message: str, problems: list[Problem] | None = None, headers: dict[str, str] | None = None
 ) -> JSONResponse:
+    """JSON error response in the uniform {"error": {...}} shape."""
     body = {
         "error": {
             "code": code,
@@ -48,6 +51,8 @@ _SIMPLE_ERRORS: dict[type[Exception], tuple[int, str]] = {
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    """Map ApiError, EditRejected and the services' own exceptions to uniform JSON error responses."""
+
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
         return _response(exc.status, exc.code, exc.message, exc.problems, exc.headers)

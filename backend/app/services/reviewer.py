@@ -72,6 +72,7 @@ def _corners(item: FurnitureItem) -> list[tuple[float, float]]:
 
 
 def _aabb(item: FurnitureItem) -> tuple[float, float, float, float]:
+    """Axis-aligned bounding box (x0, y0, x1, y1) of a furniture item's footprint."""
     xs, ys = zip(*_corners(item), strict=True)
     return min(xs), min(ys), max(xs), max(ys)
 

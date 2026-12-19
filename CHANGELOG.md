@@ -11,6 +11,11 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   "refrigerator" classes are left out for now, because their examples were unclear.
 - **No overwritten drawings.** FloorPlanCAD's archives reuse 378 file names, so each image is now named
   after its archive too.
+- **Training output stays in Walkitecture.** `detector/train.py` now always saves to `detector/runs/`, even
+  when the machine has a global Ultralytics setting from another project that pointed elsewhere (this happened
+  on the Jetson).
+- **6x faster conversion.** The FloorPlanCAD converter now uses every CPU core (`--jobs`); on the Jetson that's
+  about an hour instead of six.
 - **Official test set.** FloorPlanCAD's own test archive is the test split, so accuracy can be compared with
   published results; its training archives are split 90/10 into training and validation.
 

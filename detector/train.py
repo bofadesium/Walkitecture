@@ -2,15 +2,19 @@
 
     python train.py DATASET_DIR/data.yaml [--model yolo11s.pt] [--epochs 100] [--batch 4] [--imgsz 1024]
 
-Defaults fit a Jetson Orin Nano (8 GB shared memory). Writes runs/furniture/<name>/ with weights/best.pt,
+Defaults fit a Jetson Orin Nano (8 GB shared memory). Writes detector/runs/furniture/<name>/ with weights/best.pt,
 then exports best.onnx (for the Walkitecture server) and, on a Jetson, best.engine (TensorRT FP16),
 and prints mAP per furniture class on the test split.
 """
 
 import argparse
 import platform
+from pathlib import Path
 
 from ultralytics import YOLO
+
+# Absolute, so a machine-wide Ultralytics `runs_dir` setting (e.g. from another project) can't move the output.
+RUNS = Path(__file__).resolve().parent / "runs" / "furniture"
 
 
 def main() -> None:
@@ -26,13 +30,13 @@ def main() -> None:
 
     model = YOLO(args.model)
     model.train(
-        data=args.data, epochs=args.epochs, batch=args.batch, imgsz=args.imgsz, project="runs/furniture",
+        data=args.data, epochs=args.epochs, batch=args.batch, imgsz=args.imgsz, project=str(RUNS),
         name=args.name, workers=args.workers, patience=20, cache=False, amp=True,
         # Floor plans are top-down line drawings: flips and 90-degree turns are all valid views,
         # colour changes are not (inputs are greyscale), and mosaic helps with small symbols.
         fliplr=0.5, flipud=0.5, degrees=0.0, hsv_h=0.0, hsv_s=0.0, hsv_v=0.2, mosaic=1.0, scale=0.3,
     )  # fmt: skip
-    best = YOLO(f"runs/furniture/{args.name}/weights/best.pt")
+    best = YOLO(str(RUNS / args.name / "weights" / "best.pt"))
     metrics = best.val(data=args.data, split="test", imgsz=args.imgsz, batch=args.batch)
     print(f"test mAP50 {metrics.box.map50:.3f}  mAP50-95 {metrics.box.map:.3f}")
     for i, ap in zip(metrics.box.ap_class_index, metrics.box.maps[metrics.box.ap_class_index], strict=True):

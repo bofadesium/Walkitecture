@@ -39,5 +39,5 @@ sudo nvpmodel -m 0 && sudo jetson_clocks   # full power while training
 python detector/train.py /path/to/dataset/data.yaml --epochs 100 --batch 4
 ```
 
-At 1024 px, batch 4 fits the Nano's 8 GB. Results land in `runs/furniture/v1/`: `best.pt`, `best.onnx`
+At 1024 px, batch 4 fits the Nano's 8 GB. Results land in `detector/runs/furniture/v1/`: `best.pt`, `best.onnx`
 and `best.engine` (TensorRT FP16), plus test-split accuracy per class.

@@ -19,3 +19,4 @@ PRESENTATION.md
 detector/runs/
 detector/datasets/
 *.engine
+/runs/

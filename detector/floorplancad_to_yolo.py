@@ -17,8 +17,10 @@ Panoptic Symbol Spotting", ICCV 2021. Non-commercial use only.
 import argparse
 import hashlib
 import io
+import os
 import sys
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 # Walkitecture classes, same order as backend/app/services/detector_dataset.CLASSES.
@@ -137,6 +139,7 @@ def main() -> None:
     p.add_argument("--split", default="auto", choices=["auto", "train", "val", "test"])
     p.add_argument("--inspect", action="store_true")
     p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="drawings converted in parallel")
     args = p.parse_args()
     files = sorted(args.source.rglob("*.svg"))
     if args.limit:
@@ -155,18 +158,22 @@ def main() -> None:
         (args.out / "images" / split).mkdir(parents=True, exist_ok=True)
         (args.out / "labels" / split).mkdir(parents=True, exist_ok=True)
     total, used = Counter(), 0
-    for n, f in enumerate(files, 1):
-        try:
+    with ProcessPoolExecutor(args.jobs) as pool:
+        futures = {}
+        for f in files:
             rel = f.relative_to(args.source).parts
             archive = rel[0] if len(rel) > 1 else ""
-            counts = convert(f, args.out, args.px, args.split, archive)
-        except Exception as exc:  # noqa: BLE001 - one broken SVG must not stop the batch
-            print(f"skip {f.name}: {type(exc).__name__}: {exc}")
-            continue
-        used += bool(counts)
-        total.update(counts)
-        if n % 200 == 0:
-            print(f"[{n}/{len(files)}] {used} with furniture")
+            futures[pool.submit(convert, f, args.out, args.px, args.split, archive)] = f
+        for n, fut in enumerate(as_completed(futures), 1):
+            try:
+                counts = fut.result()
+            except Exception as exc:  # noqa: BLE001 - one broken SVG must not stop the batch
+                print(f"skip {futures[fut].name}: {type(exc).__name__}: {exc}")
+                continue
+            used += bool(counts)
+            total.update(counts)
+            if n % 200 == 0:
+                print(f"[{n}/{len(files)}] {used} with furniture")
     print(f"{used} of {len(files)} drawings have furniture; boxes per class: {dict(total)}")
 
 

@@ -177,6 +177,7 @@ class _FurnitureIndex:
         self.cells: dict[tuple[int, int], list[tuple[FurnitureItem, Box]]] = defaultdict(list)
 
     def _keys(self, x0: float, y0: float, x1: float, y1: float):
+        """Yield every grid cell key covered by the box (x0, y0)-(x1, y1)."""
         for gx in range(math.floor(x0 / self.CELL), math.floor(x1 / self.CELL) + 1):
             for gy in range(math.floor(y0 / self.CELL), math.floor(y1 / self.CELL) + 1):
                 yield (gx, gy)

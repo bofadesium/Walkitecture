@@ -284,6 +284,7 @@ class _Seg:
 
     @property
     def d(self) -> tuple[float, float]:
+        """Unit direction from a to b (zero-length pieces divide by 1 instead)."""
         n = self.length or 1.0
         return ((self.b[0] - self.a[0]) / n, (self.b[1] - self.a[1]) / n)
 

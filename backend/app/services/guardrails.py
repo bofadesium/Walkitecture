@@ -423,6 +423,7 @@ class _Regions:
         return self.areas.get(label, 0) >= MIN_SPACE_AREA and self.widths.get(label, 0) >= MIN_SPACE_WIDTH
 
     def index(self, p: Point2) -> int | None:
+        """Raster cell index of point p, or None when it falls outside the raster."""
         i, j = math.floor((p[0] - self.x0) / self.cell), math.floor((p[1] - self.y0) / self.cell)
         if 0 <= i < self.nx and 0 <= j < self.ny:
             return j * self.nx + i

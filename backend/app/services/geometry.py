@@ -140,6 +140,7 @@ class SegmentGrid:
         return len(self._range(x0, x1)) * len(self._range(y0, y1))
 
     def _keys(self, x0: float, y0: float, x1: float, y1: float) -> Iterator[tuple[int, int]]:
+        """Yield every (gx, gy) cell key covered by the box (x0, y0)-(x1, y1)."""
         for gx in self._range(x0, x1):
             for gy in self._range(y0, y1):
                 yield (gx, gy)

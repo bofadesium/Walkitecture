@@ -235,6 +235,10 @@ def _delete_wall(b: Building, cmd: DeleteWall) -> tuple[list[str], str]:
 
 
 def _merge_walls(b: Building, cmd: MergeWalls) -> tuple[list[str], str]:
+    """Merge collinear walls into the first one, spanning all of them.
+
+    Openings keep their place in the world; the merged wall takes the thickest thickness and tallest height.
+    """
     ids = list(dict.fromkeys(cmd.parameters.wall_ids))
     if len(ids) < 2:
         _reject("merge_needs_two_walls", "merge_walls needs at least two different walls.")

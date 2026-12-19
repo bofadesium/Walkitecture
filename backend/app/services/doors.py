@@ -93,6 +93,7 @@ class _Passages:
         self._before: dict[int, dict[str, int]] = {}
 
     def _cells(self, box: Box, grow: float) -> set[int]:
+        """Raster cells whose centers lie within `grow` of the box (round corners)."""
         regions = self.floor.regions
         x0, y0, cell, nx, ny = regions.x0, regions.y0, regions.cell, regions.nx, regions.ny
         bx0, by0, bx1, by1 = box.bbox()

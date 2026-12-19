@@ -614,6 +614,7 @@ def _space_graph(building: Building, regions: _Regions) -> _Spaces:
         union(label, OUTDOORS)
 
     def node(idx: int | None) -> int | None:
+        """Space-graph node for a raster cell: OUTDOORS, a region label, or None for walls and small pockets."""
         if idx is None:
             return None
         if regions.outdoor[idx]:

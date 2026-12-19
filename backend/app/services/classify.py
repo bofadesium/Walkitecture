@@ -92,6 +92,7 @@ class DrawingClassifier:
         self._overrides = dict(patterns.block_overrides)
 
     def classify(self, entity: DXFGraphic, layer: str | None = None) -> Classification:
+        """Classify one entity; `layer` overrides the entity's own layer (for entities inside blocks)."""
         layer = layer if layer is not None else entity.dxf.get("layer", "0")
         dxftype = entity.dxftype()
         layer_kind = self.patterns.match(layer)

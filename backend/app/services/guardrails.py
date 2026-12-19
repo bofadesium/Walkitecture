@@ -162,6 +162,10 @@ class _WallIndex:
         self.grid = SegmentGrid(segments, cell=2.0)
 
     def near(self, bbox: tuple[float, float, float, float], margin: float) -> list[tuple[str, Box]]:
+        """Walls and clearances whose boxes may come within `margin` of `bbox`.
+
+        The grid holds center lines, so the query is grown by the thickest half extent to catch the box faces.
+        """
         return [self.items[i] for i in self.grid.near(*bbox, margin=margin + self.max_half)]
 
 

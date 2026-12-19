@@ -56,6 +56,7 @@ def dot(a: Point2, b: Point2) -> float:
 
 
 def cross(a: Point2, b: Point2) -> float:
+    """2D cross product (z of the 3D cross): positive when b turns counter-clockwise from a."""
     return a[0] * b[1] - a[1] * b[0]
 
 

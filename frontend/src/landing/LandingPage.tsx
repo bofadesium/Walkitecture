@@ -8,7 +8,7 @@ const SAMPLE_URL = "/viewer?fixture=call-center-offices";
 const STEPS = [
   {
     title: "Upload the drawing",
-    body: "Drop in a .dwg or .dxf straight from CAD, up to 25 MB. Nothing to install.",
+    body: "Drop in a .dwg straight from CAD, a PDF, or a picture of a plan, up to 25 MB. Nothing to install.",
   },
   {
     title: "We read the plan",

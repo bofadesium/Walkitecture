@@ -183,7 +183,7 @@
           "plans"
         ],
         "summary": "Upload Plan",
-        "description": "Upload a DWG/DXF. By default the drawing is processed in the background: DWG -> DXF -> descriptive\ndrawing JSON -> AI layer classification -> building model -> automatic checks (AI review + guardrails)\n-> Babylon.js scene. The plan comes back with status \"processing\"; poll GET /plans/{id} (its `stage`\nshows progress) until it is \"parsed\" or \"failed\" (with `error`).",
+        "description": "Upload a DWG/DXF, or a picture or PDF of a plan (walls, doors and rooms are found in the image and\nfurniture by the trained detector, raster_plan.py + furniture_detector.py).\n\nBy default the drawing is processed in the background: DWG -> DXF -> descriptive\ndrawing JSON -> AI layer classification -> building model -> automatic checks (AI review + guardrails)\n-> Babylon.js scene. The plan comes back with status \"processing\"; poll GET /plans/{id} (its `stage`\nshows progress) until it is \"parsed\" or \"failed\" (with `error`).",
         "operationId": "upload_plan_api_plans_post",
         "security": [
           {
@@ -1309,7 +1309,7 @@
             "type": "string",
             "contentMediaType": "application/octet-stream",
             "title": "File",
-            "description": "A .dwg or .dxf floor plan."
+            "description": "A floor plan: .dwg, .dxf, .pdf, .png, .jpg or .webp."
           }
         },
         "type": "object",
@@ -2347,7 +2347,8 @@
               "layer",
               "size",
               "llm",
-              "manual"
+              "manual",
+              "detector"
             ],
             "title": "Matchedby",
             "default": "block_name"
@@ -3393,7 +3394,8 @@
             "type": "string",
             "enum": [
               "dwg",
-              "dxf"
+              "dxf",
+              "image"
             ],
             "title": "Sourceformat"
           },
@@ -3515,7 +3517,8 @@
             "type": "string",
             "enum": [
               "dwg",
-              "dxf"
+              "dxf",
+              "image"
             ],
             "title": "Sourceformat"
           },

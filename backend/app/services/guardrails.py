@@ -1797,6 +1797,7 @@ def analyze(building: Building) -> Analysis:
 
 @dataclass
 class Resolution:
+    """Result of `resolve`: the corrected building, the findings, what changed, and edits that were skipped."""
     building: Building
     findings: list[CheckFinding]
     changes: list[CheckChange]

@@ -218,6 +218,7 @@ MERGE_PARALLEL_SIN = math.sin(math.radians(3.0))
 
 
 def _wall_or_reject(b: Building, wall_id: str) -> Wall:
+    """The wall with this ID, or reject the edit with target_not_found."""
     wall = b.find_wall(wall_id)
     if wall is None:
         _reject("target_not_found", f"No wall with ID {wall_id}.", wall_id)

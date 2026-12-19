@@ -51,6 +51,7 @@ def scale(a: Point2, k: float) -> Point2:
 
 
 def dot(a: Point2, b: Point2) -> float:
+    """Dot product of two 2D vectors."""
     return a[0] * b[0] + a[1] * b[1]
 
 

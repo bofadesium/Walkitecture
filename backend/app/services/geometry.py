@@ -67,6 +67,7 @@ def unit(a: Point2) -> Point2:
 
 
 def left_normal(start: Point2, end: Point2) -> Point2:
+    """Unit normal pointing to the left of the direction start -> end (counter-clockwise by 90 degrees)."""
     dx, dy = unit(sub(end, start))
     return (-dy, dx)
 

@@ -27,6 +27,8 @@ Source = Literal["openai", "rules"]
 
 @dataclass
 class Interpretation:
+    """What a chat request maps to: an edit command, or a question back to the user when it is unclear."""
+
     command: EditCommand | None
     source: Source
     explanation: str
@@ -55,6 +57,7 @@ _BACK_WORDS = ("back", "backward", "backwards", "toward me", "towards me", "clos
 
 
 def _lengths(text: str) -> list[float]:
+    """Every length written in the text ("2 m", "30 cm", ...), converted to meters."""
     return [float(value) * _LENGTH_UNITS[unit.lower()] for value, unit in _LENGTH_RE.findall(text)]
 
 
@@ -106,10 +109,12 @@ def _direction_sign(building: Building, wall_id: str, camera_forward: Point2 | N
 def interpret_with_rules(
     text: str, selected_id: str | None, building: Building, camera_forward: Point2 | None = None
 ) -> Interpretation:
+    """Map a chat request to an edit with keyword rules, without an LLM."""
     lowered = text.lower()
     selected_kind = building.kind_of(selected_id) if selected_id else None
 
     def clarify(message: str) -> Interpretation:
+        """An interpretation that asks the user `message` instead of editing."""
         return Interpretation(
             command=None, source="rules", explanation="Could not map the request.", clarification=message
         )
@@ -191,6 +196,7 @@ def _delete(lowered: str, selected_id: str | None, selected_kind: str | None, bu
 
 
 def _width_factor(lowered: str) -> float | None:
+    """Width multiplier asked for in the text: a percentage, a word like "double", or "N times"; else None."""
     shrink = bool(re.search(r"\b(narrower|smaller|shrink|reduce|decrease|thinner)\b", lowered))
     if m := _PERCENT_RE.search(lowered):
         pct = float(m.group(1)) / 100
@@ -204,6 +210,7 @@ def _width_factor(lowered: str) -> float | None:
 
 
 def _finish(raw: dict, explanation: str) -> Interpretation:
+    """Validate a raw command into an interpretation; an invalid one asks the user to clarify instead."""
     try:
         command = EditCommandAdapter.validate_python(raw)
     except ValidationError as exc:
@@ -266,6 +273,7 @@ async def interpret_with_openai(
     settings: Settings,
     client: AsyncOpenAI | None = None,
 ) -> Interpretation:
+    """Map a chat request to an edit with the OpenAI model, given the selection and the camera direction."""
     context = _context(building, selected_id)
     wall = building.find_wall(selected_id) if selected_id else None
     if wall and camera_forward:
@@ -293,6 +301,7 @@ async def interpret_with_openai(
 
 
 def _from_llm(out: _LLMEdit) -> Interpretation:
+    """Turn the LLM's structured answer into an interpretation, validating the command it describes."""
     if out.operation == "none":
         return Interpretation(
             command=None,
@@ -337,6 +346,7 @@ async def interpret_edit(
     settings: Settings,
     camera_forward: Point2 | None = None,
 ) -> Interpretation:
+    """Map a chat request to an edit: OpenAI when a key is set, the rules otherwise or when OpenAI fails."""
     if settings.openai_api_key:
         try:
             return await interpret_with_openai(text, selected_id, building, camera_forward, settings)

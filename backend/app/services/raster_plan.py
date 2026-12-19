@@ -102,6 +102,7 @@ def load_plan_image(data: bytes) -> np.ndarray:
 
 
 def _to_gray(image: np.ndarray) -> np.ndarray:
+    """8-bit grayscale copy of an image of any depth; transparent pixels are put on white."""
     if image.dtype != np.uint8:  # 16-bit PNG/TIFF
         image = cv2.normalize(image, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
     if image.ndim == 2:
@@ -114,6 +115,10 @@ def _to_gray(image: np.ndarray) -> np.ndarray:
 
 
 def _render_pdf(data: bytes) -> np.ndarray:
+    """The first page of a PDF rendered in grayscale, PDF_LONG_SIDE pixels on its long side.
+
+    Raises ImageReadError for unreadable or empty PDFs.
+    """
     import pypdfium2 as pdfium
 
     try:
@@ -253,6 +258,7 @@ def _skew_degrees(walls: np.ndarray, width: float) -> float:
 
 
 def _rotate(image: np.ndarray, degrees: float, fill: int) -> tuple[np.ndarray, np.ndarray]:
+    """The image rotated about its center by `degrees` (gaps filled with `fill`), and the 2x3 matrix used."""
     h, w = image.shape
     matrix = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, 1.0)
     rotated = cv2.warpAffine(image, matrix, (w, h), flags=cv2.INTER_LINEAR, borderValue=fill)
@@ -273,10 +279,12 @@ class _Seg:
 
     @property
     def length(self) -> float:
+        """Length of the center line in pixels."""
         return math.dist(self.a, self.b)
 
     @property
     def d(self) -> tuple[float, float]:
+        """Unit direction from a to b (zero-length pieces divide by 1 instead)."""
         n = self.length or 1.0
         return ((self.b[0] - self.a[0]) / n, (self.b[1] - self.a[1]) / n)
 
@@ -313,6 +321,10 @@ def _axis_pieces(mask: np.ndarray, min_len: int, max_t: float, min_t: float) -> 
 
 
 def _wall_pieces(walls: np.ndarray, width: float) -> list[_Seg]:
+    """Straight wall pieces in a wall mask whose strokes are about `width` pixels thick.
+
+    Horizontal and vertical runs come first; what they leave is kept as diagonal walls when long and narrow.
+    """
     min_len = max(6, int(round(2.5 * width)))
     max_t, min_t = max(3.0 * width, width + 6), max(2.0, 0.45 * width)
     mask = walls.astype(np.uint8)
@@ -344,6 +356,7 @@ def _wall_pieces(walls: np.ndarray, width: float) -> list[_Seg]:
 
 
 def _rect(s: _Seg, pad: float = 0.0, extend: float = 0.0) -> np.ndarray:
+    """The four corners of a wall piece's rectangle, grown by `pad` sideways and `extend` at both ends."""
     dx, dy = s.d
     nx, ny = -dy, dx
     h = s.t / 2 + pad
@@ -360,6 +373,8 @@ def _rect(s: _Seg, pad: float = 0.0, extend: float = 0.0) -> np.ndarray:
 
 @dataclass
 class _Gap:
+    """A gap between the end of a wall piece and the next one, and what fills it (door, window, opening)."""
+
     seg: _Seg
     at_b: bool  # the gap starts at seg.b (else at seg.a)
     partner: _Seg
@@ -424,6 +439,7 @@ def _find_gaps(segs: list[_Seg], max_gap: float) -> list[_Gap]:
 
 
 def _sample(mask: np.ndarray, x: float, y: float) -> bool:
+    """Is the mask set at the pixel nearest (x, y)? False outside the image."""
     xi, yi = int(round(x)), int(round(y))
     return 0 <= yi < mask.shape[0] and 0 <= xi < mask.shape[1] and bool(mask[yi, xi])
 
@@ -473,6 +489,7 @@ def _classify_gap(gap: _Gap, thin: np.ndarray, lines: np.ndarray) -> None:
     h = gap.seg.t / 2
 
     def face(point, side):
+        """The point on the wall's face, on side +1 or -1 of the center line."""
         return (point[0] + n[0] * side * h, point[1] + n[1] * side * h)
 
     back = (-d[0], -d[1])
@@ -571,6 +588,7 @@ def _rooms(walls: list[Wall], shape: tuple[int, int], to_px, to_plan, ppm: float
 
 
 def _signed_area(polygon: list[Point2]) -> float:
+    """Signed area of a polygon (shoelace formula): positive when counter-clockwise."""
     return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(polygon, polygon[1:] + polygon[:1], strict=True)) / 2
 
 
@@ -613,6 +631,7 @@ def parse_image(
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(2, int(width * 0.55)),) * 2)
 
     def wall_mask(strong_ink: np.ndarray) -> np.ndarray:
+        """Ink thick enough to be wall: thin lines are opened away with a kernel about half a wall wide."""
         return cv2.morphologyEx(strong_ink.astype(np.uint8), cv2.MORPH_OPEN, kernel).astype(bool)
 
     walls_mask = wall_mask(strong)
@@ -660,15 +679,18 @@ def parse_image(
     x0, y1 = min(xs), max(ys)
 
     def to_plan(p) -> Point2:
+        """Image pixels to plan meters, y up, origin at the walls' lower left."""
         return ((p[0] - x0) / ppm, (y1 - p[1]) / ppm)
 
     def to_px(p: Point2) -> tuple[float, float]:
+        """Plan meters back to image pixels (inverse of to_plan)."""
         return (p[0] * ppm + x0, y1 - p[1] * ppm)
 
     # Join the pieces across closed gaps and openings; extend ends up to the wall they meet.
     group = list(range(len(segs)))
 
     def root(i: int) -> int:
+        """Root of piece i's group, halving the path on the way."""
         while group[i] != i:
             group[i] = group[group[i]]
             i = group[i]
@@ -790,6 +812,7 @@ def parse_image(
 
 
 def _scale_of(matrix: np.ndarray) -> float:
+    """Uniform scale factor of a 2x3 similarity transform."""
     return float(math.hypot(matrix[0, 0], matrix[1, 0]))
 
 

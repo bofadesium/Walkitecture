@@ -36,31 +36,38 @@ class Problem(CamelModel):
 
 
 def sub(a: Point2, b: Point2) -> Point2:
+    """Vector from b to a (a minus b)."""
     return (a[0] - b[0], a[1] - b[1])
 
 
 def add(a: Point2, b: Point2) -> Point2:
+    """Component-wise sum of two 2D vectors."""
     return (a[0] + b[0], a[1] + b[1])
 
 
 def scale(a: Point2, k: float) -> Point2:
+    """Vector a multiplied by the scalar k."""
     return (a[0] * k, a[1] * k)
 
 
 def dot(a: Point2, b: Point2) -> float:
+    """Dot product of two 2D vectors."""
     return a[0] * b[0] + a[1] * b[1]
 
 
 def cross(a: Point2, b: Point2) -> float:
+    """2D cross product (z of the 3D cross): positive when b turns counter-clockwise from a."""
     return a[0] * b[1] - a[1] * b[0]
 
 
 def unit(a: Point2) -> Point2:
+    """Unit vector in the direction of a, or (0, 0) when a is (nearly) zero length."""
     n = math.hypot(*a)
     return (0.0, 0.0) if n < EPS else (a[0] / n, a[1] / n)
 
 
 def left_normal(start: Point2, end: Point2) -> Point2:
+    """Unit normal pointing to the left of the direction start -> end (counter-clockwise by 90 degrees)."""
     dx, dy = unit(sub(end, start))
     return (-dy, dx)
 
@@ -71,6 +78,7 @@ def project_param(p: Point2, a: Point2, b: Point2) -> float:
 
 
 def point_segment_distance(p: Point2, a: Point2, b: Point2) -> float:
+    """Shortest distance from p to the closed segment a-b (falls back to |p-a| for a degenerate segment)."""
     ab = sub(b, a)
     length_sq = dot(ab, ab)
     if length_sq < EPS:
@@ -80,12 +88,17 @@ def point_segment_distance(p: Point2, a: Point2, b: Point2) -> float:
 
 
 def segments_intersect(a: Point2, b: Point2, c: Point2, d: Point2) -> bool:
+    """True when segments a-b and c-d properly cross each other.
+
+    Touching at an endpoint or overlapping collinearly does not count as an intersection.
+    """
     d1, d2 = cross(sub(b, a), sub(c, a)), cross(sub(b, a), sub(d, a))
     d3, d4 = cross(sub(d, c), sub(a, c)), cross(sub(d, c), sub(b, c))
     return (d1 * d2 < 0) and (d3 * d4 < 0)
 
 
 def segment_distance(a: Point2, b: Point2, c: Point2, d: Point2) -> float:
+    """Shortest distance between segments a-b and c-d (0 when they cross)."""
     if segments_intersect(a, b, c, d):
         return 0.0
     return min(
@@ -119,17 +132,21 @@ class SegmentGrid:
                 self.cells[key].append(index)
 
     def _range(self, lo: float, hi: float) -> range:
+        """Grid cell indices covering the interval [lo, hi] along one axis."""
         return range(math.floor(lo / self.cell), math.floor(hi / self.cell) + 1)
 
     def _count(self, x0: float, y0: float, x1: float, y1: float) -> int:
+        """Number of grid cells covered by the box (x0, y0)-(x1, y1)."""
         return len(self._range(x0, x1)) * len(self._range(y0, y1))
 
     def _keys(self, x0: float, y0: float, x1: float, y1: float) -> Iterator[tuple[int, int]]:
+        """Yield every (gx, gy) cell key covered by the box (x0, y0)-(x1, y1)."""
         for gx in self._range(x0, x1):
             for gy in self._range(y0, y1):
                 yield (gx, gy)
 
     def near(self, x0: float, y0: float, x1: float, y1: float, margin: float) -> list[int]:
+        """Indices (ascending) of segments that may lie within `margin` of the query box, oversize ones included."""
         found = set(self.oversize)
         for key in self._keys(x0 - margin, y0 - margin, x1 + margin, y1 + margin):
             found.update(self.cells.get(key, ()))
@@ -147,6 +164,10 @@ def line_intersection(a: Point2, b: Point2, c: Point2, d: Point2) -> Point2 | No
 
 
 def point_in_polygon(p: Point2, polygon: list[Point2]) -> bool:
+    """True when p lies inside the polygon, using the even-odd ray casting rule.
+
+    Points exactly on an edge may go either way; the polygon may be given in either winding order.
+    """
     inside = False
     n = len(polygon)
     for i in range(n):
@@ -159,6 +180,11 @@ def point_in_polygon(p: Point2, polygon: list[Point2]) -> bool:
 
 
 def polygon_centroid(polygon: list[Point2]) -> Point2:
+    """Average of the polygon's vertices.
+
+    This is the vertex centroid, not the area centroid, which is good enough for label positions and
+    rough "is this shape inside" checks.
+    """
     xs, ys = zip(*polygon, strict=True)
     return (sum(xs) / len(xs), sum(ys) / len(ys))
 
@@ -189,6 +215,11 @@ def wall_connections(building: Building, wall: Wall) -> list[str]:
 
 
 def validate_wall(wall: Wall) -> list[Problem]:
+    """Check one wall and its openings against the sanity limits above.
+
+    Returns one Problem per violation: wall length, thickness and height, opening sizes, openings that
+    stick out of the wall or leave too little header, and openings that overlap each other.
+    """
     problems: list[Problem] = []
     length = wall.length
     if length < MIN_WALL_LENGTH:
@@ -265,6 +296,7 @@ def validate_wall(wall: Wall) -> list[Problem]:
 
 
 def validate_building(building: Building) -> list[Problem]:
+    """Check a whole building: ceiling height, duplicate IDs across all elements, and every wall."""
     problems: list[Problem] = []
     if not MIN_CEILING_HEIGHT <= building.ceiling_height <= MAX_CEILING_HEIGHT:
         problems.append(

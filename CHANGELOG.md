@@ -21,7 +21,17 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   opens the plan in PICO Browser. Inside VR / MR the keyboard works too: WASD walk, arrows turn, E doors,
   T tabletop, V vignette, H height, Esc leaves, so no controllers are needed.
 - The emulated headset test (`npm run e2e:xr`) checks all of the above.
-- Merged the latest main (picture and PDF uploads, furniture detector) into this work; no overlapping code.
+- Merged the latest main (picture and PDF uploads, furniture detector, backend docstrings) into this work; no
+  overlapping code.
+
+## 2026-12-19 — Backend code documented
+
+- **About 190 backend functions and classes now say what they do.** Short docstrings were added across the
+  geometry helpers, the furniture and room checks (`guardrails.py`), the edit engine, the DXF parser, the image
+  reader, plan storage, door swings, the 3D scene builder, the AI reviewer, the chat interpreter and the API
+  error handlers. One commit per function, so each is easy to review. No behaviour changed.
+- The API schema classes were left alone on purpose: their docstrings would change `contracts/openapi.json`.
+- Tested: 340 backend tests pass (41 database and DWG tests skipped here); ruff lint and format are clean.
 
 ## 2026-12-19 — Upload a picture or PDF of a floor plan
 

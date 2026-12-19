@@ -734,6 +734,7 @@ def blocked_doors(walls: list[Wall]) -> set[str]:
 
 
 def _solid_wall_pieces(walls: list[Wall]) -> list[tuple[Wall, Box]]:
+    """Each wall as rendered, split into boxes around its doorways (windows stay solid)."""
     out = []
     for wall, (s0, s1) in zip(walls, wall_spans(walls), strict=True):
         if wall.length <= 0:

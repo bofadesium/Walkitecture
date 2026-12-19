@@ -298,6 +298,7 @@ def _set_opening_type(b: Building, cmd: SetOpeningType) -> tuple[list[str], str]
 
 
 def _delete_opening(b: Building, cmd: DeleteOpening) -> tuple[list[str], str]:
+    """Remove a door or window, leaving plain wall."""
     wall, opening = _find_opening_or_reject(b, cmd.target_id)
     wall.openings.remove(opening)
     return [opening.id, wall.id], f"Deleted {opening.type} {opening.id} from wall {wall.id}."

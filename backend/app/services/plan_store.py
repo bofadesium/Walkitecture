@@ -88,6 +88,7 @@ def dump_building(building: Building) -> dict:
 
 
 def dump_scene(scene: BabylonScene) -> dict:
+    """Babylon scene as stored in the database and sent to clients: JSON-safe, with camelCase keys."""
     return scene.model_dump(mode="json", by_alias=True)
 
 

@@ -113,6 +113,7 @@ def find_suspects(building: Building, warnings: list[str], stats: dict[str, Any]
 
 
 def _object_summaries(building: Building, suspects: list[Suspect]) -> dict[str, Any]:
+    """Compact JSON views of the suspects' targets (and the walls they touch) for the reviewer's prompt."""
     ids = {i for s in suspects for i in s.target_ids}
     out: dict[str, Any] = {}
     for wall in building.walls:

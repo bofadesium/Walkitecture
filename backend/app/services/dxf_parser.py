@@ -540,6 +540,7 @@ def _param_range(segment: tuple[Point2, Point2], direction: Point2, p: Point2, q
 
 
 def _overlaps(intervals: list[tuple[float, float]], lo: float, hi: float) -> bool:
+    """Does [lo, hi] overlap any of the intervals by more than 1 cm?"""
     return any(lo < h - 0.01 and hi > l + 0.01 for l, h in intervals)
 
 

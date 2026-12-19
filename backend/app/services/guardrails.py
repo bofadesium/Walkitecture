@@ -649,6 +649,7 @@ def _space_graph(building: Building, regions: _Regions) -> _Spaces:
 
 
 def _component_labels(spaces: _Spaces, root: int) -> set[int]:
+    """Region labels that belong to the connected space with root `root` (the outdoors excluded)."""
     return {label for label, r in spaces.space_of.items() if r == root and label != OUTDOORS}
 
 

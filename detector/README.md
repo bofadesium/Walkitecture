@@ -49,6 +49,6 @@ nohup python detector/train_loop.py /path/to/dataset/data.yaml \
   --start detector/runs/furniture/v1/weights/best.pt > ~/data/train-loop.log 2>&1 &
 ```
 
-Each round fine-tunes the best model so far for 30 more epochs and keeps the result only if its test score
-improves. The best model is always in `detector/runs/furniture/champion/`, and `loop.csv` has every
+Each round fine-tunes the best model so far for 30 more epochs and keeps the result only if its validation score
+improves; the test score is logged but never used to choose, so it stays honest. The best model is always in `detector/runs/furniture/champion/`, and `loop.csv` has every
 round's score. To stop after the current round: `touch detector/runs/furniture/STOP`.

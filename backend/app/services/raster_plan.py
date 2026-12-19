@@ -807,6 +807,7 @@ def parse_image(
 
 
 def _scale_of(matrix: np.ndarray) -> float:
+    """Uniform scale factor of a 2x3 similarity transform."""
     return float(math.hypot(matrix[0, 0], matrix[1, 0]))
 
 

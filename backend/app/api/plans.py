@@ -28,10 +28,13 @@ async def upload_plan(
     session: SessionDep,
     settings: SettingsDep,
     user: CurrentUser,
-    file: Annotated[UploadFile, File(description="A .dwg or .dxf floor plan.")],
+    file: Annotated[UploadFile, File(description="A floor plan: .dwg, .dxf, .pdf, .png, .jpg or .webp.")],
     parse: Annotated[bool, Query(description="Process the drawing right away (default).")] = True,
 ) -> PlanDetail:
-    """Upload a DWG/DXF. By default the drawing is processed in the background: DWG -> DXF -> descriptive
+    """Upload a DWG/DXF, or a picture or PDF of a plan (walls, doors and rooms are found in the image and
+    furniture by the trained detector, raster_plan.py + furniture_detector.py).
+
+    By default the drawing is processed in the background: DWG -> DXF -> descriptive
     drawing JSON -> AI layer classification -> building model -> automatic checks (AI review + guardrails)
     -> Babylon.js scene. The plan comes back with status "processing"; poll GET /plans/{id} (its `stage`
     shows progress) until it is "parsed" or "failed" (with `error`)."""
@@ -43,7 +46,9 @@ async def upload_plan(
     filename = PurePath(file.filename or "plan").name[:255] or "plan"
     fmt = detect_format(filename, data)
     if fmt is None:
-        raise ApiError(415, "unsupported_file_type", "Only DWG and DXF files are supported.")
+        raise ApiError(
+            415, "unsupported_file_type", "Upload a DWG, DXF, PDF or an image (PNG, JPEG, WebP) of a floor plan."
+        )
 
     plan = Plan(
         owner_id=user.id, filename=filename, source_format=fmt, file_size=len(data), original_file=data,
@@ -176,6 +181,8 @@ async def download_file(
 ) -> Response:
     """Download the uploaded file, or the DXF that a DWG was converted to."""
     plan = await plan_store.get_plan(session, plan_id, user.id, files=True)
+    if kind == "dxf" and plan.source_format == "image":
+        raise ApiError(404, "no_dxf", "This plan was uploaded as a picture or PDF: it has no DXF.")
     if kind == "dxf":
         content = plan.dxf_file if plan.dxf_file is not None else plan.original_file
         name = PurePath(plan.filename).with_suffix(".dxf").name

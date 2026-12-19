@@ -32,8 +32,8 @@ export default function PlanListPage() {
 
   const upload = async (file: File) => {
     setError(null);
-    if (!/\.(dwg|dxf)$/i.test(file.name)) {
-      setError("Please choose a .dwg file (DXF works too).");
+    if (!/\.(dwg|dxf|pdf|png|jpe?g|webp)$/i.test(file.name)) {
+      setError("Please choose a DWG or DXF drawing, a PDF, or a picture of a floor plan (PNG, JPG, WebP).");
       return;
     }
     if (file.size > MAX_MB * 1024 * 1024) {
@@ -109,17 +109,17 @@ export default function PlanListPage() {
         <span className="sheet-tag">A-101 · New drawing</span>
         <h2>Upload a floor plan</h2>
         <p className="muted">
-          Drop a <strong>.dwg</strong> file here or choose one. Walls, doors, windows, rooms, and furniture are read from
-          the drawing and turned into a walkable 3D space.
+          Drop a <strong>.dwg</strong> drawing, a <strong>PDF</strong> or a <strong>picture</strong> of a floor plan here,
+          or choose one. Walls, doors, windows, rooms, and furniture are found and turned into a walkable 3D space.
         </p>
         <div className="row">
           <button className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}>
-            Choose DWG file
+            Choose a plan
           </button>
           <button disabled={!!busy} onClick={addSample}>
             Add sample apartment
           </button>
-          <input ref={fileInput} type="file" accept=".dwg,.dxf" hidden onChange={onPick} />
+          <input ref={fileInput} type="file" accept=".dwg,.dxf,.pdf,.png,.jpg,.jpeg,.webp" hidden onChange={onPick} />
         </div>
         {busy && <p className="busy">{busy}</p>}
         {error && <p className="error" role="alert">{error}</p>}

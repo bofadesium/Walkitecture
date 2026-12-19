@@ -39,3 +39,9 @@ PRESENTATION.md
 /.pico/
 /.pico-setup-resources.*.tmp/
 # <<< pico-cli managed <<<
+
+# Furniture detector: training data and runs stay local (plans belong to their authors)
+detector/runs/
+detector/datasets/
+*.engine
+/runs/

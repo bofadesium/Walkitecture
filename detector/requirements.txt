@@ -1,0 +1,7 @@
+ultralytics
+onnx
+onnxslim
+svgelements
+cairosvg
+pillow
+pytest

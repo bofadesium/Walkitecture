@@ -247,6 +247,7 @@ def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], 
     t, h = wall.thickness, wall.height
 
     def box(kind: str, index: int, s0: float, s1: float, y0: float, y1: float, depth: float, opening=None) -> BoxMesh:
+        """One box of the wall from s0 to s1 along it and y0 to y1 up, `depth` thick."""
         mid = (s0 + s1) / 2
         x, z = wall.start[0] + dx * mid, wall.start[1] + dz * mid
         return BoxMesh(

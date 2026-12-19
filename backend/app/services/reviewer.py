@@ -267,6 +267,7 @@ findings. You cannot add furniture, walls or openings that are not offered as fi
 
 
 def to_command(patch: _Patch) -> ReviewCommand:
+    """Turn the LLM's flat patch into a validated review command (raises if it is not one)."""
     raw: dict[str, Any] = {"operation": patch.operation, "targetId": patch.target_id, "parameters": {}}
     if patch.operation == "merge_walls":
         raw = {"operation": "merge_walls", "parameters": {"wallIds": patch.wall_ids or []}}

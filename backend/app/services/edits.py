@@ -116,6 +116,7 @@ def apply_edit(building: Building, command: AnyCommand) -> EditResult:
 
 
 def _resize_selected_window(b: Building, cmd: ResizeSelectedWindow) -> tuple[list[str], str]:
+    """Resize one window (or the only window of a selected wall) around its center."""
     wall, window, note = _resolve_window(b, cmd.target_id)
     old_width = window.width
     shifted = _resize_window(wall, window, cmd.parameters)

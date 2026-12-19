@@ -587,6 +587,7 @@ def _rooms(walls: list[Wall], shape: tuple[int, int], to_px, to_plan, ppm: float
 
 
 def _signed_area(polygon: list[Point2]) -> float:
+    """Signed area of a polygon (shoelace formula): positive when counter-clockwise."""
     return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(polygon, polygon[1:] + polygon[:1], strict=True)) / 2
 
 

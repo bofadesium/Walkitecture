@@ -279,6 +279,7 @@ class _Seg:
 
     @property
     def length(self) -> float:
+        """Length of the center line in pixels."""
         return math.dist(self.a, self.b)
 
     @property

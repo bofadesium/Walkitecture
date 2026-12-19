@@ -932,4 +932,5 @@ def _build_rooms(collected: _Collected, to_plan, inside) -> tuple[list[Room], in
 
 
 def _r(p: Point2) -> Point2:
+    """Point rounded to 0.1 mm, with -0.0 turned into 0.0 for stable output."""
     return (round(p[0], 4) + 0.0, round(p[1], 4) + 0.0)

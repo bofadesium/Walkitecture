@@ -210,6 +210,7 @@ def _width_factor(lowered: str) -> float | None:
 
 
 def _finish(raw: dict, explanation: str) -> Interpretation:
+    """Validate a raw command into an interpretation; an invalid one asks the user to clarify instead."""
     try:
         command = EditCommandAdapter.validate_python(raw)
     except ValidationError as exc:

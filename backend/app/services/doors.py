@@ -223,6 +223,7 @@ def _clash_table(doors: list[_Door]) -> set[tuple[int, int, int, int]]:
 
 
 def _clashing(clashes: set, choice: tuple[int, ...]) -> list[tuple[int, int]]:
+    """Pairs of doors whose chosen swings hit each other."""
     return [
         (i, j) for i in range(len(choice)) for j in range(i + 1, len(choice)) if (i, choice[i], j, choice[j]) in clashes
     ]

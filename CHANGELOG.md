@@ -2,6 +2,20 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-18 — Furniture detector, part 1: training images that label themselves
+
+- **Self-labeling training data.** A new tool turns any folder of DWG or DXF floor plans into training images
+  for a furniture detector: each plan is drawn black on white at 40 pixels per meter, cut into 1024 px tiles,
+  and every bed, sofa, toilet and so on that the parser recognises becomes a labeled box. No hand-labeling.
+  Run it with `backend/scripts/make_detector_dataset.py`; it also writes `data.yaml` for YOLO and a report of
+  what each drawing gave.
+- **Training script for the Jetson Orin Nano** (`detector/train.py`): fine-tunes a small YOLO model with
+  settings that fit the Nano, reports accuracy per furniture type, and exports ONNX and TensorRT versions.
+  `detector/README.md` has the setup.
+- Training data and runs are git-ignored, because the plans belong to their authors.
+- Tested: boxes line up with the drawn furniture on a rendered plan, large plans are tiled, and plans
+  without furniture are skipped.
+
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
 
 - **PICO's WebSpatial SDK** (`@webspatial/react-sdk` 2.0) is now part of the frontend. On PICO OS 6, when the site

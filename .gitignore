@@ -14,3 +14,8 @@ frontend/.vite/
 
 # Local-only pitch notes (not for the repo)
 PRESENTATION.md
+
+# Furniture detector: training data and runs stay local (plans belong to their authors)
+detector/runs/
+detector/datasets/
+*.engine

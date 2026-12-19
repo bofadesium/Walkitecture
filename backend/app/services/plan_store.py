@@ -35,6 +35,7 @@ class PlanNotParsed(Exception):
 
 
 class VersionConflict(Exception):
+    """The client edited an outdated version of the plan; `current` is the version it should reload."""
     def __init__(self, current: int):
         self.current = current
         super().__init__(f"Plan was modified (current version {current}). Reload the scene and retry.")

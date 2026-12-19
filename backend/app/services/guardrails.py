@@ -594,6 +594,7 @@ def _space_graph(building: Building, regions: _Regions) -> _Spaces:
     parent: dict[int, int] = {OUTDOORS: OUTDOORS}
 
     def find(x: int) -> int:
+        """Root of x's set, halving the path on the way."""
         while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]

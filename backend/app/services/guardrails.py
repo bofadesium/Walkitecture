@@ -446,6 +446,7 @@ class _Regions:
 
 
 def _rasterize(boxes: list[Box], x0: float, y0: float, cell: float, nx: int, ny: int, grow: float) -> bytearray:
+    """Cells whose center lies inside a box grown by `grow` on every side (square corners)."""
     blocked = bytearray(nx * ny)
     for box in boxes:
         bx0, by0, bx1, by1 = box.bbox()

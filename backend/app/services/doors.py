@@ -230,6 +230,7 @@ def _clashing(clashes: set, choice: tuple[int, ...]) -> list[tuple[int, int]]:
 
 
 def _cost(doors: list[_Door], clashes: set, choice: tuple[int, ...]) -> tuple:
+    """Cost of a swing choice: the number of clashes first, then each part of the swings' keys, summed."""
     keys = [doors[i].swings[c].key for i, c in enumerate(choice)]
     return (len(_clashing(clashes, choice)), *(sum(k[f] for k in keys) for f in range(len(keys[0]))))
 

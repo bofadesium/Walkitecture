@@ -64,6 +64,7 @@ async def _read(dxf: bytes, options: ParseOptions, settings: Settings) -> tuple[
 
 
 def _walls(outcome: ParseResult | ParseError) -> int:
+    """Number of walls a parse found (0 for a failed parse)."""
     return len(outcome.building.walls) if isinstance(outcome, ParseResult) else 0
 
 

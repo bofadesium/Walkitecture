@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-19 — Furniture detector: FloorPlanCAD labels checked on the real download
+
+- **Corrected FloorPlanCAD class numbers.** On the real files the class numbers are the published list moved
+  up by 2, with the kitchen classes in another order. Checked by drawing the boxes of three examples per class.
+  The old table would have labeled doors as beds and windows as sofas. Now: sofa, bed, chair, table, TV
+  cabinet, wardrobe, gas stove, sink, shower, bathtub and both toilet types are kept. The "cabinet" and
+  "refrigerator" classes are left out for now, because their examples were unclear.
+- **No overwritten drawings.** FloorPlanCAD's archives reuse 378 file names, so each image is now named
+  after its archive too.
+- **Official test set.** FloorPlanCAD's own test archive is the test split, so accuracy can be compared with
+  published results; its training archives are split 90/10 into training and validation.
+
 ## 2026-12-18 — Furniture detector, part 1: training images that label themselves
 
 - **Self-labeling training data.** A new tool turns any folder of DWG or DXF floor plans into training images

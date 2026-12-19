@@ -1,6 +1,6 @@
 """Convert FloorPlanCAD (https://floorplancad.github.io, CC BY-NC 4.0) to the detector's YOLO dataset.
 
-    python floorplancad_to_yolo.py FLOORPLANCAD_DIR OUT_DIR [--px 1024] [--split train|val|test|auto]
+    python floorplancad_to_yolo.py FLOORPLANCAD_DIR OUT_DIR   # one subfolder per archive: train-00, test-00... [--px 1024] [--split train|val|test|auto]
     python floorplancad_to_yolo.py FLOORPLANCAD_DIR --inspect     # count semantic ids, change nothing
 
 FloorPlanCAD drawings are SVGs whose path elements carry `semantic-id` (the symbol class) and
@@ -18,33 +18,37 @@ import argparse
 import hashlib
 import io
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 # Walkitecture classes, same order as backend/app/services/detector_dataset.CLASSES.
 CLASSES = ("bed", "chair", "sofa", "desk", "table", "closet", "toilet", "bathtub", "shower", "sink", "kitchen",
            "fridge", "cabinet", "dresser", "nightstand", "bookshelf")  # fmt: skip
 
-# FloorPlanCAD semantic ids (1-based, as used by the dataset's reference code) -> Walkitecture class.
-# Run --inspect on the download first: it prints the ids found so this table can be checked.
+# FloorPlanCAD semantic ids as found in the released SVGs -> Walkitecture class. Checked on the real download
+# by drawing three boxes per id: the ids are the paper's class list shifted up by 2, with the kitchen block
+# reordered. Ids not listed (doors, windows, stairs, ...) or marked "unsure" are left out. Run --inspect on
+# a new download to check them again.
 FPC_NAMES = {
-    1: "single door", 2: "double door", 3: "sliding door", 4: "folding door", 5: "revolving door",
-    6: "rolling door", 7: "window", 8: "bay window", 9: "blind window", 10: "opening symbol", 11: "sofa",
-    12: "bed", 13: "chair", 14: "table", 15: "TV cabinet", 16: "wardrobe", 17: "cabinet", 18: "gas stove",
-    19: "sink", 20: "refrigerator", 21: "airconditioner", 22: "bath", 23: "bath tub", 24: "washing machine",
-    25: "squat toilet", 26: "urinal", 27: "toilet", 28: "stairs", 29: "elevator", 30: "escalator",
-    31: "row chairs", 32: "parking spot", 33: "wall", 34: "curtain wall", 35: "railing",
+    3: "door", 4: "door", 5: "door", 6: "door", 8: "window", 9: "window", 10: "window", 11: "window",
+    13: "sofa", 14: "bed", 15: "chair", 16: "table", 17: "TV cabinet", 18: "wardrobe", 19: "cabinet (unsure)",
+    20: "refrigerator (unsure)", 21: "air conditioner", 22: "gas stove", 23: "sink", 24: "shower", 25: "bathtub",
+    26: "washing machine", 27: "squat toilet", 28: "urinal", 29: "toilet", 30: "stairs", 31: "elevator",
+    32: "escalator",
 }  # fmt: skip
 FPC_TO_OURS = {
-    11: "sofa", 12: "bed", 13: "chair", 14: "table", 15: "cabinet", 16: "closet", 17: "cabinet", 18: "kitchen",
-    19: "sink", 20: "fridge", 22: "bathtub", 23: "bathtub", 25: "toilet", 27: "toilet",
+    13: "sofa", 14: "bed", 15: "chair", 16: "table", 17: "cabinet", 18: "closet", 22: "kitchen", 23: "sink",
+    24: "shower", 25: "bathtub", 27: "toilet", 29: "toilet",
 }  # fmt: skip
 MIN_BOX_PX = 3
 
 
-def split_of(name: str) -> str:
-    bucket = int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10
-    return "test" if bucket == 0 else "val" if bucket == 1 else "train"
+def split_of(name: str, archive: str) -> str:
+    """FloorPlanCAD's own test set stays the test split (results compare with published ones); its train
+    sets are split 90/10 into train and val by a hash of the name."""
+    if archive.lower().startswith("test"):
+        return "test"
+    return "val" if int(hashlib.sha1(name.encode()).hexdigest(), 16) % 10 == 0 else "train"
 
 
 def _int(value) -> int | None:
@@ -98,7 +102,7 @@ def render(svg_path: Path, long_side: int):
     return image.point(lambda v: 255 if v > 245 else 0)
 
 
-def convert(svg_path: Path, out: Path, long_side: int, split: str) -> Counter:
+def convert(svg_path: Path, out: Path, long_side: int, split: str, archive: str = "") -> Counter:
     width, height, (ox, oy), boxes = instances(svg_path)
     image = render(svg_path, long_side)
     sx, sy = image.width / width, image.height / height
@@ -117,8 +121,9 @@ def convert(svg_path: Path, out: Path, long_side: int, split: str) -> Counter:
         counts[ours] += 1
     if not lines:
         return counts
-    name = f"fpc_{svg_path.stem}"
-    split = split_of(name) if split == "auto" else split
+    # The archives reuse file names (378 are in both train and test): prefix the archive folder.
+    name = f"fpc_{archive}_{svg_path.stem}" if archive else f"fpc_{svg_path.stem}"
+    split = split_of(name, archive) if split == "auto" else split
     image.save(out / "images" / split / f"{name}.png", optimize=True)
     (out / "labels" / split / f"{name}.txt").write_text("\n".join(lines) + "\n")
     return counts
@@ -152,7 +157,9 @@ def main() -> None:
     total, used = Counter(), 0
     for n, f in enumerate(files, 1):
         try:
-            counts = convert(f, args.out, args.px, args.split)
+            rel = f.relative_to(args.source).parts
+            archive = rel[0] if len(rel) > 1 else ""
+            counts = convert(f, args.out, args.px, args.split, archive)
         except Exception as exc:  # noqa: BLE001 - one broken SVG must not stop the batch
             print(f"skip {f.name}: {type(exc).__name__}: {exc}")
             continue

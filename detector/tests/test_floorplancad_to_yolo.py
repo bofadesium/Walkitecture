@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-import floorplancad_to_yolo as fpc  # noqa: E402
+import floorplancad_to_yolo as fpc
 
 
 def test_furniture_instances_become_boxes_and_the_rest_is_left_out(tmp_path):
@@ -24,3 +24,13 @@ def test_furniture_instances_become_boxes_and_the_rest_is_left_out(tmp_path):
     from PIL import Image
 
     assert Image.open(image).size == (400, 200)
+
+
+def test_official_test_archive_is_the_test_split_and_names_keep_their_archive():
+    assert fpc.split_of("fpc_test-00_0001", "test-00") == "test"
+    assert {fpc.split_of(f"fpc_train-00_{i:04d}", "train-00") for i in range(50)} == {"train", "val"}
+
+
+def test_doors_and_windows_are_never_furniture():
+    for sem in (3, 4, 5, 6, 8, 9, 10, 11):
+        assert sem not in fpc.FPC_TO_OURS

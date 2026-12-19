@@ -134,8 +134,11 @@ async def parse_plan(
     try:
         if plan.dxf_file is None and plan.source_format == "dwg":
             plan.dxf_file, warnings = await convert_dwg_to_dxf(plan.original_file, settings)
-        dxf = plan.dxf_file if plan.dxf_file is not None else plan.original_file
-        built = await pipeline.build_model(dxf, options, settings, ai=ai)
+        if plan.source_format == "image":
+            built = await pipeline.build_uploaded_image(plan.original_file, settings, ai=ai, options=options)
+        else:
+            dxf = plan.dxf_file if plan.dxf_file is not None else plan.original_file
+            built = await pipeline.build_model(dxf, options, settings, ai=ai)
     except (ConversionError, ParseError) as exc:
         plan.status, plan.error, plan.stage = "failed", str(exc), None  # ARCHITECTURE.md §11: keep the plan
         await session.commit()

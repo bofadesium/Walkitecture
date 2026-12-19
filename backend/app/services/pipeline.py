@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from app.config import Settings
 from app.schemas.checks import CheckReport, ClassificationSummary
 from app.schemas.parse import ParseOptions
-from app.services import guardrails, plan_images, raster_plan, reviewer, workers
+from app.services import furniture_detector, guardrails, plan_images, raster_plan, reviewer, workers
 from app.services.drawing_reader import DrawingReadError
 from app.services.dxf_parser import ParseError, ParseResult
 from app.services.furniture_llm import classify_unknown_furniture
@@ -264,3 +264,31 @@ async def identify_furniture(result: ParseResult, settings: Settings) -> None:
     result.stats["furnitureCount"] = len(result.building.furniture)
     result.stats["llmFurniture"] = [f.source_block for f in added]
     result.stats["unresolvedFurnitureBlocks"] = sorted({c.block for c in unresolved if c.matched_by != "llm"})
+
+
+def _detect(data: bytes, settings: Settings) -> list:
+    """Worker process: the trained furniture detector on the picture, in load_plan_image's pixels."""
+    return furniture_detector.detect_furniture(raster_plan.load_plan_image(data), settings)
+
+
+async def build_uploaded_image(
+    data: bytes, settings: Settings, *, ai: bool, stage: Stage = _no_stage, options: ParseOptions | None = None
+) -> Built:
+    """An uploaded picture or PDF: furniture from the detector (when a model is configured), then
+    build_image_model. A detector failure never fails the plan: it is built without detected furniture."""
+    boxes: list = []
+    if furniture_detector.model_available(settings):
+        await stage("furniture")
+        try:
+            boxes = await workers.run(settings, _detect, data, settings)
+        except raster_plan.ImageReadError:
+            raise
+        except Exception:  # noqa: BLE001
+            logger.exception("Furniture detector failed; building the plan without detected furniture")
+    built = await build_image_model(data, settings, ai=ai, stage=stage, options=options, furniture_boxes=boxes)
+    built.report.notes.append(
+        f"Furniture detector found {len(boxes)} item(s)."
+        if furniture_detector.model_available(settings)
+        else "No furniture detector model configured (DETECTOR_MODEL_PATH): no furniture was detected."
+    )
+    return built

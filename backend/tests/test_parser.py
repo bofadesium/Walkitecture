@@ -132,7 +132,8 @@ def test_custom_layer_names(settings):
         ("a.dxf", b"  0\nSECTION\n  2\nHEADER\n", "dxf"),
         ("a.bin", b"\xef\xbb\xbf0\r\nSECTION\r\n", "dxf"),
         ("a.dxf", b"AutoCAD Binary DXF\r\n\x1a\x00", "dxf"),
-        ("a.png", b"\x89PNG\r\n", None),
+        ("a.png", b"\x89PNG\r\n\x1a\n", "image"),
+        ("a.txt", b"just some notes", None),
         ("a.dwg", b"not really a dwg", None),
     ],
 )

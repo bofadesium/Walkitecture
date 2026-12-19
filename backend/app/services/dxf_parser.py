@@ -657,6 +657,7 @@ def _try_bridge(
 
 
 def _snap_endpoints(centerlines: list[_Centerline]) -> None:
+    """Merge wall ends closer than SNAP_TOLERANCE into their mean point, in place."""
     refs = [(c, end) for c in centerlines for end in ("a", "b")]
     clusters: list[list[tuple[_Centerline, str]]] = []
     for ref in refs:

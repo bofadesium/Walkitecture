@@ -273,6 +273,7 @@ async def interpret_with_openai(
     settings: Settings,
     client: AsyncOpenAI | None = None,
 ) -> Interpretation:
+    """Map a chat request to an edit with the OpenAI model, given the selection and the camera direction."""
     context = _context(building, selected_id)
     wall = building.find_wall(selected_id) if selected_id else None
     if wall and camera_forward:

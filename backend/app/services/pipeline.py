@@ -39,6 +39,10 @@ MIN_WALL_SHARE = 0.3  # the AI's layer roles are rejected if they keep fewer wal
 
 @dataclass
 class Built:
+    """Everything building a plan produced: the drawing, the parse result or error, the options used and the
+    check report.
+    """
+
     drawing: dict | None
     result: ParseResult | None  # None when the drawing could not be turned into a building
     error: ParseError | None

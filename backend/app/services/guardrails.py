@@ -782,6 +782,7 @@ def _floor(building: Building) -> _Floor | None:
     slots = _rasterize([box for _, box in door_clearances(building.walls)], *grid, 0.0)
 
     def outside_slots(cells: bytearray) -> bytearray:
+        """The cells of `cells` that are not inside a door clearance."""
         return bytearray(c and not s for c, s in zip(cells, slots, strict=True))
 
     entries: dict[int, list[tuple[str, int]]] = defaultdict(list)

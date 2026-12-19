@@ -2,6 +2,15 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-19 — Backend code documented
+
+- **About 190 backend functions and classes now say what they do.** Short docstrings were added across the
+  geometry helpers, the furniture and room checks (`guardrails.py`), the edit engine, the DXF parser, the image
+  reader, plan storage, door swings, the 3D scene builder, the AI reviewer, the chat interpreter and the API
+  error handlers. One commit per function, so each is easy to review. No behaviour changed.
+- The API schema classes were left alone on purpose: their docstrings would change `contracts/openapi.json`.
+- Tested: 340 backend tests pass (41 database and DWG tests skipped here); ruff lint and format are clean.
+
 ## 2026-12-19 — Upload a picture or PDF of a floor plan
 
 - **Uploads now take PDFs and pictures** (PNG, JPEG, WebP) as well as DWG and DXF. The upload page, its file

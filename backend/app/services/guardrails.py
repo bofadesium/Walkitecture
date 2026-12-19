@@ -1816,6 +1816,7 @@ def resolve(
     notes: list[str] = []
 
     def apply(command: AnyCommand, source: str, label: str) -> None:
+        """Apply one edit to the running building and log it; a rejected edit becomes a note instead."""
         nonlocal building
         try:
             result = apply_edit(building, command)

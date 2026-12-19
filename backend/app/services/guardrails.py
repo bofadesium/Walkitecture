@@ -1058,6 +1058,11 @@ def _connections(building: Building, spaces: _Spaces, inner: set[int], outer: se
 
 
 def _space_findings(b: _Builder, spaces: _Spaces) -> None:
+    """Findings for spaces nobody can walk into.
+
+    One for a building with no door to the outside, and one for each enclosed space with no door from the
+    rest of the building, each offering ways to connect it or keep it closed.
+    """
     building, regions = b.building, spaces.regions
     furniture_in: dict[int, list[str]] = defaultdict(list)
     for item in building.furniture:

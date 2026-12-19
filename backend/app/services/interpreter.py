@@ -196,6 +196,7 @@ def _delete(lowered: str, selected_id: str | None, selected_kind: str | None, bu
 
 
 def _width_factor(lowered: str) -> float | None:
+    """Width multiplier asked for in the text: a percentage, a word like "double", or "N times"; else None."""
     shrink = bool(re.search(r"\b(narrower|smaller|shrink|reduce|decrease|thinner)\b", lowered))
     if m := _PERCENT_RE.search(lowered):
         pct = float(m.group(1)) / 100

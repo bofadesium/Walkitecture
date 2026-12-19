@@ -3,7 +3,8 @@
     python train_loop.py DATASET_DIR/data.yaml --start runs/furniture/v1/weights/best.pt [--wait-pid PID]
 
 Each round fine-tunes the current best model ("champion") for --epochs more epochs with a lower learning
-rate and a new seed, scores it on the test split, and keeps it only if test mAP50-95 improved. The champion
+rate and a new seed, and keeps it only if its validation mAP50-95 improved. The test split is never used to
+choose a model, so its score (logged for every round) stays an honest estimate. The champion
 lives in detector/runs/furniture/champion/ (best.pt + best.onnx, + best.engine on a Jetson); every round is
 logged in detector/runs/furniture/loop.csv.
 
@@ -28,8 +29,8 @@ LOG = RUNS / "loop.csv"
 AUG = {"fliplr": 0.5, "flipud": 0.5, "degrees": 0.0, "hsv_h": 0.0, "hsv_s": 0.0, "hsv_v": 0.2, "mosaic": 1.0, "scale": 0.3}
 
 
-def score(weights: Path, data: str, imgsz: int, batch: int) -> tuple[float, float]:
-    m = YOLO(str(weights)).val(data=data, split="test", imgsz=imgsz, batch=batch, plots=False,
+def score(weights: Path, data: str, imgsz: int, batch: int, split: str) -> tuple[float, float]:
+    m = YOLO(str(weights)).val(data=data, split=split, imgsz=imgsz, batch=batch, plots=False,
                                project=str(RUNS), name="val_tmp", exist_ok=True)  # fmt: skip
     return float(m.box.map), float(m.box.map50)
 
@@ -74,9 +75,10 @@ def main() -> None:
         if not args.start or not args.start.exists():
             raise SystemExit("No champion yet: pass --start with the first model's best.pt")
         crown(args.start, args.imgsz)
-    best_map, best_map50 = score(CHAMPION / "best.pt", args.data, args.imgsz, args.batch)
-    log({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "round": 0, "map50_95": round(best_map, 4),
-         "map50": round(best_map50, 4), "kept": True, "note": "starting champion"})  # fmt: skip
+    best_map, _ = score(CHAMPION / "best.pt", args.data, args.imgsz, args.batch, "val")
+    test, test50 = score(CHAMPION / "best.pt", args.data, args.imgsz, args.batch, "test")
+    log({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "round": 0, "val_map50_95": round(best_map, 4),
+         "test_map50_95": round(test, 4), "test_map50": round(test50, 4), "kept": True, "note": "starting champion"})  # fmt: skip
 
     rnd = 0
     while not STOP.exists():
@@ -87,18 +89,20 @@ def main() -> None:
             exist_ok=True, workers=2, patience=10, lr0=0.002, warmup_epochs=0, seed=rnd, close_mosaic=5, **AUG,
         )  # fmt: skip
         candidate = RUNS / name / "weights" / "best.pt"
-        m, m50 = score(candidate, args.data, args.imgsz, args.batch)
+        m, _ = score(candidate, args.data, args.imgsz, args.batch, "val")
+        test, test50 = score(candidate, args.data, args.imgsz, args.batch, "test")
         kept = m > best_map
         if kept:
             crown(candidate, args.imgsz)
-            best_map, best_map50 = m, m50
-        log({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "round": rnd, "map50_95": round(m, 4),
-             "map50": round(m50, 4), "kept": kept, "note": f"champion {best_map:.4f}"})  # fmt: skip
+            best_map = m
+        log({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "round": rnd, "val_map50_95": round(m, 4),
+             "test_map50_95": round(test, 4), "test_map50": round(test50, 4), "kept": kept,
+             "note": f"champion val {best_map:.4f}"})  # fmt: skip
         # Keep the disk in check: only the champion's weights matter once a round is scored.
         for extra in (RUNS / name / "weights").glob("*.pt"):
             if extra.name != "best.pt" or not kept:
                 extra.unlink(missing_ok=True)
-    print(f"Stopped after round {rnd}: champion test mAP50-95 {best_map:.4f} (mAP50 {best_map50:.4f})")
+    print(f"Stopped after round {rnd}: champion val mAP50-95 {best_map:.4f}; see loop.csv for its test score")
 
 
 if __name__ == "__main__":

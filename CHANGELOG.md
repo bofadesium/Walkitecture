@@ -16,6 +16,17 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   and credit in `sources.jsonl`.
 - **README:** how to use both, and the floor plan datasets found with these classes, with their licenses.
 - Tested: 21 detector tests pass, including a check that every box fits the drawing it labels.
+- Merged the latest detector work (backend inference, champion picked by validation score) into this branch.
+
+## 2026-12-19 — Furniture detector in the backend
+
+- **The server can now run the trained furniture detector** (`backend/app/services/furniture_detector.py`) on a
+  floor plan image. Large plans are cut into overlapping 1024 px tiles like the training images, and boxes
+  found twice in an overlap are merged. It runs on the CPU with ONNX Runtime (a new backend dependency).
+- Set `DETECTOR_MODEL_PATH` to the trained `best.onnx` to turn it on. Without it, image plans still build,
+  only without detected furniture.
+- Tested with a stand-in model: boxes come back in the image's own pixels, duplicates from overlapping tiles
+  are merged, low scores are dropped. 323 backend tests pass; the database and DWG tests were skipped here.
 
 ## 2026-12-19 — Furniture detector: FloorPlanCAD labels checked on the real download
 
@@ -32,7 +43,8 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **6x faster conversion.** The FloorPlanCAD converter now uses every CPU core (`--jobs`); on the Jetson that's
   about an hour instead of six.
 - **Training that keeps going** (`detector/train_loop.py`): round after round, it fine-tunes the best model
-  so far and keeps the new one only if its test score improves, until a STOP file appears. The best model is
+  so far and keeps the new one only if its validation score improves, until a STOP file appears. The test
+  score is logged for every round but never used to pick a model, so it stays an honest measure. The best model is
   always in `detector/runs/furniture/champion/`, with a log of every round.
 - **Official test set.** FloorPlanCAD's own test archive is the test split, so accuracy can be compared with
   published results; its training archives are split 90/10 into training and validation.

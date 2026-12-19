@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     parse_workers: int = 2
     parse_timeout_s: float = 300.0
 
+    # --- Furniture detector (detector/README.md) for image and PDF plans ----------------
+    # Path to the trained model's best.onnx; unset or missing -> image plans get no detected furniture.
+    detector_model_path: str | None = None
+    detector_min_score: float = 0.35
+
     # --- OpenAI edit interpretation ----------------------------------------------------
     openai_api_key: str | None = None
     openai_model: str = "gpt-5-mini"

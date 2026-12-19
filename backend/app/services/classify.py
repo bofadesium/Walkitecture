@@ -117,6 +117,7 @@ class DrawingClassifier:
         return Classification("other", f"{dxftype} on unclassified layer {layer!r}")
 
     def _classify_insert(self, entity: DXFGraphic, layer: str, layer_kind: str | None) -> Classification:
+        """Classify a block reference: overrides, then the layer, then the block's name and contents."""
         name = entity.dxf.get("name", "")
         override = self._overrides.get(name.upper())
         if override == "ignore":

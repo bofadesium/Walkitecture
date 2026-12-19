@@ -101,6 +101,7 @@ def _set_model(plan: Plan, building: Building) -> BabylonScene:
 
 
 def to_summary(plan: Plan) -> PlanSummary:
+    """The plan as a list entry; `stage` is only set while it is processing."""
     return PlanSummary(
         id=plan.id,
         filename=plan.filename,

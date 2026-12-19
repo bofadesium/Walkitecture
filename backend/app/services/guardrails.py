@@ -307,6 +307,7 @@ def _adjusted(item: FurnitureItem, dx: float, dy: float, k: float) -> FurnitureI
 
 
 def _fix_summary(item: FurnitureItem, dx: float, dy: float, k: float, conflicts: list[str]) -> tuple[str, str]:
+    """The fix's action ("moved" or "resized") and a sentence for the user naming up to three conflicts."""
     what = f"{item.category} {item.id}"
     clear = f"to clear {', '.join(conflicts[:3])}"
     shift = math.hypot(dx, dy)

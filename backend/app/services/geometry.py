@@ -98,6 +98,7 @@ def segments_intersect(a: Point2, b: Point2, c: Point2, d: Point2) -> bool:
 
 
 def segment_distance(a: Point2, b: Point2, c: Point2, d: Point2) -> float:
+    """Shortest distance between segments a-b and c-d (0 when they cross)."""
     if segments_intersect(a, b, c, d):
         return 0.0
     return min(

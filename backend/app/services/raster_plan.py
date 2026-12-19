@@ -258,6 +258,7 @@ def _skew_degrees(walls: np.ndarray, width: float) -> float:
 
 
 def _rotate(image: np.ndarray, degrees: float, fill: int) -> tuple[np.ndarray, np.ndarray]:
+    """The image rotated about its center by `degrees` (gaps filled with `fill`), and the 2x3 matrix used."""
     h, w = image.shape
     matrix = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, 1.0)
     rotated = cv2.warpAffine(image, matrix, (w, h), flags=cv2.INTER_LINEAR, borderValue=fill)

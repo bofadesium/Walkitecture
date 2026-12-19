@@ -315,6 +315,7 @@ async def undo_last(session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UU
 
 
 async def list_edits(session: AsyncSession, plan_id: uuid.UUID, owner_id: uuid.UUID) -> list[PlanEdit]:
+    """The plan's recorded edits, oldest first."""
     await get_plan(session, plan_id, owner_id)
     stmt = select(PlanEdit).where(PlanEdit.plan_id == plan_id).order_by(PlanEdit.id)
     return list((await session.execute(stmt)).scalars())

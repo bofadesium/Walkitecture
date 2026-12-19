@@ -477,6 +477,12 @@ def _neighbors(idx: int, nx: int, n: int):
 
 
 def _regions(building: Building, boxes: list[Box]) -> _Regions | None:
+    """Rasterize the walls and flood fill the free cells into connected regions.
+
+    Also marks which free cells are outdoors and attaches the room names drawn inside each region.
+    Returns None for an empty plan, or when the drawing is so big that cells would be coarser than
+    MAX_REGION_CELL.
+    """
     points = [p for w in building.walls for p in (w.start, w.end)]
     if not points or not boxes:
         return None

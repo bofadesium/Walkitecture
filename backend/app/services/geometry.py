@@ -146,6 +146,7 @@ class SegmentGrid:
                 yield (gx, gy)
 
     def near(self, x0: float, y0: float, x1: float, y1: float, margin: float) -> list[int]:
+        """Indices (ascending) of segments that may lie within `margin` of the query box, oversize ones included."""
         found = set(self.oversize)
         for key in self._keys(x0 - margin, y0 - margin, x1 + margin, y1 + margin):
             found.update(self.cells.get(key, ()))

@@ -301,6 +301,7 @@ async def interpret_with_openai(
 
 
 def _from_llm(out: _LLMEdit) -> Interpretation:
+    """Turn the LLM's structured answer into an interpretation, validating the command it describes."""
     if out.operation == "none":
         return Interpretation(
             command=None,

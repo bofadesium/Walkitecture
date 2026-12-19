@@ -631,6 +631,7 @@ def parse_image(
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(2, int(width * 0.55)),) * 2)
 
     def wall_mask(strong_ink: np.ndarray) -> np.ndarray:
+        """Ink thick enough to be wall: thin lines are opened away with a kernel about half a wall wide."""
         return cv2.morphologyEx(strong_ink.astype(np.uint8), cv2.MORPH_OPEN, kernel).astype(bool)
 
     walls_mask = wall_mask(strong)

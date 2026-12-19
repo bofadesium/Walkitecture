@@ -1347,6 +1347,7 @@ WIDE_WINDOW = 1.3  # x the building's typical window: a missing wall most likely
 
 
 def _free_ends(walls: list[Wall]) -> list[tuple[Wall, Point2]]:
+    """Every wall end that touches no other wall, with its wall."""
     out = []
     for wall in walls:
         if wall.length > 0:

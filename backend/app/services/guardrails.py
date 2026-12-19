@@ -287,6 +287,7 @@ class FurnitureFix:
 
 
 def _priority(item: FurnitureItem) -> tuple[int, float]:
+    """Sort key for settling: higher category rank first, then the bigger footprint."""
     width, depth = rendered_footprint(item)
     return (CATEGORY_RANK.get(item.category, 2), width * depth)
 

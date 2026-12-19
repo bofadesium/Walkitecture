@@ -64,6 +64,7 @@ class ReviewResult(CamelModel):
 
 
 def _corners(item: FurnitureItem) -> list[tuple[float, float]]:
+    """The four corners of a furniture item's drawn footprint."""
     (cx, cy), (fx, fy) = item.position, item.facing
     tx, ty = -fy, fx
     w, d = item.width / 2, item.depth / 2

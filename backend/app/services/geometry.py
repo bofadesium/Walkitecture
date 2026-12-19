@@ -295,6 +295,7 @@ def validate_wall(wall: Wall) -> list[Problem]:
 
 
 def validate_building(building: Building) -> list[Problem]:
+    """Check a whole building: ceiling height, duplicate IDs across all elements, and every wall."""
     problems: list[Problem] = []
     if not MIN_CEILING_HEIGHT <= building.ceiling_height <= MAX_CEILING_HEIGHT:
         problems.append(

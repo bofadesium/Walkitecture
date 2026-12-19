@@ -202,6 +202,7 @@ def _enforce(result: EditResult) -> EditResult:
 
 
 def preview_edit(plan: Plan, command: AnyCommand) -> EditResult:
+    """The result of applying `command` to the plan, furniture rule included, without saving anything."""
     return _enforce(apply_edit(building_of(plan), command))
 
 

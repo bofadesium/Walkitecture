@@ -307,6 +307,7 @@ def _opening_spec(wall: Wall, opening: Opening, a: float, b: float, rotation: fl
 
 
 def _furniture_spec(item: FurnitureItem) -> FurnitureSpec | None:
+    """How to load and place a furniture item's model (scale, rotation, offset), or None for unknown models."""
     model = _MODELS.get(item.model)
     if model is None:
         return None

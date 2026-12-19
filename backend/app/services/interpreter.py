@@ -27,6 +27,8 @@ Source = Literal["openai", "rules"]
 
 @dataclass
 class Interpretation:
+    """What a chat request maps to: an edit command, or a question back to the user when it is unclear."""
+
     command: EditCommand | None
     source: Source
     explanation: str

@@ -42,7 +42,7 @@ class VersionConflict(Exception):
 
 
 class NothingToUndo(Exception):
-    pass
+    """The plan has no recorded edits left to undo."""
 
 
 class PlanBusy(Exception):

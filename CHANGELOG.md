@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-19 — Furniture detector in the backend
+
+- **The server can now run the trained furniture detector** (`backend/app/services/furniture_detector.py`) on a
+  floor plan image. Large plans are cut into overlapping 1024 px tiles like the training images, and boxes
+  found twice in an overlap are merged. It runs on the CPU with ONNX Runtime (a new backend dependency).
+- Set `DETECTOR_MODEL_PATH` to the trained `best.onnx` to turn it on. Without it, image plans still build,
+  only without detected furniture.
+- Tested with a stand-in model: boxes come back in the image's own pixels, duplicates from overlapping tiles
+  are merged, low scores are dropped. 323 backend tests pass; the database and DWG tests were skipped here.
+
 ## 2026-12-19 — Furniture detector: FloorPlanCAD labels checked on the real download
 
 - **Corrected FloorPlanCAD class numbers.** On the real files the class numbers are the published list moved

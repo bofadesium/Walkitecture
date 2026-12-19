@@ -41,6 +41,7 @@ def sub(a: Point2, b: Point2) -> Point2:
 
 
 def add(a: Point2, b: Point2) -> Point2:
+    """Component-wise sum of two 2D vectors."""
     return (a[0] + b[0], a[1] + b[1])
 
 

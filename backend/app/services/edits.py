@@ -61,6 +61,7 @@ class EditRejected(Exception):
 
 @dataclass
 class EditResult:
+    """The edited building, the IDs the edit touched, and a one-line summary for the history."""
     building: Building
     affected_ids: list[str]
     summary: str

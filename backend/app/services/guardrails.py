@@ -464,6 +464,7 @@ def _rasterize(boxes: list[Box], x0: float, y0: float, cell: float, nx: int, ny:
 
 
 def _neighbors(idx: int, nx: int, n: int):
+    """Yield the 4-connected neighbours of cell `idx` on a raster `nx` cells wide with `n` cells in total."""
     i = idx % nx
     if i > 0:
         yield idx - 1

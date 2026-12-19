@@ -36,6 +36,7 @@ CATEGORIES = ("wall", "window", "door", "room", "room_label", "furniture", "anno
 
 
 def polyline_points(entity: DXFGraphic) -> list[tuple[float, float]]:
+    """The vertices of an LWPOLYLINE or POLYLINE in world coordinates, as (x, y) pairs."""
     vertices = entity.vertices_in_wcs() if entity.dxftype() == "LWPOLYLINE" else entity.points_in_wcs()
     return [(v.x, v.y) for v in vertices]
 

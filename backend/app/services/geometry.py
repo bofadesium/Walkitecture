@@ -180,6 +180,10 @@ def point_in_polygon(p: Point2, polygon: list[Point2]) -> bool:
 
 
 def polygon_centroid(polygon: list[Point2]) -> Point2:
+    """Average of the polygon's vertices.
+
+    This is the vertex centroid, not the area centroid, which is good enough for placing labels.
+    """
     xs, ys = zip(*polygon, strict=True)
     return (sum(xs) / len(xs), sum(ys) / len(ys))
 

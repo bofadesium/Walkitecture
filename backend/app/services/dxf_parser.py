@@ -396,6 +396,7 @@ def _curve_points(curve: DXFGraphic):
 
 
 def _has_circle(entity: DXFGraphic) -> bool:
+    """Does the entity (or the block it references) contain a circle? Used to spot round furniture."""
     return any(e.dxftype() == "CIRCLE" for e in recursive_decompose([entity]))
 
 

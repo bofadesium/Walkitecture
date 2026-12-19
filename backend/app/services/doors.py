@@ -263,6 +263,7 @@ def _groups(doors: list[_Door]) -> list[list[_Door]]:
     parent = list(range(len(doors)))
 
     def find(x: int) -> int:
+        """Root of x's group, halving the path on the way."""
         while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]

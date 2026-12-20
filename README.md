@@ -322,9 +322,9 @@ photorealistic furnishing.
 
 ## Credits and license
 
-Code: MIT ([`LICENSE`](LICENSE)). 3D furniture models by Kenney, Quaternius, Kay Lousberg, CreativeTrio,
-Wesley Thompson, Darwin Yamamoto, J-Toastie and zsky (author in each file name under `frontend/public/furniture/`),
-under their authors' own licenses. Built with Babylon.js, React, FastAPI, LibreDWG, ezdxf, the PICO Spatial SDK and
+Code: MIT ([`LICENSE`](LICENSE)). The 3D furniture models are public domain (CC0); authors and sources are in
+[`frontend/public/furniture/CREDITS.md`](frontend/public/furniture/CREDITS.md). Built with Babylon.js, React, FastAPI,
+LibreDWG, ezdxf, the PICO Spatial SDK and
 the PICO WebSpatial SDK.
 
 ## Limitations and disclaimer

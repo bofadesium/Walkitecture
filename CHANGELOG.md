@@ -171,6 +171,7 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - Merged main again, this time with the VR/MR comfort and height work: the onboarding card, hand pinch and sounds now
   sit alongside the comfort vignette, the tabletop stand, keyboard controls in the headset and height presets. The
   card also mentions the stick click for the vignette. The full headset test passes.
+- README credits now point to the furniture `CREDITS.md` (all models CC0) instead of the old list of authors.
 
 ## 2026-12-17 — Walkitecture as an installable PICO app (APK)
 

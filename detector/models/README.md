@@ -35,7 +35,9 @@ Per class on the real test set (mAP50-95, v1 → v2):
 
 ## Using one
 
-Set `DETECTOR_MODEL_PATH` to the file, for example `DETECTOR_MODEL_PATH=detector/models/furniture-v1.onnx`.
+The backend uses `furniture-v1.onnx` by default (the Docker image has its own copy). To use v2 instead, set
+`DETECTOR_MODEL_PATH` to the full path of `furniture-v2.onnx`. Set it to nothing (`DETECTOR_MODEL_PATH=`) to
+turn furniture detection off.
 
 Both models have the same input and output, so either works with `backend/app/services/furniture_detector.py`:
 - **Input:** `[1, 3, 1024, 1024]`, a black-on-white plan tile in grayscale, scaled to 0-1 and repeated into 3

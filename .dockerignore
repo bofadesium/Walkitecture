@@ -10,3 +10,6 @@
 frontend/dist
 examples
 helper
+# Detector training data and runs (gigabytes on the training machine)
+detector/datasets
+detector/runs

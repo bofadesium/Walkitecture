@@ -1,6 +1,7 @@
 """Application settings, loaded from environment variables (and an optional .env file)."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import field_validator
@@ -9,6 +10,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 CsvList = Annotated[list[str], NoDecode]
 FOOT = 0.3048  # meters
 DEFAULT_SEED_PASSWORD = "walkitecture-demo"  # docker-compose dev default; refused in production
+# The trained furniture detector in the repo (detector/models/README.md). The Docker image has its own copy
+# and sets DETECTOR_MODEL_PATH to it.
+BUNDLED_DETECTOR_MODEL = Path(__file__).resolve().parents[2] / "detector" / "models" / "furniture-v1.onnx"
 
 
 class Settings(BaseSettings):
@@ -49,8 +53,9 @@ class Settings(BaseSettings):
     parse_timeout_s: float = 300.0
 
     # --- Furniture detector (detector/README.md) for image and PDF plans ----------------
-    # Path to the trained model's best.onnx; unset or missing -> image plans get no detected furniture.
-    detector_model_path: str | None = None
+    # The trained model (.onnx), the bundled v1 model by default. furniture-v2.onnx also finds desks, dressers,
+    # nightstands, bookshelves and fridges. Empty or a missing file -> image plans get no detected furniture.
+    detector_model_path: str | None = str(BUNDLED_DETECTOR_MODEL)
     detector_min_score: float = 0.35
 
     # --- OpenAI edit interpretation ----------------------------------------------------

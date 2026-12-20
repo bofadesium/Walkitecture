@@ -1,9 +1,17 @@
-"""Tiling, decoding and merging of furniture detections (services/furniture_detector.py), without a model."""
+"""Tiling, decoding and merging of furniture detections (services/furniture_detector.py), with a fake model,
+and the bundled trained model on the dark-mode example picture."""
+
+from collections import Counter
+from pathlib import Path
 
 import numpy as np
+import pytest
 
-from app.config import Settings
+from app.config import BUNDLED_DETECTOR_MODEL, Settings
 from app.services import furniture_detector as fd
+from app.services.raster_plan import load_plan_image
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "floor-plan-darkmode.png"
 
 
 def _raw(boxes: list[tuple[float, float, float, float, int, float]], classes: int = 16) -> np.ndarray:
@@ -58,3 +66,16 @@ def test_dark_mode_plans_are_inverted_to_dark_lines_on_white():
     assert paper[0, 0] == 235 and paper[1, 1] == 25
     light = np.full((4, 4), 240, dtype=np.uint8)
     assert fd.as_paper(light) is light
+
+
+def test_the_bundled_model_is_the_default():
+    assert Settings.model_fields["detector_model_path"].default == str(BUNDLED_DETECTOR_MODEL)
+
+
+@pytest.mark.skipif(not (BUNDLED_DETECTOR_MODEL.is_file() and EXAMPLE.is_file()), reason="needs detector/models/")
+def test_the_bundled_model_finds_the_bathrooms_of_the_dark_mode_example():
+    settings = Settings(_env_file=None, detector_model_path=str(BUNDLED_DETECTOR_MODEL))
+    found = fd.detect_furniture(load_plan_image(EXAMPLE.read_bytes()), settings)
+    kinds = Counter(kind for kind, *_box in found)
+    assert kinds["toilet"] == 3 and kinds["shower"] == 1 and kinds["sink"] >= 1, kinds
+    assert len(found) <= 10, kinds  # 21 before dark plans were inverted, mostly on the room names

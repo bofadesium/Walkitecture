@@ -2,6 +2,14 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-20 — Synthetic plan generator works on the Jetson's Pillow
+
+- `detector/synth_furniture.py` crashed on Pillow 10.2 (what Ubuntu 24.04 and JetPack ship) with "y1 must be
+  greater than or equal to y0": older Pillow rejects boxes with fractional corners or line widths that newer
+  versions accept. Boxes are now drawn in whole pixels with corners in order, and line widths are at least 1 px.
+- Tested: all 21 detector tests pass on Pillow 10.2 (Python 3.12) and Pillow 10.4 (Python 3.13). Checked a
+  generated plan by drawing its labels: every box sits on its desk, dresser, nightstand, bookshelf or fridge.
+
 ## 2026-12-19 — Furniture models: all public domain, true proportions, more variants
 
 - **Every furniture model is now public domain (CC0)**, with its author and source listed in

@@ -38,6 +38,46 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+
+def _box(xy):
+    """Corners in either order -> whole-pixel (left, top, right, bottom). Pillow before 10.4 rejects reversed boxes."""
+    if len(xy) == 2:
+        (x0, y0), (x1, y1) = xy
+    else:
+        x0, y0, x1, y1 = xy
+    x0, y0, x1, y1 = (round(v) for v in (x0, y0, x1, y1))  # whole pixels: older Pillow trips on fractions
+    return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
+def _width(kwargs: dict) -> dict:
+    """Line widths as whole pixels, at least 1 (older Pillow draws a reversed box for widths under 1)."""
+    if "width" in kwargs:
+        kwargs["width"] = max(1, round(kwargs["width"]))
+    return kwargs
+
+
+class _Draw(ImageDraw.ImageDraw):
+    """ImageDraw that accepts boxes with their corners in either order and fractional line widths, on every
+    Pillow version (Ubuntu 24.04 / JetPack ships 10.2)."""
+
+    def rectangle(self, xy, *args, **kwargs):
+        return super().rectangle(_box(xy), *args, **_width(kwargs))
+
+    def rounded_rectangle(self, xy, *args, **kwargs):
+        return super().rounded_rectangle(_box(xy), *args, **_width(kwargs))
+
+    def ellipse(self, xy, *args, **kwargs):
+        return super().ellipse(_box(xy), *args, **_width(kwargs))
+
+    def arc(self, xy, *args, **kwargs):
+        return super().arc(_box(xy), *args, **_width(kwargs))
+
+    def pieslice(self, xy, *args, **kwargs):
+        return super().pieslice(_box(xy), *args, **_width(kwargs))
+
+    def chord(self, xy, *args, **kwargs):
+        return super().chord(_box(xy), *args, **_width(kwargs))
+
 # Walkitecture classes, same order as backend/app/schemas/parse.FURNITURE_CATEGORIES.
 CLASSES = ("bed", "chair", "sofa", "desk", "table", "closet", "toilet", "bathtub", "shower", "sink", "kitchen",
            "fridge", "cabinet", "dresser", "nightstand", "bookshelf")  # fmt: skip
@@ -76,7 +116,7 @@ class Pen:
 
 def _canvas(w: float, h: float, pad: float) -> tuple[Image.Image, ImageDraw.ImageDraw]:
     img = Image.new("L", (max(1, math.ceil(w + 2 * pad)), max(1, math.ceil(h + 2 * pad))), 255)
-    return img, ImageDraw.Draw(img)
+    return img, _Draw(img)
 
 
 def _dashed_arc(d: ImageDraw.ImageDraw, cx, cy, r, a0, a1, width, dash_deg=8):
@@ -431,7 +471,7 @@ ROOM_NAMES = {"bedroom": ["BEDROOM", "BED", "MASTER BED", "DORMITORIO", "BR"], "
 
 class Page:
     def __init__(self, img: Image.Image, labels=None, taken=None):
-        self.img, self.draw = img, ImageDraw.Draw(img)
+        self.img, self.draw = img, _Draw(img)
         self.labels: list[tuple[str, tuple[float, float, float, float]]] = list(labels or [])
         self.taken: list[tuple[float, float, float, float]] = list(taken or [])
 

@@ -24,6 +24,22 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - Merged the latest main (picture and PDF uploads, furniture detector, backend docstrings) into this work; no
   overlapping code.
 
+## 2026-12-19 — Furniture detector: training data for desks, dressers, nightstands, bookshelves and fridges
+
+- **Synthetic floor plans** (`detector/synth_furniture.py`): draws small apartments (rooms, walls, doors, room
+  names, dimensions) furnished with desks and their chairs, dressers, nightstands beside beds, bookshelves and
+  fridges in kitchen counters, in the usual plan symbols and many variants, at real sizes. Every piece of
+  furniture it draws is labeled. It can also use the JotJam plan symbols, and paste furniture into empty parts
+  of real FloorPlanCAD pages. Output goes only to training and validation, so the test score stays on real plans.
+  3,000 plans take about a minute on 4 cores.
+- **Importer for labeled datasets** (`detector/yolo_import.py`): brings in YOLO exports such as Roboflow
+  Universe datasets, matches their class names to ours ("Study Table" is a desk, "Refrigerator" a fridge,
+  "Bedside drawer" a nightstand), leaves out doors, walls and room names, and records each dataset's license
+  and credit in `sources.jsonl`.
+- **README:** how to use both, and the floor plan datasets found with these classes, with their licenses.
+- Tested: 21 detector tests pass, including a check that every box fits the drawing it labels.
+- Merged the latest detector work (backend inference, champion picked by validation score, picture and PDF uploads) into this branch.
+
 ## 2026-12-19 — Backend code documented
 
 - **About 190 backend functions and classes now say what they do.** Short docstrings were added across the

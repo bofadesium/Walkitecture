@@ -2,6 +2,19 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-20 — Trained furniture detectors are in the repo
+
+- **Two ready-to-use furniture detectors** in `detector/models/`, trained on the Jetson Orin Nano. Set
+  `DETECTOR_MODEL_PATH` to one of them to turn on furniture detection for picture and PDF plans.
+- `furniture-v1.onnx` is trained on FloorPlanCAD only and finds 11 kinds of furniture (beds, chairs, sofas,
+  tables, closets, toilets, bathtubs, showers, sinks, kitchens, cabinets). On 1,538 real test drawings it scores
+  0.886 mAP50 (0.843 mAP50-95). Tables are the weakest at 0.735.
+- `furniture-v2.onnx` adds 5,975 synthetic plans and also finds desks, dressers, nightstands, bookshelves and
+  fridges (0.99-1.00 mAP50, but only measured on synthetic plans). On real plans it is slightly behind v1: 0.872
+  (0.828), with tables, showers and sinks a few points lower.
+- **Non-commercial only:** both are trained on FloorPlanCAD (CC BY-NC 4.0), so they need its credit and can't
+  be used in a paid product. `detector/models/README.md` has the details, per-class scores and how to use them.
+
 ## 2026-12-20 — Synthetic plan generator works on the Jetson's Pillow
 
 - `detector/synth_furniture.py` crashed on Pillow 10.2 (what Ubuntu 24.04 and JetPack ship) with "y1 must be

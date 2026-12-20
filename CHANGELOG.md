@@ -2,14 +2,28 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-20 — Furniture detection is on by default
+
+- **Picture and PDF uploads get furniture from the trained detector with no setup.** The backend uses
+  `detector/models/furniture-v1.onnx` unless `DETECTOR_MODEL_PATH` names another model, and the Docker image
+  includes it. v1 is the default because it scores best on real plans. Set `DETECTOR_MODEL_PATH=` (empty) to
+  turn detection off.
+- On `examples/floor-plan-darkmode.png` it finds 7 items, and 4 end up in the 3D plan: 2 toilets, the kitchen
+  sink and the double sink in the bathroom. The shower and a third toilet are taken out by the rule that keeps
+  doorways clear, because the picture reader sees a doorway next to them.
+- Docker builds leave out the detector's training data and runs (`.dockerignore`).
+- The backend tests keep the detector off, except the new tests that run the real v1 model on the example.
+- Tested: 451 backend tests pass (2 DWG tests skipped: no `dwg2dxf` here), including 3 new ones with the real
+  v1 model. In the browser, the example picture uploaded with no setting now opens with 4 furniture instead
+  of 0. The Docker image was not built here: Docker is not running in this environment.
+
 ## 2026-12-20 — Furniture detector reads dark-mode plans
 
 - **Dark-mode plans are flipped to dark-on-white before furniture detection**, the way the detector was trained.
-  On `examples/floor-plan-darkmode.png` the trained models found 46 boxes before, mostly on room-name lettering;
-  now they find 5, all correct (toilets, a shower, a sink). Beds and sofas drawn as shaded shapes, as in that
-  picture, are still missed: the training plans are line drawings.
-- Tested with the trained v1 model: a new detector test passes, and the example picture now builds with its
-  toilets and sinks in place.
+  On `examples/floor-plan-darkmode.png` the boxes drop from 21 to 7 with v1 and from 46 to 5 with v2; the extra
+  ones were mostly on the room names. v2's 5 are 3 toilets, a shower and a sink. v1 finds the same plus the
+  kitchen sink and the bathroom's double sink, and also marks the whole kitchen counter as a sink. Beds and sofas
+  drawn as shaded shapes, as in that picture, are still missed: the training plans are line drawings.
 
 ## 2026-12-20 — Trained furniture detectors are in the repo
 

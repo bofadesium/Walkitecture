@@ -30,6 +30,7 @@ TEST_DATABASE_URL = os.environ.get(
 def settings() -> Settings:
     # Rate limits off: the suite registers many users from one IP (tests/test_prod.py covers the limiter).
     # Uploads are processed before the response (tests/test_checks.py covers the background job).
+    # No furniture detector: picture uploads stay fast and predictable (the detector tests load the model).
     return Settings(
         _env_file=None,
         openai_api_key=None,
@@ -37,6 +38,7 @@ def settings() -> Settings:
         login_rate_limit=0,
         register_rate_limit=0,
         process_in_background=False,
+        detector_model_path=None,
     )
 
 

@@ -4,8 +4,8 @@ The model was trained on black-on-white line drawings in 1024 px tiles, so a pla
 overlapping 1024 px tiles, each tile is detected separately, and the boxes are merged per class with
 non-maximum suppression. Output boxes are in the input image's pixels, ready for raster_plan.parse_image.
 
-Returns [] when no model is configured (DETECTOR_MODEL_PATH) or the file is missing: image plans still
-build, only without detected furniture.
+The model is detector/models/furniture-v1.onnx unless DETECTOR_MODEL_PATH names another. Returns [] when it
+is empty or the file is missing: image plans still build, only without detected furniture.
 """
 
 import logging
@@ -104,7 +104,8 @@ def detect_in_tiles(gray: np.ndarray, run_tile, min_score: float) -> list[Detect
 
 def as_paper(gray: np.ndarray) -> np.ndarray:
     """Dark lines on light paper, as the model was trained on: a dark-mode plan (mostly dark) is inverted.
-    On examples/floor-plan-darkmode.png this turns 46 boxes, mostly on lettering, into 5 correct ones."""
+    On examples/floor-plan-darkmode.png this cuts the boxes from 21 to 7 (v1) and from 46 to 5 (v2): the
+    extra ones were on the lettering."""
     return 255 - gray if float(gray.mean()) < 128 else gray
 
 

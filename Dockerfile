@@ -35,11 +35,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/app/.venv \
     PATH="/app/.venv/bin:/opt/libredwg/bin:${PATH}" \
     LD_LIBRARY_PATH=/opt/libredwg/lib \
-    STATIC_DIR=/app/static
+    STATIC_DIR=/app/static \
+    DETECTOR_MODEL_PATH=/app/detector/furniture-v1.onnx
 
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
+# Furniture detector for picture and PDF plans (non-commercial licence: detector/models/README.md).
+COPY detector/models/furniture-v1.onnx /app/detector/furniture-v1.onnx
 COPY backend/ ./
 COPY --from=frontend /web/dist /app/static
 

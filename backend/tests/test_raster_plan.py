@@ -7,6 +7,7 @@ room is known. The dark-mode example picture in /examples is checked too.
 
 import io
 import math
+from collections import Counter
 from pathlib import Path
 
 import cv2
@@ -14,7 +15,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.config import Settings
+from app.config import BUNDLED_DETECTOR_MODEL, Settings
 from app.schemas.parse import ParseOptions
 from app.services import raster_plan
 from app.services.dxf_parser import ParseError
@@ -337,6 +338,17 @@ async def test_uploaded_picture_without_a_detector_model_still_builds(settings):
     built = await pipeline.build_uploaded_image(png(draw_plan()), settings, ai=False)
     assert built.error is None and built.result.building.furniture == []
     assert any("DETECTOR_MODEL_PATH" in n for n in built.report.notes)
+
+
+@pytest.mark.skipif(not (EXAMPLE.is_file() and BUNDLED_DETECTOR_MODEL.is_file()), reason="needs detector/models/")
+async def test_uploaded_example_picture_gets_furniture_from_the_bundled_model(settings):
+    """The suite turns the detector off; with the default model, the example's bathrooms and kitchen get furniture."""
+    from app.services import pipeline
+
+    with_model = settings.model_copy(update={"detector_model_path": str(BUNDLED_DETECTOR_MODEL)})
+    built = await pipeline.build_uploaded_image(EXAMPLE.read_bytes(), with_model, ai=False)
+    detected = Counter(f.category for f in built.result.building.furniture if f.matched_by == "detector")
+    assert built.error is None and detected["toilet"] >= 2 and detected["sink"] >= 1, detected
 
 
 def test_pictures_and_pdfs_are_detected_as_image_uploads():

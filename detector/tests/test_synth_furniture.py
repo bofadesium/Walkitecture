@@ -1,0 +1,110 @@
+"""Synthetic plans with labeled furniture. Run: pip install svgelements cairosvg pillow numpy pytest && pytest detector/tests"""
+
+import random
+import sys
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+import synth_furniture as sf
+
+
+def _dirs(root: Path) -> Path:
+    for split in ("train", "val", "test"):
+        (root / "images" / split).mkdir(parents=True, exist_ok=True)
+        (root / "labels" / split).mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _labels(root: Path):
+    for label in sorted((root / "labels").rglob("*.txt")):
+        image = root / "images" / label.parent.name / f"{label.stem}.png"
+        yield image, [ln.split() for ln in label.read_text().splitlines()]
+
+
+def _ink_bbox(img: Image.Image):
+    a = np.asarray(img) < 128
+    ys, xs = np.nonzero(a)
+    return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+
+
+@pytest.mark.parametrize("side", ["top", "bottom", "left", "right"])
+@pytest.mark.parametrize("mirror", [False, True])
+def test_turning_a_piece_moves_its_boxes_with_the_drawing(side, mirror):
+    img = Image.new("L", (60, 30), 255)
+    ImageDraw.Draw(img).rectangle((5, 3, 20, 12), fill=0)  # an off-centre object, so every turn moves it
+    piece = sf.orient(sf.Piece(img, [("desk", (5, 3, 21, 13))]), side, mirror)
+    assert piece.boxes[0][1] == pytest.approx(_ink_bbox(piece.image))
+
+
+def test_text_is_never_mirrored():
+    piece = sf.Piece(Image.new("L", (10, 10), 255), [], mirrorable=False)
+    piece.image.putpixel((1, 1), 0)
+    assert np.asarray(sf.orient(piece, "top", True).image)[1, 1] == 0
+
+
+def test_generated_plans_label_what_they_draw(tmp_path):
+    out = _dirs(tmp_path)
+    total = Counter()
+    for i in range(12):
+        total += sf.make_one(i, str(out), 7, None, 0.0, [], 0.0, 640)
+    assert set(sf.NEW) <= set(total)  # all five new classes show up
+    assert not set(total) - {"bed", "chair", "desk", "table", "closet", "fridge", "dresser", "nightstand", "bookshelf"}
+    assert not list((out / "images" / "test").iterdir())  # the test split stays real
+    for image, lines in _labels(out):
+        img = np.asarray(Image.open(image).convert("L"))
+        h, w = img.shape
+        for cls, cx, cy, bw, bh in lines:
+            cx, cy, bw, bh = float(cx) * w, float(cy) * h, float(bw) * w, float(bh) * h
+            assert 0 <= cx - bw / 2 and cx + bw / 2 <= w + 1 and 0 <= cy - bh / 2 and cy + bh / 2 <= h + 1
+            # a box fits its drawing: the ink inside it reaches all four sides (2 px of slack for line widths)
+            x0, y0, x1, y1 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
+            cx0, cy0 = max(0, round(x0) - 2), max(0, round(y0) - 2)
+            ix0, iy0, ix1, iy1 = _ink_bbox(Image.fromarray(img[cy0 : round(y1) + 2, cx0 : round(x1) + 2]))
+            assert (ix0 + cx0, iy0 + cy0, ix1 + cx0, iy1 + cy0) == pytest.approx((x0, y0, x1, y1), abs=3), (
+                image.name, sf.CLASSES[int(cls)])  # fmt: skip
+
+
+def test_same_seed_same_plan(tmp_path):
+    a, b = _dirs(tmp_path / "a"), _dirs(tmp_path / "b")
+    sf.make_one(3, str(a), 1, None, 0.0, [], 0.0, 512)
+    sf.make_one(3, str(b), 1, None, 0.0, [], 0.0, 512)
+    (la,), (lb,) = list(_labels(a)), list(_labels(b))
+    assert la[1] == lb[1]
+
+
+def test_svg_symbols_are_used_with_their_own_boxes(tmp_path):
+    symbols = tmp_path / "symbols"
+    symbols.mkdir()
+    (symbols / "desk.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="140" viewBox="0 0 150 140">'
+        '<path d="M5 5H145V70H5Z" stroke="#2B1D18" stroke-width="2.5" fill="none"/>'
+        '<path d="M53 100A22 22 0 1 0 97 100A22 22 0 1 0 53 100Z" stroke="#2B1D18" stroke-width="2" fill="none"/></svg>'
+    )
+    pen = sf.Pen(random.Random(0), 100)  # 100 px/m: 1 SVG unit (1 cm) = 1 px
+    piece = sf.Symbols(symbols).piece("desk", pen)
+    assert dict(piece.boxes) == {"desk": (5, 5, 145, 70), "chair": (50, 78, 100, 130)}
+    assert piece.image.size == (150, 140)
+
+
+def test_furniture_is_pasted_only_into_empty_parts_of_real_plans(tmp_path):
+    bg = _dirs(tmp_path / "bg")
+    img = Image.new("L", (800, 600), 255)
+    ImageDraw.Draw(img).rectangle((0, 0, 399, 599), fill=0)  # left half is all ink: nothing may go there
+    img.save(bg / "images" / "train" / "plan.png")
+    (bg / "labels" / "train" / "plan.txt").write_text("0 0.25 0.5 0.1 0.1\n")
+    out = _dirs(tmp_path / "out")
+    for i in range(5):
+        sf.make_one(i, str(out), 0, None, 0.0, [str(bg / "images" / "train" / "plan.png")], 1.0, 640)
+    found = list(_labels(out))
+    assert found
+    for _, lines in found:
+        assert lines[0] == ["0", "0.250000", "0.500000", "0.100000", "0.100000"]  # the plan's own label is kept
+        for _, cx, _, bw, _ in lines[1:]:
+            assert float(cx) - float(bw) / 2 >= 0.5  # new furniture only on the empty right half

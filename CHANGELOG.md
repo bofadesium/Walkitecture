@@ -2,6 +2,75 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-19 — Furniture models: all public domain, true proportions, more variants
+
+- **Every furniture model is now public domain (CC0)**, with its author and source listed in
+  `frontend/public/furniture/CREDITS.md`. Seven models whose licence we couldn't confirm were replaced: the desk,
+  the sideboard, both tables, the bookshelf and the filing cabinet now come from Kenney's Furniture Kit or are
+  made in this repo (`backend/scripts/make_furniture_models.py` builds the round table and the filing cabinet).
+- **The kitchen sink is a sink.** It used to be a stove and sink on a metal table. It is now a kitchen unit with a
+  sink, and small sinks (or blocks named lavabo, basin, vanity) get a bathroom wash basin.
+- **New variants:** coffee table (shallow tables 0.8–1.4 m long), narrow bookcase, wash basin, filing cabinet for
+  small unnamed cabinets. Showers are a square glass cabin: the round one was picked whenever a tray had a drain
+  circle, which every tray has.
+- **Nothing squashed or stretched.** Each model's typical size now keeps the model's own proportions (chairs,
+  armchairs, beds, toilets and dressers were up to 1.75x off). A test checks every model stays within 25%.
+- **Every detector class** (the 16 classes of the image detector) gets a model from its box alone, with no block
+  name; a test checks this for small to large boxes.
+- **Old plans still work.** Plans saved with a retired model draw its replacement, and every plan gets the
+  corrected heights.
+- Re-exported the scene fixtures. Merged main (picture and PDF uploads, the furniture detector): 449 backend
+  tests pass, including the real example drawings and detected furniture from pictures, and all 26 models
+  load in the viewer's furniture library with no errors.
+- Still open: the door leaf (`door_by_wesley_thompson.glb`, not furniture) has no confirmed licence yet.
+
+## 2026-12-19 — PICO VR and MR: comfort and fixes
+
+- **Comfort vignette.** While the left stick moves you in the headset, the edges of the view darken, which keeps
+  motion sickness down; it clears as soon as you stop. Click the left stick to turn it off or on (remembered).
+- **Seated players no longer float up.** The headset's collision body reached the floor when your head was low
+  (sitting, or a shorter person), and every step pushed you a little higher. It now fits your real head height.
+- **The tabletop model stands on a table.** A / X used to show the model floating in the sky; it now sits on a round
+  table, and in VR there is a floor under your feet.
+- **Leaving from the tabletop** puts the walker back where you stood at life size, not at the start of the plan.
+- **Doors in the headset:** pointing the trigger into an open doorway closes the door, as on the desktop.
+- **Performance:** the controller lasers no longer test every triangle of every furniture model each frame (only
+  simple boxes), and fixed foveation is on where the headset supports it.
+- **Eye level presets.** A new **Eye level** picker in the viewer: see the plan as an average woman (161 cm) or an
+  average man (175 cm) (U.S. adult averages, CDC), or any custom height. It works on the desktop and in VR; mixed
+  reality keeps your real height so the building stays on your floor.
+- **Ready for the PICO Emulator.** `npm run pico` starts the emulator, the dev server and the port forwarding, and
+  opens the plan in PICO Browser. Inside VR / MR the keyboard works too: WASD walk, arrows turn, E doors,
+  T tabletop, V vignette, H height, Esc leaves, so no controllers are needed.
+- The emulated headset test (`npm run e2e:xr`) checks all of the above.
+- Merged the latest main (picture and PDF uploads, furniture detector, backend docstrings) into this work; no
+  overlapping code.
+
+## 2026-12-19 — Furniture detector: training data for desks, dressers, nightstands, bookshelves and fridges
+
+- **Synthetic floor plans** (`detector/synth_furniture.py`): draws small apartments (rooms, walls, doors, room
+  names, dimensions) furnished with desks and their chairs, dressers, nightstands beside beds, bookshelves and
+  fridges in kitchen counters, in the usual plan symbols and many variants, at real sizes. Every piece of
+  furniture it draws is labeled. It can also use the JotJam plan symbols, and paste furniture into empty parts
+  of real FloorPlanCAD pages. Output goes only to training and validation, so the test score stays on real plans.
+  3,000 plans take about a minute on 4 cores.
+- **Importer for labeled datasets** (`detector/yolo_import.py`): brings in YOLO exports such as Roboflow
+  Universe datasets, matches their class names to ours ("Study Table" is a desk, "Refrigerator" a fridge,
+  "Bedside drawer" a nightstand), leaves out doors, walls and room names, and records each dataset's license
+  and credit in `sources.jsonl`.
+- **README:** how to use both, and the floor plan datasets found with these classes, with their licenses.
+- Tested: 21 detector tests pass, including a check that every box fits the drawing it labels.
+- Merged the latest detector work (backend inference, champion picked by validation score, picture and PDF uploads) into this branch.
+
+## 2026-12-19 — Backend code documented
+
+- **About 190 backend functions and classes now say what they do.** Short docstrings were added across the
+  geometry helpers, the furniture and room checks (`guardrails.py`), the edit engine, the DXF parser, the image
+  reader, plan storage, door swings, the 3D scene builder, the AI reviewer, the chat interpreter and the API
+  error handlers. One commit per function, so each is easy to review. No behaviour changed.
+- The API schema classes were left alone on purpose: their docstrings would change `contracts/openapi.json`.
+- Tested: 340 backend tests pass (41 database and DWG tests skipped here); ruff lint and format are clean.
+
 ## 2026-12-19 — Upload a picture or PDF of a floor plan
 
 - **Uploads now take PDFs and pictures** (PNG, JPEG, WebP) as well as DWG and DXF. The upload page, its file
@@ -99,6 +168,9 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - The headset test (`npm run e2e:xr`) now also checks the onboarding card.
 - Brought in the latest main (picture and PDF uploads, furniture detector). Both `.gitignore` blocks and all
   changelog entries are kept. The headset test still passes after the merge.
+- Merged main again, this time with the VR/MR comfort and height work: the onboarding card, hand pinch and sounds now
+  sit alongside the comfort vignette, the tabletop stand, keyboard controls in the headset and height presets. The
+  card also mentions the stick click for the vignette. The full headset test passes.
 
 ## 2026-12-17 — Walkitecture as an installable PICO app (APK)
 

@@ -5,8 +5,13 @@
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
 // Checks: Enter VR / Enter MR buttons, thumbstick walking at walking speed, walls stop you, snap turn, trigger opens
-// a door within reach only, A toggles the tabletop model, B leaves, MR shows passthrough (no sky, no ceiling),
-// the onboarding card shows in front of you on entering and goes away once you walk.
+// a door within reach only, A toggles the tabletop model (on a table), B leaves, MR shows passthrough (no sky, no
+// ceiling). Comfort: the vignette darkens the edges only while the stick moves you, and a left-stick click turns it
+// off; a seated player (head at 1.1 m) walks without floating up; leaving from the tabletop puts the walker back
+// where you stood; the controller lasers skip furniture models (boxes only). Keyboard in the headset (for the PICO
+// Emulator): W walks, arrows turn, T tabletop, V vignette, Esc leaves. Height presets (average woman / man) on the
+// desktop and in VR, H cycles them in the headset, MR keeps your real height. The onboarding card shows in front
+// of you on entering and goes away once you walk.
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { build } from "vite";
@@ -79,6 +84,8 @@ const state = () =>
       clearAlpha: scene.clearColor.a,
       sky: visible("sky"),
       ceiling: visible("ceiling"),
+      vignette: viewer.xr.comfort.vignette,
+      table: viewer.xr.comfort.table,
     };
   });
 const stick = (hand, x, y) => page.evaluate((h, a, b) => window.__xrDevice.controllers[h].updateAxes("thumbstick", a, b), hand, x, y);
@@ -93,6 +100,11 @@ const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 try {
   await page.goto(`${base}/viewer?fixture=call-center-offices`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.__viewer?.scene?.meshes?.length, { timeout: 60000 });
+
+  const spawn = await page.evaluate(() => ({
+    position: window.__viewer.cameras.walker.position.asArray(),
+    rotation: window.__viewer.cameras.walker.rotation.asArray(),
+  }));
 
   // VR: enter where the walker stands
   await clickButton("Enter VR");
@@ -109,10 +121,25 @@ try {
   await shot("xr-00-guide");
   log(`onboarding card ${guide.ahead?.toFixed(2)} m ahead`);
 
+  check(start.vignette === 0 && start.status?.vignette === true, `vignette at rest: ${JSON.stringify(start)}`);
+  const laser = await page.evaluate(() => {
+    const viewer = window.__viewer;
+    const predicate = viewer.xr.helper.pointerSelection.raySelectionPredicate;
+    const meshes = viewer.scene.meshes;
+    const part = meshes.find((m) => m.metadata?.kind === "furniture" && !m.name.endsWith(":collider") && m.isPickable);
+    const collider = meshes.find((m) => m.metadata?.kind === "furniture" && m.name.endsWith(":collider"));
+    const doorway = meshes.find((m) => m.name.endsWith(":doorway"));
+    const wall = meshes.find((m) => m.metadata?.kind === "wall");
+    return { part: part ? predicate(part) : null, collider: predicate(collider), doorway: predicate(doorway), wall: predicate(wall) };
+  });
+  check(laser.part === false && laser.collider && laser.doorway && laser.wall, `laser targets: ${JSON.stringify(laser)}`);
+
   // Walk: left stick forward for 1 s (about 1.4 m/s), then on into a wall, which must stop you
   await stick("left", 0, -1);
   await sleep(1000);
   const walked = await state();
+  check(walked.vignette > 0.9, `comfort vignette while walking: ${walked.vignette}`);
+  await shot("xr-01-vr-walk-vignette");
   const speed = flat(walked.position, start.position);
   check(speed > 0.7 && speed < 2.5, `walking speed ${speed.toFixed(2)} m/s`);
   await sleep(10000);
@@ -123,7 +150,9 @@ try {
   check(Math.abs(stopped.position[1] - start.position[1]) < 0.01, "head height changed while walking");
   log(`walked ${speed.toFixed(2)} m/s; stopped by walls after ${reached.toFixed(2)} m`);
   check(!(await page.evaluate(() => window.__viewer.xr.guideShowing)), "onboarding card still showing after walking away");
-  await shot("xr-01-vr-walk");
+  await sleep(600);
+  check((await state()).vignette === 0, "vignette still shown after stopping");
+  await shot("xr-01-vr-stopped");
 
   // Snap turn: right stick right = 30° right, the head stays in place
   await stick("right", 1, 0);
@@ -158,12 +187,15 @@ try {
   // A: tabletop model at table height in front of you; A again: back where you stood
   await press("right", "a-button");
   const table = await state();
-  check(table.status?.tabletop && table.scale > 1 && !table.ceiling && !table.sky, `tabletop: ${JSON.stringify(table)}`);
+  check(table.status?.tabletop && table.scale > 1 && !table.ceiling && !table.sky && table.table, `tabletop: ${JSON.stringify(table)}`);
   check(await page.evaluate(() => window.__viewer.xr.guideShowing), "no tabletop hint card");
   await shot("xr-02-tabletop");
   await press("right", "a-button");
   const back = await state();
-  check(!back.status?.tabletop && back.scale === 1 && flat(back.position, turned.position) < 0.05, `back to life size: ${JSON.stringify(back)}`);
+  check(
+    !back.status?.tabletop && back.scale === 1 && !back.table && flat(back.position, turned.position) < 0.05,
+    `back to life size: ${JSON.stringify(back)}`,
+  );
   log(`tabletop at 1:${table.scale.toFixed(0)}, back to life size where you stood`);
 
   // B: leave; the walker continues from where the headset walked to
@@ -187,6 +219,127 @@ try {
   const after = await state();
   check(after.clearAlpha === 1 && after.sky === true, "sky not restored after MR");
   log("MR: passthrough, no sky or ceiling; sky restored after exit");
+
+  // Leaving from the tabletop model: the walker continues where you stood at life size, not at the start
+  await clickButton("Enter VR");
+  await page.waitForFunction(() => window.__viewer.xr.current?.mode === "vr", { timeout: 30000 });
+  await sleep(1000);
+  const lifeSize = await state();
+  await press("right", "a-button");
+  check((await state()).status?.tabletop, "tabletop before leaving");
+  await press("right", "b-button");
+  await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
+  await sleep(300);
+  const leftFrom = await page.evaluate(() => window.__viewer.cameras.walker.position.asArray());
+  check(flat(leftFrom, lifeSize.position) < 0.05, `walker after leaving the tabletop: ${leftFrom} vs ${lifeSize.position}`);
+  check(!(await state()).table, "table left behind after exit");
+  log("left from the tabletop model: the walker continues where you stood");
+
+  // Seated (head at 1.1 m): walking keeps the head height (the body never reaches the floor); the left-stick
+  // click turns the vignette off and on
+  await page.evaluate(({ position, rotation }) => {
+    window.__viewer.cameras.walker.position.fromArray(position);
+    window.__viewer.cameras.walker.rotation.fromArray(rotation);
+    window.__xrDevice.position.set(0, 1.1, 0);
+  }, spawn);
+  await clickButton("Enter VR");
+  await page.waitForFunction(() => window.__viewer.xr.current?.mode === "vr", { timeout: 30000 });
+  await sleep(1000);
+  const seated = await state();
+  await press("left", "thumbstick");
+  check((await state()).status?.vignette === false, "left-stick click did not turn the vignette off");
+  await stick("left", 0, -1);
+  await sleep(1000);
+  const seatedWalk = await state();
+  await stick("left", 0, 0);
+  check(flat(seatedWalk.position, seated.position) > 0.7, `seated walk: ${flat(seatedWalk.position, seated.position).toFixed(2)} m`);
+  check(
+    Math.abs(seatedWalk.position[1] - seated.position[1]) < 0.01,
+    `seated head height drifted: ${seated.position[1].toFixed(2)} -> ${seatedWalk.position[1].toFixed(2)}`,
+  );
+  check(seatedWalk.vignette === 0, `vignette shown although turned off: ${seatedWalk.vignette}`);
+  await press("left", "thumbstick");
+  check((await state()).status?.vignette === true, "left-stick click did not turn the vignette back on");
+  await page.evaluate(() => window.__viewer.xr.exit());
+  await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
+  log(`seated at ${seated.position[1].toFixed(2)} m: walked at a steady height; stick click toggles the vignette`);
+
+  // Keyboard in the headset (PICO Emulator): W walks, → snap-turns, T tabletop and back, V vignette, Esc leaves
+  await page.evaluate(({ position, rotation }) => {
+    window.__viewer.cameras.walker.position.fromArray(position);
+    window.__viewer.cameras.walker.rotation.fromArray(rotation);
+    window.__xrDevice.position.set(0, 1.6, 0);
+  }, spawn);
+  await clickButton("Enter VR");
+  await page.waitForFunction(() => window.__viewer.xr.current?.mode === "vr", { timeout: 30000 });
+  await sleep(1000);
+  const k0 = await state();
+  await page.keyboard.down("KeyW");
+  await sleep(1000);
+  const k1 = await state();
+  await page.keyboard.up("KeyW");
+  check(flat(k1.position, k0.position) > 0.7, `keyboard walk: ${flat(k1.position, k0.position).toFixed(2)} m`);
+  check(k1.vignette > 0.9, `vignette while walking with the keyboard: ${k1.vignette}`);
+  await page.keyboard.press("ArrowRight");
+  await sleep(300);
+  const k2 = await state();
+  const kTurn = ((k2.yaw - k1.yaw + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  check(Math.abs(kTurn - Math.PI / 6) < 0.05, `keyboard snap turn ${((kTurn * 180) / Math.PI).toFixed(1)}°`);
+  await page.keyboard.press("KeyT");
+  await sleep(500);
+  const k3 = await state();
+  check(k3.status?.tabletop && k3.table && k3.status?.mode === "vr", `keyboard tabletop: ${JSON.stringify(k3.status)}`);
+  await page.keyboard.press("KeyT");
+  await sleep(500);
+  check(!(await state()).status?.tabletop, "T did not go back to life size");
+  await page.keyboard.press("KeyV");
+  check((await state()).status?.vignette === false, "V did not turn the vignette off");
+  await page.keyboard.press("KeyV");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
+  check(await page.evaluate(() => window.__viewer.cameras.mode === "first-person"), "left VR in the top-down view");
+  log("keyboard: W walks, → turns, T tabletop, V vignette, Esc leaves");
+
+  // Height presets: the desktop walker's eyes move to the average man's (1.75 m tall: eyes 1.63 m), feet on the
+  // floor; in VR the average woman's eyes (1.613 m: 1.493 m) although the real head is at 1.6 m; H cycles presets
+  const walkerY = () => page.evaluate(() => window.__viewer.cameras.walker.position.y);
+  await page.select('select[aria-label="Walker height"]', "man");
+  await sleep(1500);
+  const manEyes = await walkerY();
+  check(Math.abs(manEyes - 1.63) < 0.03, `average man's eye level on the desktop: ${manEyes.toFixed(3)}`);
+  await page.select('select[aria-label="Walker height"]', "woman");
+  await sleep(1500);
+  const womanEyes = await walkerY();
+  check(Math.abs(womanEyes - 1.493) < 0.03, `average woman's eye level on the desktop: ${womanEyes.toFixed(3)}`);
+  await clickButton("Enter VR");
+  await page.waitForFunction(() => window.__viewer.xr.current?.mode === "vr", { timeout: 30000 });
+  await sleep(1000);
+  const vrWoman = await state();
+  check(Math.abs(vrWoman.position[1] - 1.493) < 0.01, `average woman's eye level in VR: ${vrWoman.position[1].toFixed(3)}`);
+  await page.keyboard.press("KeyH");
+  await sleep(500);
+  const vrMan = await state();
+  check(Math.abs(vrMan.position[1] - 1.63) < 0.01, `H to the average man in VR: ${vrMan.position[1].toFixed(3)}`);
+  await shot("xr-04-vr-height-man");
+  await page.keyboard.press("KeyH");
+  await sleep(500);
+  const vrOwn = await state();
+  check(Math.abs(vrOwn.position[1] - 1.6) < 0.01, `H back to your own height in VR: ${vrOwn.position[1].toFixed(3)}`);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
+  await sleep(500);
+  const ownEyes = await walkerY();
+  check(Math.abs(ownEyes - 1.709) < 0.03, `default eye level on the desktop after VR: ${ownEyes.toFixed(3)}`);
+  await clickButton("Enter MR");
+  await page.waitForFunction(() => window.__viewer.xr.current?.mode === "mr", { timeout: 30000 });
+  await page.evaluate(() => window.__viewer.setPersonHeight(1.75));
+  await sleep(1000);
+  const mrHeight = await state();
+  check(Math.abs(mrHeight.position[1] - 1.6) < 0.01, `MR must keep your real height: ${mrHeight.position[1].toFixed(3)}`);
+  await page.evaluate(() => window.__viewer.setPersonHeight(null));
+  await page.evaluate(() => window.__viewer.xr.exit());
+  await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
+  log(`height: man ${manEyes.toFixed(2)} m / woman ${womanEyes.toFixed(2)} m eyes on the desktop and in VR; MR stays real`);
 } catch (error) {
   problems.push(`FAILED: ${error.message}`);
 } finally {

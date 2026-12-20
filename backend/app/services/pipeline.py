@@ -39,6 +39,10 @@ MIN_WALL_SHARE = 0.3  # the AI's layer roles are rejected if they keep fewer wal
 
 @dataclass
 class Built:
+    """Everything building a plan produced: the drawing, the parse result or error, the options used and the
+    check report.
+    """
+
     drawing: dict | None
     result: ParseResult | None  # None when the drawing could not be turned into a building
     error: ParseError | None
@@ -47,10 +51,12 @@ class Built:
 
 
 async def _no_stage(_: str) -> None:
+    """Stage callback that reports nothing (for callers without progress updates)."""
     return None
 
 
 async def _read(dxf: bytes, options: ParseOptions, settings: Settings) -> tuple[dict, ParseResult | ParseError]:
+    """Read and parse a DXF in a worker; read errors become ParseError."""
     try:
         return await workers.read_drawing(dxf, layer_patterns(settings, options), options, settings)
     except DrawingReadError as exc:
@@ -58,6 +64,7 @@ async def _read(dxf: bytes, options: ParseOptions, settings: Settings) -> tuple[
 
 
 def _walls(outcome: ParseResult | ParseError) -> int:
+    """Number of walls a parse found (0 for a failed parse)."""
     return len(outcome.building.walls) if isinstance(outcome, ParseResult) else 0
 
 
@@ -145,6 +152,7 @@ class _AiRun:
         self.failures = 0
 
     def failed(self, step: str, exc: Exception) -> None:
+        """Record that an AI step failed, so the rule-based result is used and the report says so."""
         self.failures += 1
         if isinstance(exc, LLMUnavailable):
             logger.warning("AI %s failed: %s", step, exc)
@@ -185,6 +193,7 @@ def _parse_image(gray, options: ParseOptions, settings: Settings, pixels_per_met
 
 
 def _render_image_pair(gray, building, stats: dict) -> tuple[bytes, bytes] | None:
+    """The source picture and the model, both cropped to the walls, as PNGs for the review; None without walls."""
     crop = plan_images._crop(building)
     if crop is None:
         return None

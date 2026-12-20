@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ViewMode } from "./cameras";
 import { type DoorFocus, Viewer } from "./engine";
+import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetOf } from "./height";
 import type { MeshMeta, SceneResponse } from "./types";
 import { detectXrSupport, type XrMode, type XrStatus, type XrSupport } from "./xr";
 
@@ -39,12 +40,18 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
   const [xrSupport, setXrSupport] = useState<XrSupport>({ vr: false, mr: false });
   const [xr, setXr] = useState<XrStatus | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  /** The height picker shows the slider: a custom height, or "Custom…" just picked. */
+  const [customHeight, setCustomHeight] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
     const viewer = new Viewer(canvas);
     viewerRef.current = viewer;
     viewer.onDoorFocus = setDoor;
+    viewer.onHeightChange = setHeight;
+    setHeight(viewer.personHeight);
+    setCustomHeight(viewer.personHeight !== null && !presetOf(viewer.personHeight));
     viewer.xr.onChange = (status) => {
       setXr(status);
       setMode(viewer.cameras.mode);
@@ -62,7 +69,8 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      if (event.code === "KeyT") setMode(viewer.toggleMode());
+      // In the headset T is the tabletop model (XrSession's own keys), not the top-down view.
+      if (event.code === "KeyT" && !viewer.xr.current) setMode(viewer.toggleMode());
       if (event.code === "KeyE" && !event.repeat) viewer.toggleDoor();
       if (event.code === "KeyM" && !event.repeat) viewer.sounds.muted = !viewer.sounds.muted;
     };
@@ -120,6 +128,19 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
     });
   };
 
+  const pickHeight = (value: string) => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    if (value === "custom") {
+      setCustomHeight(true);
+      viewer.setPersonHeight(clampHeight(height ?? 1.7));
+      return;
+    }
+    setCustomHeight(false);
+    viewer.setPersonHeight(HEIGHT_PRESETS.find((preset) => preset.id === value)?.height ?? null);
+  };
+  const heightChoice = customHeight || (height !== null && !presetOf(height)) ? "custom" : (presetOf(height)?.id ?? "default");
+
   const stats = scene
     ? `${scene.model.walls?.length ?? 0} walls · ${scene.model.rooms?.length ?? 0} rooms · ${scene.model.furniture?.length ?? 0} furniture`
     : "Loading…";
@@ -164,10 +185,39 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
             </button>
           )}
         </div>
+        <div className="row height-picker">
+          <label>
+            Eye level
+            <select value={heightChoice} onChange={(event) => pickHeight(event.target.value)} aria-label="Walker height">
+              {HEIGHT_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+              <option value="custom">Custom height…</option>
+            </select>
+          </label>
+          {heightChoice === "custom" && height !== null && (
+            <label>
+              <input
+                type="range"
+                min={MIN_HEIGHT}
+                max={MAX_HEIGHT}
+                step={0.01}
+                value={height}
+                onChange={(event) => viewerRef.current?.setPersonHeight(clampHeight(Number(event.target.value)))}
+                aria-label="Custom height"
+              />{" "}
+              {formatHeight(height)}
+            </label>
+          )}
+        </div>
         {(xrSupport.vr || xrSupport.mr) && !xr && (
           <div className="hud-help">
             Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
-            B / Y exits
+            B / Y exits · click the left stick to turn the comfort vignette off or on. Keyboard in the headset (PICO
+            Emulator): WASD walk · Shift runs · ← → turn · E door · T tabletop · V vignette · H height · Esc exits. Mixed
+            reality always uses your real height
           </div>
         )}
         {xrError && (

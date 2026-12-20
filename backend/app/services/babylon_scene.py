@@ -30,7 +30,7 @@ from app.schemas.babylon import (
     Vec3,
 )
 from app.schemas.building import Building, FurnitureItem, Opening, Point2, Wall
-from app.services.furniture_catalog import CATALOG, FURNITURE_URL_PREFIX
+from app.services.furniture_catalog import FURNITURE_URL_PREFIX, model_by_file
 from app.services.geometry import SegmentGrid, add, dot, point_segment_distance, scale, sub, unit
 
 BODY_HEIGHT = 6 * 0.3048  # the walker is 6 ft tall
@@ -56,22 +56,29 @@ MATERIALS = {
     "boundary": MaterialSpec(color="#2580BB", texture=BACKDROP_URL),
     "sky": MaterialSpec(color="#5B93B5", texture=SKY_URL),
 }
-_MODELS = {m.file: m for m in CATALOG}
 
 
 def _r(value: float) -> float:
+    """Value rounded to 0.1 mm, with -0.0 turned into 0.0 for stable JSON."""
     return round(value, 4) + 0.0
 
 
 def _angle(value: float) -> float:
+    """Angle in radians rounded to 6 decimals, with -0.0 turned into 0.0."""
     return round(value, 6) + 0.0
 
 
 def _v(x: float, y: float, z: float) -> Vec3:
+    """Rounded 3D vector (see `_r`)."""
     return (_r(x), _r(y), _r(z))
 
 
 def build_scene(building: Building) -> BabylonScene:
+    """Turn a building into the Babylon scene the viewer renders.
+
+    Plan (x, y) becomes Babylon (x, z), with y up. The scene holds wall, floor, ceiling and map-edge
+    boxes, the openings with their door leaves, furniture models, room labels and the start camera.
+    """
     meshes: list[BoxMesh] = []
     openings: list[OpeningSpec] = []
     for wall, span in zip(building.walls, wall_spans(building.walls), strict=True):
@@ -230,6 +237,7 @@ def wall_spans(walls: list[Wall]) -> list[tuple[float, float]]:
 
 
 def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], list[OpeningSpec]]:
+    """Boxes for one wall over `span` (its rendered extent), split around its openings, plus the openings."""
     length = wall.length
     if length <= 0:
         return [], []
@@ -238,6 +246,7 @@ def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], 
     t, h = wall.thickness, wall.height
 
     def box(kind: str, index: int, s0: float, s1: float, y0: float, y1: float, depth: float, opening=None) -> BoxMesh:
+        """One box of the wall from s0 to s1 along it and y0 to y1 up, `depth` thick."""
         mid = (s0 + s1) / 2
         x, z = wall.start[0] + dx * mid, wall.start[1] + dz * mid
         return BoxMesh(
@@ -264,6 +273,7 @@ def _wall_meshes(wall: Wall, span: tuple[float, float]) -> tuple[list[BoxMesh], 
 
 
 def _opening_meshes(box, opening: Opening, a: float, b: float, h: float, t: float) -> list[BoxMesh]:
+    """The header above an opening and, for windows, the sill below and the glass between."""
     top = min(opening.sill_height + opening.height, h)
     meshes = []
     if h - top > 1e-3:
@@ -278,6 +288,7 @@ def _opening_meshes(box, opening: Opening, a: float, b: float, h: float, t: floa
 
 
 def _opening_spec(wall: Wall, opening: Opening, a: float, b: float, rotation: float, dx: float, dz: float):
+    """Where an opening sits in the scene, for the viewer's door leaves and selection."""
     mid = (a + b) / 2
     return OpeningSpec(
         id=opening.id,
@@ -295,13 +306,17 @@ def _opening_spec(wall: Wall, opening: Opening, a: float, b: float, rotation: fl
 
 
 def _furniture_spec(item: FurnitureItem) -> FurnitureSpec | None:
-    model = _MODELS.get(item.model)
+    """How to load and place a furniture item's model (scale, rotation, offset), or None for unknown models."""
+    model = model_by_file(item.model)
     if model is None:
         return None
     nx, ny, nz = model.native_size
     width, depth = rendered_footprint(item)
     sideways = model.front in ("+x", "-x")  # the model's width runs along its local z
-    sx, sy, sz = (depth / nx, item.height / ny, width / nz) if sideways else (width / nx, item.height / ny, depth / nz)
+    # Height is the library's (it keeps the model's own proportions), not item.height: plans saved before
+    # a model's real_size was corrected get the corrected height too.
+    height = model.real_size[1]
+    sx, sy, sz = (depth / nx, height / ny, width / nz) if sideways else (width / nx, height / ny, depth / nz)
     fx, fz = item.facing
     # RotationY maps local +z to (sin a, cos a); turn the model's own front (FRONT_ANGLE) onto `facing`.
     theta = math.atan2(fx, fz) - FRONT_ANGLE[model.front]
@@ -316,8 +331,8 @@ def _furniture_spec(item: FurnitureItem) -> FurnitureSpec | None:
     return FurnitureSpec(
         id=item.id,
         category=item.category,
-        model=item.model,
-        url=FURNITURE_URL_PREFIX + item.model,
+        model=model.file,
+        url=FURNITURE_URL_PREFIX + model.file,
         position=_v(px - rx, -bottom, pz - rz),
         rotation_y=_angle(theta),
         scaling=_v(sx, sy, sz),
@@ -345,7 +360,7 @@ def rendered_footprint(item: FurnitureItem) -> tuple[float, float]:
     Idempotent: a footprint this function returned is returned unchanged, so guardrails can store
     rendered sizes in the model.
     """
-    model = _MODELS.get(item.model)
+    model = model_by_file(item.model)
     if model is None:
         return item.width, item.depth
     real_w, _, real_d = model.real_size

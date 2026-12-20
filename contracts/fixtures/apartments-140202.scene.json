@@ -572,7 +572,7 @@
   ],
   "furniture": [
    {
-    "id": "furniture_1",
+    "id": "furniture_2",
     "category": "toilet",
     "model": "toilet_by_quaternius.glb",
     "sourceBlock": "WC1",
@@ -591,9 +591,9 @@
     "drawn": null
    },
    {
-    "id": "furniture_2",
+    "id": "furniture_3",
     "category": "shower",
-    "model": "shower_round_by_kenney.glb",
+    "model": "shower_by_kenney.glb",
     "sourceBlock": "DUCHA LARGA",
     "matchedBy": "block_name",
     "position": [
@@ -610,7 +610,7 @@
     "drawn": null
    },
    {
-    "id": "furniture_3",
+    "id": "furniture_4",
     "category": "toilet",
     "model": "toilet_by_quaternius.glb",
     "sourceBlock": "WC1",
@@ -629,7 +629,7 @@
     "drawn": null
    },
    {
-    "id": "furniture_4",
+    "id": "furniture_6",
     "category": "bed",
     "model": "bed_king_by_quaternius.glb",
     "sourceBlock": "CAMA180 90 CON PERSONA 1",
@@ -644,13 +644,13 @@
     ],
     "width": 1.4028,
     "depth": 1.8,
-    "height": 0.6,
+    "height": 0.65,
     "drawn": null
    },
    {
-    "id": "furniture_5",
+    "id": "furniture_7",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
     "sourceBlock": "ESCRITORIO JUVENIL",
     "matchedBy": "block_name",
     "position": [
@@ -663,11 +663,11 @@
     ],
     "width": 1.2,
     "depth": 1.1882,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
-    "id": "furniture_6",
+    "id": "furniture_8",
     "category": "bed",
     "model": "bed_king_by_quaternius.glb",
     "sourceBlock": "camamatrimnueva",
@@ -682,11 +682,11 @@
     ],
     "width": 1.9,
     "depth": 2.4581,
-    "height": 0.6,
+    "height": 0.65,
     "drawn": null
    },
    {
-    "id": "furniture_7",
+    "id": "furniture_9",
     "category": "bed",
     "model": "bed_king_by_quaternius.glb",
     "sourceBlock": "CAMA180 90",
@@ -701,11 +701,11 @@
     ],
     "width": 1.4028,
     "depth": 1.8,
-    "height": 0.6,
+    "height": 0.65,
     "drawn": null
    },
    {
-    "id": "furniture_8",
+    "id": "furniture_10",
     "category": "bed",
     "model": "bed_king_by_quaternius.glb",
     "sourceBlock": "CAMA180 90",
@@ -720,11 +720,11 @@
     ],
     "width": 1.4028,
     "depth": 1.8,
-    "height": 0.6,
+    "height": 0.65,
     "drawn": null
    },
    {
-    "id": "furniture_9",
+    "id": "furniture_11",
     "category": "closet",
     "model": "closet_by_quaternius.glb",
     "sourceBlock": "MUEBLE COMODIN",
@@ -743,9 +743,9 @@
     "drawn": null
    },
    {
-    "id": "furniture_10",
+    "id": "furniture_12",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
     "sourceBlock": "mesa centyro",
     "matchedBy": "block_name",
     "position": [
@@ -758,11 +758,11 @@
     ],
     "width": 1.17,
     "depth": 0.63,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
-    "id": "furniture_11",
+    "id": "furniture_13",
     "category": "sofa",
     "model": "couch_medium_by_quaternius.glb",
     "sourceBlock": "SOFA CON HOMBRE",
@@ -781,7 +781,7 @@
     "drawn": null
    },
    {
-    "id": "furniture_12",
+    "id": "furniture_14",
     "category": "sofa",
     "model": "couch_medium_by_quaternius.glb",
     "sourceBlock": "sofa con mujer",
@@ -807,9 +807,9 @@
     }
    },
    {
-    "id": "furniture_13",
+    "id": "furniture_15",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
     "sourceBlock": "mesita rincon con lampara",
     "matchedBy": "block_name",
     "position": [
@@ -822,13 +822,13 @@
     ],
     "width": 0.6008,
     "depth": 0.56,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": null
    },
    {
-    "id": "furniture_16",
+    "id": "furniture_18",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
     "sourceBlock": "nueva mesa comedor",
     "matchedBy": "block_name",
     "position": [
@@ -841,7 +841,7 @@
     ],
     "width": 2.0868,
     "depth": 1.4281,
-    "height": 0.75,
+    "height": 0.72,
     "drawn": {
      "position": [
       11.5574,
@@ -852,7 +852,7 @@
     }
    },
    {
-    "id": "furniture_17",
+    "id": "furniture_19",
     "category": "fridge",
     "model": "kitchen_fridge_quarternius.glb",
     "sourceBlock": "NEVERA",
@@ -871,9 +871,9 @@
     "drawn": null
    },
    {
-    "id": "furniture_18",
+    "id": "furniture_20",
     "category": "sink",
-    "model": "kitchen_sink_by_kay_lousberg.glb",
+    "model": "kitchen_sink_by_kenney.glb",
     "sourceBlock": "FREGADERO",
     "matchedBy": "block_name",
     "position": [
@@ -886,11 +886,11 @@
     ],
     "width": 0.8955,
     "depth": 0.5305,
-    "height": 0.9,
+    "height": 0.98,
     "drawn": null
    },
    {
-    "id": "furniture_19",
+    "id": "furniture_21",
     "category": "chair",
     "model": "chair_by_quaternius.glb",
     "sourceBlock": "SILL-01Z",
@@ -905,7 +905,7 @@
     ],
     "width": 0.3885,
     "depth": 0.3223,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": {
      "position": [
       8.7664,
@@ -916,7 +916,7 @@
     }
    },
    {
-    "id": "furniture_20",
+    "id": "furniture_22",
     "category": "chair",
     "model": "chair_by_quaternius.glb",
     "sourceBlock": "SILL-01Z",
@@ -931,7 +931,7 @@
     ],
     "width": 0.3885,
     "depth": 0.3223,
-    "height": 0.9,
+    "height": 1.0,
     "drawn": null
    }
   ]
@@ -2779,7 +2779,7 @@
   ],
   "furniture": [
    {
-    "id": "furniture_1",
+    "id": "furniture_2",
     "category": "toilet",
     "model": "toilet_by_quaternius.glb",
     "url": "/furniture/toilet_by_quaternius.glb",
@@ -2809,20 +2809,20 @@
     ]
    },
    {
-    "id": "furniture_2",
+    "id": "furniture_3",
     "category": "shower",
-    "model": "shower_round_by_kenney.glb",
-    "url": "/furniture/shower_round_by_kenney.glb",
+    "model": "shower_by_kenney.glb",
+    "url": "/furniture/shower_by_kenney.glb",
     "position": [
-     11.61,
+     12.81,
      0.0,
-     5.905
+     5.9325
     ],
-    "rotationY": 0.0,
+    "rotationY": 3.141593,
     "scaling": [
      2.1352,
      1.7367,
-     1.4235
+     1.3746
     ],
     "footprintCenter": [
      12.21,
@@ -2839,7 +2839,7 @@
     ]
    },
    {
-    "id": "furniture_3",
+    "id": "furniture_4",
     "category": "toilet",
     "model": "toilet_by_quaternius.glb",
     "url": "/furniture/toilet_by_quaternius.glb",
@@ -2869,19 +2869,19 @@
     ]
    },
    {
-    "id": "furniture_4",
+    "id": "furniture_6",
     "category": "bed",
     "model": "bed_king_by_quaternius.glb",
     "url": "/furniture/bed_king_by_quaternius.glb",
     "position": [
      1.38,
-     0.0002,
+     0.0003,
      0.9564
     ],
     "rotationY": 1.570796,
     "scaling": [
      0.4578,
-     0.4938,
+     0.535,
      0.4554
     ],
     "footprintCenter": [
@@ -2899,20 +2899,20 @@
     ]
    },
    {
-    "id": "furniture_5",
+    "id": "furniture_7",
     "category": "desk",
-    "model": "desk_by_creativetrio.glb",
-    "url": "/furniture/desk_by_creativetrio.glb",
+    "model": "desk_by_kenney.glb",
+    "url": "/furniture/desk_by_kenney.glb",
     "position": [
-     3.6472,
-     0.0009,
-     0.8376
+     3.9237,
+     0.0,
+     1.4068
     ],
     "rotationY": 0.0,
     "scaling": [
-     0.96,
-     1.7321,
-     1.9103
+     1.6349,
+     1.875,
+     3.0311
     ],
     "footprintCenter": [
      3.34,
@@ -2929,19 +2929,19 @@
     ]
    },
    {
-    "id": "furniture_6",
+    "id": "furniture_8",
     "category": "bed",
     "model": "bed_king_by_quaternius.glb",
     "url": "/furniture/bed_king_by_quaternius.glb",
     "position": [
      15.451,
-     0.0002,
+     0.0003,
      5.725
     ],
     "rotationY": -1.570796,
     "scaling": [
      0.6201,
-     0.4938,
+     0.535,
      0.6218
     ],
     "footprintCenter": [
@@ -2959,67 +2959,67 @@
     ]
    },
    {
-    "id": "furniture_7",
-    "category": "bed",
-    "model": "bed_king_by_quaternius.glb",
-    "url": "/furniture/bed_king_by_quaternius.glb",
-    "position": [
-     1.1814,
-     0.0002,
-     5.775
-    ],
-    "rotationY": 3.141593,
-    "scaling": [
-     0.4578,
-     0.4938,
-     0.4554
-    ],
-    "footprintCenter": [
-     1.1814,
-     0.0,
-     5.775
-    ],
-    "footprint": [
-     1.4028,
-     1.8
-    ],
-    "facing": [
-     0.0,
-     -1.0
-    ]
-   },
-   {
-    "id": "furniture_8",
-    "category": "bed",
-    "model": "bed_king_by_quaternius.glb",
-    "url": "/furniture/bed_king_by_quaternius.glb",
-    "position": [
-     2.6842,
-     0.0002,
-     5.775
-    ],
-    "rotationY": 3.141593,
-    "scaling": [
-     0.4578,
-     0.4938,
-     0.4554
-    ],
-    "footprintCenter": [
-     2.6842,
-     0.0,
-     5.775
-    ],
-    "footprint": [
-     1.4028,
-     1.8
-    ],
-    "facing": [
-     0.0,
-     -1.0
-    ]
-   },
-   {
     "id": "furniture_9",
+    "category": "bed",
+    "model": "bed_king_by_quaternius.glb",
+    "url": "/furniture/bed_king_by_quaternius.glb",
+    "position": [
+     1.1814,
+     0.0003,
+     5.775
+    ],
+    "rotationY": 3.141593,
+    "scaling": [
+     0.4578,
+     0.535,
+     0.4554
+    ],
+    "footprintCenter": [
+     1.1814,
+     0.0,
+     5.775
+    ],
+    "footprint": [
+     1.4028,
+     1.8
+    ],
+    "facing": [
+     0.0,
+     -1.0
+    ]
+   },
+   {
+    "id": "furniture_10",
+    "category": "bed",
+    "model": "bed_king_by_quaternius.glb",
+    "url": "/furniture/bed_king_by_quaternius.glb",
+    "position": [
+     2.6842,
+     0.0003,
+     5.775
+    ],
+    "rotationY": 3.141593,
+    "scaling": [
+     0.4578,
+     0.535,
+     0.4554
+    ],
+    "footprintCenter": [
+     2.6842,
+     0.0,
+     5.775
+    ],
+    "footprint": [
+     1.4028,
+     1.8
+    ],
+    "facing": [
+     0.0,
+     -1.0
+    ]
+   },
+   {
+    "id": "furniture_11",
     "category": "closet",
     "model": "closet_by_quaternius.glb",
     "url": "/furniture/closet_by_quaternius.glb",
@@ -3049,20 +3049,20 @@
     ]
    },
    {
-    "id": "furniture_10",
+    "id": "furniture_12",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
-    "url": "/furniture/table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
+    "url": "/furniture/table_by_kenney.glb",
     "position": [
-     14.5207,
-     0.4565,
-     2.0068
+     13.9345,
+     0.0011,
+     1.6903
     ],
     "rotationY": 3.141593,
     "scaling": [
-     0.548,
-     0.6793,
-     0.7674
+     1.3912,
+     2.2018,
+     1.4094
     ],
     "footprintCenter": [
      14.5202,
@@ -3079,7 +3079,7 @@
     ]
    },
    {
-    "id": "furniture_11",
+    "id": "furniture_13",
     "category": "sofa",
     "model": "couch_medium_by_quaternius.glb",
     "url": "/furniture/couch_medium_by_quaternius.glb",
@@ -3109,7 +3109,7 @@
     ]
    },
    {
-    "id": "furniture_12",
+    "id": "furniture_14",
     "category": "sofa",
     "model": "couch_medium_by_quaternius.glb",
     "url": "/furniture/couch_medium_by_quaternius.glb",
@@ -3139,20 +3139,20 @@
     ]
    },
    {
-    "id": "furniture_13",
+    "id": "furniture_15",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
-    "url": "/furniture/table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
+    "url": "/furniture/table_by_kenney.glb",
     "position": [
-     13.4853,
-     0.4565,
-     3.0358
+     13.1739,
+     0.0011,
+     2.7448
     ],
     "rotationY": 3.141593,
     "scaling": [
-     0.2911,
-     0.6793,
-     0.7056
+     0.739,
+     2.2018,
+     1.2959
     ],
     "footprintCenter": [
      13.485,
@@ -3169,20 +3169,20 @@
     ]
    },
    {
-    "id": "furniture_16",
+    "id": "furniture_18",
     "category": "table",
-    "model": "table_by_darwin_yamamoto.glb",
-    "url": "/furniture/table_by_darwin_yamamoto.glb",
+    "model": "table_by_kenney.glb",
+    "url": "/furniture/table_by_kenney.glb",
     "position": [
-     11.2807,
-     0.4565,
-     1.2919
+     11.998,
+     0.0011,
+     0.2463
     ],
     "rotationY": 1.570796,
     "scaling": [
-     0.9774,
-     0.6793,
-     1.7395
+     2.4813,
+     2.2018,
+     3.1949
     ],
     "footprintCenter": [
      11.2824,
@@ -3199,7 +3199,7 @@
     ]
    },
    {
-    "id": "furniture_17",
+    "id": "furniture_19",
     "category": "fridge",
     "model": "kitchen_fridge_quarternius.glb",
     "url": "/furniture/kitchen_fridge_quarternius.glb",
@@ -3229,20 +3229,20 @@
     ]
    },
    {
-    "id": "furniture_18",
+    "id": "furniture_20",
     "category": "sink",
-    "model": "kitchen_sink_by_kay_lousberg.glb",
-    "url": "/furniture/kitchen_sink_by_kay_lousberg.glb",
+    "model": "kitchen_sink_by_kenney.glb",
+    "url": "/furniture/kitchen_sink_by_kenney.glb",
     "position": [
-     7.3159,
-     0.0002,
-     5.3074
+     7.6343,
+     0.0,
+     4.8958
     ],
     "rotationY": 1.447186,
     "scaling": [
-     0.2985,
-     0.4622,
-     0.2652
+     2.0826,
+     2.0,
+     1.1789
     ],
     "footprintCenter": [
      7.3159,
@@ -3259,19 +3259,19 @@
     ]
    },
    {
-    "id": "furniture_19",
+    "id": "furniture_21",
     "category": "chair",
     "model": "chair_by_quaternius.glb",
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      8.7367,
-     0.0015,
+     0.0017,
      4.2402
     ],
     "rotationY": 0.0,
     "scaling": [
      0.5098,
-     0.509,
+     0.5656,
      0.3907
     ],
     "footprintCenter": [
@@ -3289,19 +3289,19 @@
     ]
    },
    {
-    "id": "furniture_20",
+    "id": "furniture_22",
     "category": "chair",
     "model": "chair_by_quaternius.glb",
     "url": "/furniture/chair_by_quaternius.glb",
     "position": [
      8.7664,
-     0.0015,
+     0.0017,
      4.9528
     ],
     "rotationY": 0.0,
     "scaling": [
      0.5098,
-     0.509,
+     0.5656,
      0.3907
     ],
     "footprintCenter": [
@@ -3479,12 +3479,10 @@
    "windowCount": 7,
    "doorCount": 8,
    "roomCount": 8,
-   "furnitureCount": 20,
+   "furnitureCount": 22,
    "unresolvedFurnitureBlocks": [
     "264",
     "BIDE",
-    "LAVABO ASEO LUJO",
-    "LAVABO1",
     "TVDORMITORIO",
     "pd"
    ],
@@ -3514,20 +3512,24 @@
   },
   "checks": [
    "F1 facade_gap: The outer wall has a 3.38 m hole with no window or door between wall_20 (it stops in mid-air) and wall_7. -> entrance",
-   "F2 bathroom_open: The bathroom with toilet furniture_3 has a door but is also open to bedroom 3 through a 0.75 m opening between wall_9 and wall_10. -> wall",
-   "F3 enclosed_space: an unnamed 3.8 m² space (3.8 m²) has no door from the rest of the building; it is empty -> keep",
-   "F4 interior_window: Window window_5 (1.10 m) on wall_3 is between two indoor spaces: kitchen and an unnamed 3.8 m² space. -> keep",
-   "F5 interior_window: Window window_6 (1.10 m) on wall_16 is between two indoor spaces: an unnamed 3.8 m² space and SALÓN COMEDOR / bathroom 2. -> keep",
-   "F6 furniture_conflict: table furniture_16 (block 'nueva mesa comedor', drawn 2.20 x 1.50 m at (11.5574, 1.4909)) cuts into walkway door_1-door_7. -> accept",
-   "F7 furniture_conflict: sofa furniture_12 (block 'sofa con mujer', drawn 1.45 x 0.88 m at (13.2014, 1.9979)) cuts into walkway door_1-door_7. -> accept",
+   "F2 bathroom_open: The bathroom with toilet furniture_4 has a door but is also open to bedroom 3 through a 0.75 m opening between wall_9 and wall_10. -> wall",
+   "F3 incompatible_furniture: toilet furniture_4 and kitchen sink furniture_5 stand in the same room (unnamed): bathroom fixtures never share a room with these. -> remove_other",
+   "F4 incompatible_furniture: toilet furniture_2, shower furniture_3 and kitchen sink furniture_1 stand in the same room (bathroom 1): bathroom fixtures never share a room with these. -> remove_other",
+   "F5 enclosed_space: an unnamed 3.8 m² space (3.8 m²) has no door from the rest of the building; it is empty -> keep",
+   "F6 interior_window: Window window_5 (1.10 m) on wall_3 is between two indoor spaces: kitchen and an unnamed 3.8 m² space. -> keep",
+   "F7 interior_window: Window window_6 (1.10 m) on wall_16 is between two indoor spaces: an unnamed 3.8 m² space and SALÓN COMEDOR / bathroom 2. -> keep",
+   "F8 furniture_conflict: table furniture_18 (block 'nueva mesa comedor', drawn 2.20 x 1.50 m at (11.5574, 1.4909)) cuts into walkway door_1-door_7. -> accept",
+   "F9 furniture_conflict: sofa furniture_14 (block 'sofa con mujer', drawn 1.45 x 0.88 m at (13.2014, 1.9979)) cuts into walkway door_1-door_7. -> accept",
    "Added wall wall_24 (3.44 m).",
    "Added door door_9 (0.90 m) to wall wall_24.",
    "Added wall wall_25 (0.75 m).",
-   "Moved sofa furniture_12 0.13 m to clear walkway door_1-door_7.",
-   "Removed sofa furniture_14: no room for it clear of walkway door_1-door_7.",
-   "Shrank table furniture_16 to 95% and moved it 0.34 m to clear walkway door_1-door_7.",
-   "Removed desk furniture_15: no room for it clear of walkway door_1-door_7.",
-   "Moved chair furniture_19 0.03 m to clear doorway door_5."
+   "Removed sink furniture_1 (review decision).",
+   "Removed sink furniture_5 (review decision).",
+   "Moved sofa furniture_14 0.13 m to clear walkway door_1-door_7.",
+   "Removed sofa furniture_16: no room for it clear of walkway door_1-door_7.",
+   "Shrank table furniture_18 to 95% and moved it 0.34 m to clear walkway door_1-door_7.",
+   "Removed desk furniture_17: no room for it clear of walkway door_1-door_7.",
+   "Moved chair furniture_21 0.03 m to clear doorway door_5."
   ]
  }
 }

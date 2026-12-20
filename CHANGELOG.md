@@ -2,6 +2,28 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-19 — Furniture models: all public domain, true proportions, more variants
+
+- **Every furniture model is now public domain (CC0)**, with its author and source listed in
+  `frontend/public/furniture/CREDITS.md`. Seven models whose licence we couldn't confirm were replaced: the desk,
+  the sideboard, both tables, the bookshelf and the filing cabinet now come from Kenney's Furniture Kit or are
+  made in this repo (`backend/scripts/make_furniture_models.py` builds the round table and the filing cabinet).
+- **The kitchen sink is a sink.** It used to be a stove and sink on a metal table. It is now a kitchen unit with a
+  sink, and small sinks (or blocks named lavabo, basin, vanity) get a bathroom wash basin.
+- **New variants:** coffee table (shallow tables 0.8–1.4 m long), narrow bookcase, wash basin, filing cabinet for
+  small unnamed cabinets. Showers are a square glass cabin: the round one was picked whenever a tray had a drain
+  circle, which every tray has.
+- **Nothing squashed or stretched.** Each model's typical size now keeps the model's own proportions (chairs,
+  armchairs, beds, toilets and dressers were up to 1.75x off). A test checks every model stays within 25%.
+- **Every detector class** (the 16 classes of the image detector) gets a model from its box alone, with no block
+  name; a test checks this for small to large boxes.
+- **Old plans still work.** Plans saved with a retired model draw its replacement, and every plan gets the
+  corrected heights.
+- Re-exported the scene fixtures. Merged main (picture and PDF uploads, the furniture detector): 449 backend
+  tests pass, including the real example drawings and detected furniture from pictures, and all 26 models
+  load in the viewer's furniture library with no errors.
+- Still open: the door leaf (`door_by_wesley_thompson.glb`, not furniture) has no confirmed licence yet.
+
 ## 2026-12-19 — PICO VR and MR: comfort and fixes
 
 - **Comfort vignette.** While the left stick moves you in the headset, the edges of the view darken, which keeps

@@ -1,5 +1,6 @@
 """Furniture library matching and rule-based placement (ARCHITECTURE.md module 2)."""
 
+import math
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,16 @@ import pytest
 from app.schemas.building import Wall
 from app.schemas.parse import FURNITURE_CATEGORIES
 from app.services.babylon_scene import FRONT_ANGLE
-from app.services.furniture_catalog import CATALOG, DOOR_LEAF, category_for, category_from_size, choose_model
+from app.services.furniture_catalog import (
+    ALLOWED_LICENSES,
+    CATALOG,
+    DOOR_LEAF,
+    RETIRED,
+    category_for,
+    category_from_size,
+    choose_model,
+    model_by_file,
+)
 from app.services.furniture_placement import FurnitureCandidate, place_furniture
 from app.services.glb_bounds import glb_bounds
 
@@ -30,7 +40,7 @@ def test_catalog_matches_the_glb_library():
         ("CAMA180 90", "bed"), ("camamatrimnueva", "bed"), ("SILL-01Z", "chair"), ("SILLONCONPERSONA", "sofa"),
         ("ESCRITORIO JUVENIL", "desk"), ("nueva mesa comedor", "table"), ("mesareunion", "table"),
         ("SOFA CON HOMBRE", "sofa"), ("WC1", "toilet"), ("MUEBLE COMODIN", "closet"), ("Office Chair", "chair"),
-        ("King Bed", "bed"), ("LAVABO1", None), ("18140101", None), ("Armchair", "sofa"),
+        ("King Bed", "bed"), ("LAVABO1", "sink"), ("18140101", None), ("Armchair", "sofa"),
         ("BAÑERA 170", "bathtub"), ("Bathtub", "bathtub"), ("PLATO DUCHA 90", "shower"), ("Shower", "shower"),
         ("FREGADERO 2 SENOS", "sink"), ("Kitchen Sink", "sink"), ("NEVERA", "fridge"), ("Refrigerator", "fridge"),
         ("MESITA DE NOCHE", "nightstand"), ("Bedside table", "nightstand"), ("MUEBLE COCINA", "kitchen"),
@@ -58,8 +68,18 @@ def test_every_category_has_a_model_and_every_model_a_category():
         ("chair", (0.5, 0.55), "SILLA", "chair_by_quaternius.glb"),
         ("kitchen", (0.6, 0.6), "MUEBLE COCINA", "kitchen_cabinet_by_kenney.glb"),
         ("kitchen", (1.2, 0.35), "BARRA", "kitchen_bar_by_kenney.glb"),
-        ("cabinet", (0.45, 0.6), "ARCHIVADOR", "file_cabinet_j-toastie.glb"),
-        ("cabinet", (0.9, 0.45), "APARADOR", "cabinet_by_creativetrio.glb"),
+        ("cabinet", (0.45, 0.6), "ARCHIVADOR", "file_cabinet_walkitecture.glb"),
+        ("cabinet", (0.9, 0.45), "APARADOR", "sideboard_by_kenney.glb"),
+        ("cabinet", (0.5, 0.6), "", "file_cabinet_walkitecture.glb"),
+        ("sink", (0.55, 0.45), "LAVABO", "bathroom_sink_by_kenney.glb"),
+        ("sink", (0.5, 0.45), "", "bathroom_sink_by_kenney.glb"),
+        ("sink", (1.2, 0.6), "", "kitchen_sink_by_kenney.glb"),
+        ("sink", (0.6, 0.6), "FREGADERO", "kitchen_sink_by_kenney.glb"),
+        ("table", (1.1, 0.55), "MESA CENTRO", "coffee_table_by_kenney.glb"),
+        ("table", (1.6, 0.9), "MESA", "table_by_kenney.glb"),
+        ("bookshelf", (0.6, 0.35), "", "bookcase_narrow_by_kenney.glb"),
+        ("bookshelf", (1.8, 0.4), "", "bookcase_wide_by_kenney.glb"),
+        ("shower", (0.9, 0.9), "DUCHA", "shower_by_kenney.glb"),
     ],
 )  # fmt: skip
 def test_variants_follow_size_and_name(category, size, name, file):
@@ -168,3 +188,55 @@ def test_free_standing_bed_faces_along_its_length():
     (item,) = place_furniture([bed], ROOM, [])
     assert abs(item.facing[0]) == pytest.approx(1.0)  # foot end points along the long (x) axis
     assert (item.width, item.depth) == pytest.approx((1.4, 1.9))
+
+
+# --- Licences, proportions, coverage of the detector classes ------------------------------------------
+
+CREDITS = FURNITURE_DIR / "CREDITS.md"
+
+
+def test_every_furniture_model_has_a_licence_that_allows_use():
+    for model in CATALOG:
+        assert model.credit.license in ALLOWED_LICENSES, model.file
+
+
+@pytest.mark.skipif(not CREDITS.is_file(), reason="frontend/public/furniture/CREDITS.md not present")
+def test_the_credits_file_names_every_model_its_author_and_licence():
+    text = CREDITS.read_text()
+    for model in (*CATALOG, DOOR_LEAF):
+        line = next((ln for ln in text.splitlines() if f"`{model.file}`" in ln), None)
+        assert line is not None, f"{model.file} missing from CREDITS.md"
+        assert model.credit.author in line and model.credit.license in line, line
+
+
+def _distortion(model):
+    """How far a model drawn at its real_size is squashed or stretched: (across x/z, height vs footprint)."""
+    nx, ny, nz = model.native_size
+    if model.front in ("+x", "-x"):
+        nx, nz = nz, nx
+    rw, rh, rd = model.real_size
+    sx, sz = rw / nx, rd / nz
+    return sx / sz, (rh / ny) / math.sqrt(sx * sz)
+
+
+@pytest.mark.parametrize("model", CATALOG, ids=lambda m: m.file)
+def test_models_keep_their_own_proportions_at_real_size(model):
+    limit = 1.5 if model.boxy else 1.25  # plain kitchen boxes may be stretched up to counter height
+    for ratio in _distortion(model):
+        assert 1 / limit <= ratio <= limit, (model.file, _distortion(model))
+
+
+@pytest.mark.parametrize("category", FURNITURE_CATEGORIES)
+def test_every_detector_class_gets_a_model_from_its_box_alone(category):
+    # The image detector (detector/, PR 7) gives a class and a box: no block name, no round-shape hint.
+    for width, depth in ((0.4, 0.4), (0.6, 0.6), (1.0, 0.5), (2.0, 0.9), (1.6, 2.0), (3.0, 3.0)):
+        model = choose_model(category, width, depth)
+        assert model is not None and model.category == category
+
+
+def test_plans_saved_with_retired_models_still_draw_every_piece():
+    for old, new in RETIRED.items():
+        assert old not in {m.file for m in CATALOG}
+        assert model_by_file(old) is not None and model_by_file(old).file == new
+    assert model_by_file("chair_by_quaternius.glb").file == "chair_by_quaternius.glb"
+    assert model_by_file("unknown.glb") is None

@@ -1,4 +1,5 @@
 import { ArcRotateCamera, type Scene, UniversalCamera, Vector3 } from "@babylonjs/core";
+import { eyeHeightOf } from "./height";
 import type { BabylonSceneSpec } from "./types";
 
 export type ViewMode = "first-person" | "top-down";
@@ -14,6 +15,8 @@ export class Cameras {
   readonly walker: UniversalCamera;
   readonly overhead: ArcRotateCamera;
   mode: ViewMode = "first-person";
+  /** Walker height chosen in the viewer (m), or null: the plan's own body height. */
+  personHeight: number | null = null;
   private sprinting = false;
 
   private readonly onKeyDown = (event: KeyboardEvent) => {
@@ -59,8 +62,9 @@ export class Cameras {
   /** Spawn point, body size, and overhead framing from the scene spec. */
   fit(spec: BabylonSceneSpec): void {
     this.setBodySize(spec);
-    this.walker.position.set(spec.camera.position[0], spec.camera.position[1], spec.camera.position[2]);
-    this.walker.setTarget(new Vector3(spec.camera.target[0], spec.camera.target[1], spec.camera.target[2]));
+    const eye = this.eyeHeight(spec);
+    this.walker.position.set(spec.camera.position[0], eye, spec.camera.position[2]);
+    this.walker.setTarget(new Vector3(spec.camera.target[0], eye, spec.camera.target[2]));
 
     const [x0, , z0] = spec.bounds.min;
     const [x1, y1, z1] = spec.bounds.max;
@@ -76,12 +80,20 @@ export class Cameras {
    * Collision body: an ellipsoid from the floor to the top of the head (`bodyHeight`, 6 ft) with the
    * camera at `eyeHeight`. Babylon places the ellipsoid center at `position - ellipsoid.y + ellipsoidOffset`,
    * so resting on the floor (center = H/2) with the camera at eye level E needs an offset of H - E.
+   * A height chosen in the viewer (`personHeight`, e.g. the average woman / man presets) replaces the plan's.
    */
   setBodySize(spec: BabylonSceneSpec): void {
-    const height = spec.camera.bodyHeight ?? DEFAULT_BODY_HEIGHT;
-    const eye = Math.min(spec.camera.eyeHeight, height);
+    const chosen = this.personHeight;
+    const height = chosen ?? spec.camera.bodyHeight ?? DEFAULT_BODY_HEIGHT;
+    const eye = chosen !== null ? eyeHeightOf(chosen) : Math.min(spec.camera.eyeHeight, height);
     this.walker.ellipsoid = new Vector3(BODY_RADIUS, height / 2, BODY_RADIUS);
     this.walker.ellipsoidOffset = new Vector3(0, height - eye, 0);
+  }
+
+  /** Eye height above the floor (m): the chosen height's, or the plan's. */
+  eyeHeight(spec: BabylonSceneSpec): number {
+    if (this.personHeight !== null) return eyeHeightOf(this.personHeight);
+    return Math.min(spec.camera.eyeHeight, spec.camera.bodyHeight ?? DEFAULT_BODY_HEIGHT);
   }
 
   /** Shift held: run at 2.5x walking speed. */

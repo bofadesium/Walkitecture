@@ -36,6 +36,7 @@ CATEGORIES = ("wall", "window", "door", "room", "room_label", "furniture", "anno
 
 
 def polyline_points(entity: DXFGraphic) -> list[tuple[float, float]]:
+    """The vertices of an LWPOLYLINE or POLYLINE in world coordinates, as (x, y) pairs."""
     vertices = entity.vertices_in_wcs() if entity.dxftype() == "LWPOLYLINE" else entity.points_in_wcs()
     return [(v.x, v.y) for v in vertices]
 
@@ -62,6 +63,7 @@ class LayerPatterns:
     block_overrides: tuple[tuple[str, str], ...] = ()
 
     def match(self, layer: str) -> str | None:
+        """The role of a layer name ("wall", "window", ...) by case-insensitive glob, first match wins; else None."""
         name = layer.upper()
         for kind in ("wall", "window", "door", "opening", "room", "furniture"):
             if any(fnmatch.fnmatchcase(name, p.upper()) for p in getattr(self, kind)):
@@ -79,6 +81,10 @@ class Classification:
 
 
 class DrawingClassifier:
+    """Decides what each entity of a drawing is (wall, door, window, room label, furniture...) from its
+    type, layer and block name, applying the user's block overrides first.
+    """
+
     def __init__(self, doc: Drawing, patterns: LayerPatterns):
         self.doc = doc
         self.patterns = patterns
@@ -86,6 +92,7 @@ class DrawingClassifier:
         self._overrides = dict(patterns.block_overrides)
 
     def classify(self, entity: DXFGraphic, layer: str | None = None) -> Classification:
+        """Classify one entity; `layer` overrides the entity's own layer (for entities inside blocks)."""
         layer = layer if layer is not None else entity.dxf.get("layer", "0")
         dxftype = entity.dxftype()
         layer_kind = self.patterns.match(layer)
@@ -110,6 +117,7 @@ class DrawingClassifier:
         return Classification("other", f"{dxftype} on unclassified layer {layer!r}")
 
     def _classify_insert(self, entity: DXFGraphic, layer: str, layer_kind: str | None) -> Classification:
+        """Classify a block reference: overrides, then the layer, then the block's name and contents."""
         name = entity.dxf.get("name", "")
         override = self._overrides.get(name.upper())
         if override == "ignore":
@@ -142,6 +150,7 @@ class DrawingClassifier:
         return Classification("other", f"block {name!r} on unclassified layer {layer!r}")
 
     def _compute_block_has_arc(self, name: str, depth: int = 0) -> bool:
+        """Does the block, or a block nested in it (8 levels at most), contain an arc or ellipse? Cached per name."""
         block = self.doc.blocks.get(name)
         if block is None or depth > 8:
             return False

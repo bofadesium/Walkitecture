@@ -64,6 +64,7 @@ class ReviewResult(CamelModel):
 
 
 def _corners(item: FurnitureItem) -> list[tuple[float, float]]:
+    """The four corners of a furniture item's drawn footprint."""
     (cx, cy), (fx, fy) = item.position, item.facing
     tx, ty = -fy, fx
     w, d = item.width / 2, item.depth / 2
@@ -71,11 +72,17 @@ def _corners(item: FurnitureItem) -> list[tuple[float, float]]:
 
 
 def _aabb(item: FurnitureItem) -> tuple[float, float, float, float]:
+    """Axis-aligned bounding box (x0, y0, x1, y1) of a furniture item's footprint."""
     xs, ys = zip(*_corners(item), strict=True)
     return min(xs), min(ys), max(xs), max(ys)
 
 
 def find_suspects(building: Building, warnings: list[str], stats: dict[str, Any] | None) -> list[Suspect]:
+    """Things in the parsed building worth a second look by the AI reviewer, at most MAX_SUSPECTS.
+
+    Short or isolated walls, openings on no wall, furniture outside every room, unnamed rooms and
+    furniture blocks nobody could classify.
+    """
     suspects: list[Suspect] = []
     for wall in building.walls:
         if wall.length < SHORT_WALL:
@@ -106,6 +113,7 @@ def find_suspects(building: Building, warnings: list[str], stats: dict[str, Any]
 
 
 def _object_summaries(building: Building, suspects: list[Suspect]) -> dict[str, Any]:
+    """Compact JSON views of the suspects' targets (and the walls they touch) for the reviewer's prompt."""
     ids = {i for s in suspects for i in s.target_ids}
     out: dict[str, Any] = {}
     for wall in building.walls:
@@ -133,6 +141,7 @@ def _object_summaries(building: Building, suspects: list[Suspect]) -> dict[str, 
 
 
 def _polygon_area(polygon: list[tuple[float, float]]) -> float:
+    """Area of a polygon in m², rounded to 0.01."""
     n = len(polygon)
     twice = sum(polygon[i][0] * polygon[(i + 1) % n][1] - polygon[(i + 1) % n][0] * polygon[i][1] for i in range(n))
     return round(abs(twice) / 2, 2)
@@ -258,6 +267,7 @@ findings. You cannot add furniture, walls or openings that are not offered as fi
 
 
 def to_command(patch: _Patch) -> ReviewCommand:
+    """Turn the LLM's flat patch into a validated review command (raises if it is not one)."""
     raw: dict[str, Any] = {"operation": patch.operation, "targetId": patch.target_id, "parameters": {}}
     if patch.operation == "merge_walls":
         raw = {"operation": "merge_walls", "parameters": {"wallIds": patch.wall_ids or []}}
@@ -274,6 +284,7 @@ def to_command(patch: _Patch) -> ReviewCommand:
 
 
 def _finding_view(finding: CheckFinding) -> dict[str, Any]:
+    """A finding as shown to the LLM: what it is about and the IDs and descriptions of its options."""
     return {
         "id": finding.id, "kind": finding.kind, "detail": finding.detail, "targetIds": finding.target_ids,
         "options": [{"id": o.id, "description": o.description} for o in finding.options], "default": finding.default,

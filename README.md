@@ -29,6 +29,44 @@ experiment with changes—such as widening windows or raising the ceiling—**wi
 
 **Pitch:** *Upload a floor plan. Walk through it. Tell the AI what to change. See the difference immediately.*
 
+## For PICO Space Program judges
+
+**Track:** Best Native Spatial SDK Track (PICO Spatial SDK / Kotlin). **Platform:** PICO OS 6 (tested in the official
+PICO Emulator 6.3.1). **License:** MIT ([`LICENSE`](LICENSE)).
+
+| | |
+| --- | --- |
+| **Install** | Download the APK from [Releases](../../releases) and run `adb install -r walkitecture-pico-*.apk` (headset in developer mode, or the PICO Emulator). Or build it: [`pico-app/README.md`](pico-app/README.md). |
+| **Open** | **Walkitecture** in the app library. A floating SpatialUI panel opens on a sample office, already in 3D. No login needed. |
+| **Walk** | **Walk in VR / MR** hands the plan to PICO Browser. Press **Enter VR** (life size, with sky) or **Enter MR** (the building over your real room, through passthrough). A card in front of you explains the controls. |
+| **Controls** | Left stick walks where you look · grip runs · right stick turns 30° · trigger (or pinch, with hand tracking) at a door opens it · A / X: tabletop model · B / Y: leave. |
+| **Your own plan** | **My plans** → log in with `demo` / `walkitecture-demo` → upload a DWG from [`examples/`](examples/). The AI checks run on the server and take a minute or two. |
+| **Emulator, step by step** | [PICO Emulator (pico-cli)](#pico-headsets-vr-and-mixed-reality) below. |
+
+**What existed before the submission period, and what was added during it.** Walkitecture started as a one-day
+browser MVP at Capitol Hacks 5.0 (November 7–8, 2026): DWG upload, AI classification and checks, and a desktop
+first-person walkthrough. Everything PICO was built during the PICO Space Program (from November 18, 2026):
+
+- **PICO Spatial SDK app** (`pico-app/`, Kotlin + SpatialUI, scaffolded and built with `pico-cli`): the installable
+  APK with a floating panel, file uploads and a hand-off to the immersive walk.
+- **WebXR VR and mixed reality** for PICO Browser: thumbstick walking with collisions, snap turning, doors, a
+  tabletop model you can walk around for real, passthrough MR without sky or ceiling.
+- **PICO WebSpatial SDK**: as a PICO OS 6 spatial web app, the viewer's info panel floats in front of the 3D view as
+  its own window.
+- **Spatial onboarding, hands and sound**: a controls card in the headset, pinch to open doors with tracked hands,
+  and synthesized door and footstep sounds.
+- The APK, VR, MR and the spatial panel were tested in PICO Emulator 6.3.1; an automated headset test
+  (`npm run e2e:xr`) checks the immersive controls, onboarding card and tabletop view on an emulated device.
+
+**How it was built with AI.** The PICO work was written with **Claude Code** (Anthropic's coding agent, Claude
+Opus 5.5) working with **`pico-cli`**: `pico-cli project create` scaffolded the Spatial SDK app and installed PICO's
+agent skills for Claude Code, `pico-cli setup` / `doctor` set up the SDK and JDK, and `pico-cli emulator` ran the
+PICO Emulator that the agent installed, launched and screenshotted the app in. The agent read the PICO docs, wrote the
+code, ran the tests and opened the pull requests; the team reviewed and merged them. Commits made this way carry a
+`Co-Authored-By: Claude` line. Inside the product, **OpenAI GPT-5 / GPT-5 mini** (structured outputs, vision)
+classify the drawing's layers, review the generated model against a picture of the original plan, and turn typed
+requests ("make this window 50% wider") into validated edit operations.
+
 ## The problem
 
 2D architectural drawings communicate measurements, but they're hard for non-architects to experience. A client might
@@ -196,7 +234,7 @@ built-in browser. Nothing to install: open the site in **PICO Browser**, open a 
 **Controllers:** left stick walks where you look · hold grip to run · right stick turns in 30° steps · trigger on a
 door (or into an open doorway) opens or closes it · A / X tabletop model · B / Y leaves the headset view · click the
 left stick to turn the comfort vignette off or on. Walls, closed doors and furniture stop you, as on the desktop,
-standing or seated.
+standing or seated. With **hand tracking**, point at a door and pinch to open it.
 
 **Height:** the viewer's **Eye level** picker sees the plan through the eyes of an average woman (161 cm / 5′4″) or
 an average man (175 cm / 5′9″), U.S. adult averages from the [CDC](https://www.cdc.gov/nchs/fastats/body-measurements.htm),
@@ -207,6 +245,10 @@ always keeps your real height, so the building stays on your real floor.
 **Comfort:** while the stick moves you, the edges of the view darken (a comfort vignette, which reduces motion
 sickness); it clears as soon as you stop. Turning is in 30° snaps rather than smooth. Where the headset supports it,
 fixed foveation renders fewer pixels at the lens edges for a steadier frame rate.
+
+**Onboarding and sound:** on entering, a card floats in front of you with the controls; it goes away after 15 s or
+once you walk. Doors click and swing, and footsteps follow you as you walk (all synthesized, no audio files). Press
+M on the desktop to mute.
 
 WebXR needs HTTPS (or `localhost`). To try a local dev server on the headset, connect it by USB with developer mode
 on and forward the port: `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in PICO Browser.
@@ -241,6 +283,11 @@ The first Enter VR / Enter MR in PICO Browser asks for permission once (Allow). 
 `localhost` to `10.0.2.2`, which is not a secure origin, so the Enter VR / MR buttons only show in the web app when
 it is served over HTTPS (as in production); use PICO Browser on `localhost` for VR and MR in the emulator.
 
+**PICO app (APK).** [`pico-app/`](pico-app/README.md) is an installable PICO OS 6 app built with the PICO Spatial SDK:
+a SpatialUI panel with the web app inside, and a **Walk in VR / MR** button that hands the plan to PICO Browser for
+the immersive walkthrough. `cd pico-app && ./gradlew assembleDebug`, then `adb install -r
+app/build/outputs/apk/debug/app-debug.apk`.
+
 Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features. Production deployment
 behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 
@@ -258,6 +305,7 @@ behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 
 ## Future possibilities
 
+- A volumetric PICO window with the building as a 3D model beside the panel, and an immersive walk inside the app.
 - Voice instructions while navigating.
 - Before/after comparison toggle.
 - Furniture and accessibility clearances.
@@ -271,6 +319,13 @@ behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 **Out of scope for the MVP:** arbitrary room redesign, moving load-bearing walls, building-code validation,
 photorealistic furnishing.
 
+
+## Credits and license
+
+Code: MIT ([`LICENSE`](LICENSE)). The 3D furniture models are public domain (CC0); authors and sources are in
+[`frontend/public/furniture/CREDITS.md`](frontend/public/furniture/CREDITS.md). Built with Babylon.js, React, FastAPI,
+LibreDWG, ezdxf, the PICO Spatial SDK and
+the PICO WebSpatial SDK.
 
 ## Limitations and disclaimer
 

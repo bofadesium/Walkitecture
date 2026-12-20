@@ -181,6 +181,40 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **Tests:** 12 new (synthetic plans in normal, dark-mode rotated JPEG, outlined-wall, PDF and transparent PNG
   form, detected furniture, the example picture, and the pipeline with and without the AI review). All 366
   backend tests pass.
+## 2026-12-18 — Ready for the PICO Space Program judges
+
+- **In the headset, a card explains the controls.** On Enter VR or Enter MR a panel floats in front of you with
+  walking, turning, doors, tabletop and leaving. It goes away after 15 seconds or once you walk. Switching to the
+  tabletop model and back shows a short reminder.
+- **Hand tracking:** on headsets with tracked hands, point at a door and pinch to open or close it.
+- **Sound:** doors click and swing open or thud shut, and footsteps follow you as you walk, on the desktop and in
+  the headset. The sounds are made in the browser (no audio files). Press M on the desktop to mute.
+- **MIT license** (`LICENSE`), so GitHub shows it in the repository's About box, as the hackathon requires.
+- **APK builds on GitHub:** a new workflow (`.github/workflows/pico-apk.yml`) builds `pico-app/` and, for a pushed
+  tag such as `v1.0-pico`, attaches the APK to that GitHub release. `gradlew` is now executable.
+- **README:** a "For PICO Space Program judges" section at the top: track, how to install and test, what existed
+  before November 18 and what was added since, and how it was built with AI (Claude Code with `pico-cli`, and
+  GPT-5 inside the app). Also a credits section for the furniture models.
+- The headset test (`npm run e2e:xr`) now also checks the onboarding card.
+- Brought in the latest main (picture and PDF uploads, furniture detector). Both `.gitignore` blocks and all
+  changelog entries are kept. The headset test still passes after the merge.
+- Merged main again, this time with the VR/MR comfort and height work: the onboarding card, hand pinch and sounds now
+  sit alongside the comfort vignette, the tabletop stand, keyboard controls in the headset and height presets. The
+  card also mentions the stick click for the vignette. The full headset test passes.
+- README credits now point to the furniture `CREDITS.md` (all models CC0) instead of the old list of authors.
+
+## 2026-12-17 — Walkitecture as an installable PICO app (APK)
+
+- **New `pico-app/`: an Android app for PICO OS 6**, made with PICO's own tools (`pico-cli` and the PICO Spatial
+  SDK 6.3, Kotlin + SpatialUI). Install the APK and Walkitecture opens as a floating panel with the sample office
+  already loaded in 3D. A toolbar has Back, My plans, Sample office, Reload and **Walk in VR / MR**.
+- The panel shows the live site (https://walkitecture.severyn.xyz). Uploading a floor plan works from inside the
+  app (the system file picker opens).
+- **Walk in VR / MR** opens the same page in PICO Browser, where Enter VR and Enter MR work (the panel's built-in
+  web view can't do VR). For a local dev server, build with `-PwalkitectureUrl=http://localhost:5173`.
+- **Checked in the PICO Emulator 6.3.1:** the app installs and opens with the walkthrough, the hand-off to PICO
+  Browser works, and Enter VR starts the immersive walk (against the current code; the live site needs a redeploy
+  first to show the VR buttons). Two launch tests pass on the emulator.
 
 ## 2026-12-16 — PICO WebSpatial: the viewer as a PICO OS 6 spatial web app
 

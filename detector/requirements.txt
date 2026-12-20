@@ -5,3 +5,5 @@ svgelements
 cairosvg
 pillow
 pytest
+numpy
+pyyaml

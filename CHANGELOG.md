@@ -2,6 +2,15 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-20 — Furniture detector reads dark-mode plans
+
+- **Dark-mode plans are flipped to dark-on-white before furniture detection**, the way the detector was trained.
+  On `examples/floor-plan-darkmode.png` the trained models found 46 boxes before, mostly on room-name lettering;
+  now they find 5, all correct (toilets, a shower, a sink). Beds and sofas drawn as shaded shapes, as in that
+  picture, are still missed: the training plans are line drawings.
+- Tested with the trained v1 model: a new detector test passes, and the example picture now builds with its
+  toilets and sinks in place.
+
 ## 2026-12-20 — Trained furniture detectors are in the repo
 
 - **Two ready-to-use furniture detectors** in `detector/models/`, trained on the Jetson Orin Nano. Set

@@ -49,3 +49,12 @@ def test_nms_keeps_the_best_of_overlapping_boxes_per_class():
 def test_no_model_means_no_furniture():
     assert fd.detect_furniture(np.zeros((10, 10), np.uint8), Settings(detector_model_path=None)) == []
     assert fd.detect_furniture(np.zeros((10, 10), np.uint8), Settings(detector_model_path="/nope.onnx")) == []
+
+
+def test_dark_mode_plans_are_inverted_to_dark_lines_on_white():
+    dark = np.full((4, 4), 20, dtype=np.uint8)
+    dark[1, 1] = 230  # a light line on a dark background
+    paper = fd.as_paper(dark)
+    assert paper[0, 0] == 235 and paper[1, 1] == 25
+    light = np.full((4, 4), 240, dtype=np.uint8)
+    assert fd.as_paper(light) is light

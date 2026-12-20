@@ -102,10 +102,16 @@ def detect_in_tiles(gray: np.ndarray, run_tile, min_score: float) -> list[Detect
     return out
 
 
+def as_paper(gray: np.ndarray) -> np.ndarray:
+    """Dark lines on light paper, as the model was trained on: a dark-mode plan (mostly dark) is inverted.
+    On examples/floor-plan-darkmode.png this turns 46 boxes, mostly on lettering, into 5 correct ones."""
+    return 255 - gray if float(gray.mean()) < 128 else gray
+
+
 def detect_furniture(gray: np.ndarray, settings: Settings) -> list[Detection]:
     """Furniture boxes in image pixels, best first per class; [] without a model."""
     if not model_available(settings):
         return []
     session = _session(settings.detector_model_path)
     name = session.get_inputs()[0].name
-    return detect_in_tiles(gray, lambda x: session.run(None, {name: x})[0], settings.detector_min_score)
+    return detect_in_tiles(as_paper(gray), lambda x: session.run(None, {name: x})[0], settings.detector_min_score)

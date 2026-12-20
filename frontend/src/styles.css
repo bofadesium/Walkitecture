@@ -1191,3 +1191,36 @@ html.is-spatial .hud {
     visibility: hidden;
   }
 }
+
+/* Walker height (eye level) picker in the viewer HUD. */
+.height-picker {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hud select {
+  background: transparent;
+  border: 1px solid var(--line-faint);
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  font-size: 0.68rem;
+  padding: 4px 6px;
+}
+
+.hud select option {
+  color: #111;
+}
+
+.hud input[type="range"] {
+  vertical-align: middle;
+  width: 120px;
+}
+
+.height-picker label {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}

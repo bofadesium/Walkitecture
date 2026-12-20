@@ -2,6 +2,28 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-19 — PICO VR and MR: comfort and fixes
+
+- **Comfort vignette.** While the left stick moves you in the headset, the edges of the view darken, which keeps
+  motion sickness down; it clears as soon as you stop. Click the left stick to turn it off or on (remembered).
+- **Seated players no longer float up.** The headset's collision body reached the floor when your head was low
+  (sitting, or a shorter person), and every step pushed you a little higher. It now fits your real head height.
+- **The tabletop model stands on a table.** A / X used to show the model floating in the sky; it now sits on a round
+  table, and in VR there is a floor under your feet.
+- **Leaving from the tabletop** puts the walker back where you stood at life size, not at the start of the plan.
+- **Doors in the headset:** pointing the trigger into an open doorway closes the door, as on the desktop.
+- **Performance:** the controller lasers no longer test every triangle of every furniture model each frame (only
+  simple boxes), and fixed foveation is on where the headset supports it.
+- **Eye level presets.** A new **Eye level** picker in the viewer: see the plan as an average woman (161 cm) or an
+  average man (175 cm) (U.S. adult averages, CDC), or any custom height. It works on the desktop and in VR; mixed
+  reality keeps your real height so the building stays on your floor.
+- **Ready for the PICO Emulator.** `npm run pico` starts the emulator, the dev server and the port forwarding, and
+  opens the plan in PICO Browser. Inside VR / MR the keyboard works too: WASD walk, arrows turn, E doors,
+  T tabletop, V vignette, H height, Esc leaves, so no controllers are needed.
+- The emulated headset test (`npm run e2e:xr`) checks all of the above.
+- Merged the latest main (picture and PDF uploads, furniture detector, backend docstrings) into this work; no
+  overlapping code.
+
 ## 2026-12-19 — Furniture detector: training data for desks, dressers, nightstands, bookshelves and fridges
 
 - **Synthetic floor plans** (`detector/synth_furniture.py`): draws small apartments (rooms, walls, doors, room

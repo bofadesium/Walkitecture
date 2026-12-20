@@ -22,6 +22,7 @@ import { createRoomLabel } from "./load/labels";
 import { Materials } from "./load/materials";
 import { Registry } from "./registry";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
+import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
 import { type XrHost, XrSession } from "./xr";
 
 const GRAVITY = -9.81 / 60; // per frame at 60 fps
@@ -104,6 +105,8 @@ export class Viewer {
   private frame = 0;
   /** Colliders let go of because they overlapped the walker (`freeTheWalker`). */
   private readonly ghosts = new Set<AbstractMesh>();
+  /** Called when the walker's height changes (height setting, H in the headset). */
+  onHeightChange: ((height: number | null) => void) | null = null;
   /** Called when the door under the crosshair changes (or opens/closes). */
   onDoorFocus: ((focus: DoorFocus | null) => void) | null = null;
   private readonly highlight: HighlightLayer;
@@ -139,6 +142,8 @@ export class Viewer {
     this.furniture = new FurnitureLibrary(scene);
     this.doors = new Doors(scene);
     this.xr = new XrSession(this.xrHost());
+    this.xr.onCycleHeight = () => this.cycleHeight();
+    this.cameras.personHeight = loadHeight();
     scene.onAfterRenderObservable.add(() => {
       if (++this.frame % FOCUS_EVERY === 0) this.updateDoorFocus();
     });
@@ -260,6 +265,36 @@ export class Viewer {
     return [dir.x / len, dir.z / len];
   }
 
+  /** Walker height (m) chosen in the viewer, or null for the default (the plan's body; your own in the headset). */
+  get personHeight(): number | null {
+    return this.cameras.personHeight;
+  }
+
+  /**
+   * Sees the plan through the eyes of someone `height` m tall (null: default). The desktop walker's body and eye
+   * height change at once, where it stands; a VR session moves your view up or down to match. Mixed reality always
+   * keeps your real height, so the building stays on your real floor.
+   */
+  setPersonHeight(height: number | null): void {
+    const spec = this.spec;
+    const before = spec ? this.cameras.eyeHeight(spec) : 0;
+    this.cameras.personHeight = height;
+    saveHeight(height);
+    this.onHeightChange?.(height);
+    if (spec) {
+      // Keep the feet where they are: the camera moves by the change in eye height.
+      this.cameras.setBodySize(spec);
+      this.cameras.walker.position.y += this.cameras.eyeHeight(spec) - before;
+    }
+    this.xr.applyHeight();
+  }
+
+  /** Next height preset (H in the headset): default, average woman, average man, and around. */
+  cycleHeight(): void {
+    const index = HEIGHT_PRESETS.indexOf(presetOf(this.cameras.personHeight) ?? HEIGHT_PRESETS[0]);
+    this.setPersonHeight(HEIGHT_PRESETS[(index + 1) % HEIGHT_PRESETS.length].height);
+  }
+
   /** Opens or closes a door (default: the one under the crosshair); returns its new state, or null. */
   toggleDoor(id: string | null = this.focusedDoor?.id ?? null): boolean | null {
     if (!id) return null;
@@ -365,6 +400,7 @@ export class Viewer {
     return {
       scene: this.scene,
       spec: () => this.spec,
+      personHeight: () => this.cameras.personHeight,
       enterFrom: () => {
         // The headset starts where the walker stands, facing the same way.
         this.setMode("first-person");
@@ -378,8 +414,8 @@ export class Viewer {
         this.scene.onBeforeRenderObservable.addOnce(() => {
           const spec = this.spec;
           if (!spec) return;
-          const [x, y, z] = spec.camera.position;
-          this.cameras.walker.position.set(position?.x ?? x, y, position?.z ?? z);
+          const [x, , z] = spec.camera.position;
+          this.cameras.walker.position.set(position?.x ?? x, this.cameras.eyeHeight(spec), position?.z ?? z);
           this.cameras.walker.cameraDirection.setAll(0);
         });
       },

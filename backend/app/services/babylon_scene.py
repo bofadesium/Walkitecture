@@ -8,9 +8,9 @@
   wall's thickness and top. A thin glass pane sits in the opening.
 * Furniture becomes GLB placements with per-axis scaling (the library models use inconsistent
   native sizes) and rotation so each model's front faces away from its wall.
-* The map ends a few meters around the building: open ground up to a ring of tall "boundary" walls
-  that carry the landscape backdrop on their inner side, so a walker who leaves through a door sees a
-  horizon and can never walk (or fall) off the world.
+* The map ends a few meters around the building: open ground up to a ring of tall "boundary" walls,
+  so a walker who leaves through a door can never walk (or fall) off the world. The viewer keeps them
+  invisible and shows a 360° photo landscape around the plan (frontend/src/viewer/surroundings.ts).
 
 The spec is deterministic and regenerated after every edit; `wallId` / `openingId` on each mesh let
 the client rebuild only the meshes of walls listed in an edit's `affectedIds`.
@@ -38,12 +38,10 @@ EYE_HEIGHT = round(BODY_HEIGHT - 0.12, 3)  # eyes ~12 cm below the top of the he
 GLASS_THICKNESS = 0.02
 SLAB_THICKNESS = 0.05
 MAP_MARGIN = 6.0  # m of open ground between the building's outline and the end of the map
-BOUNDARY_HEIGHT = 10.0  # m: the backdrop walls at the end of the map
+BOUNDARY_HEIGHT = 10.0  # m: the walls at the end of the map
 BOUNDARY_THICKNESS = 0.5
 GROUND_THICKNESS = 0.2
 GROUND_DROP = 0.01  # ground top sits just below the floor slab's top, so indoors the floor wins
-BACKDROP_URL = "/map-end-background.jpg"  # frontend/public; shown only on the boundary walls
-SKY_URL = "/sky.avif"  # frontend/public; shown only on the sky canopy over the map, never as a house ceiling
 SKY_THICKNESS = 0.2
 MATERIALS = {
     "wall": MaterialSpec(color="#EEEAE2"),
@@ -53,8 +51,8 @@ MATERIALS = {
     "floor": MaterialSpec(color="#C9B79C"),
     "ceiling": MaterialSpec(color="#FAFAF7"),
     "ground": MaterialSpec(color="#4A7F24"),
-    "boundary": MaterialSpec(color="#2580BB", texture=BACKDROP_URL),
-    "sky": MaterialSpec(color="#5B93B5", texture=SKY_URL),
+    "boundary": MaterialSpec(color="#2580BB"),
+    "sky": MaterialSpec(color="#5B93B5"),
 }
 
 
@@ -135,11 +133,11 @@ def build_scene(building: Building) -> BabylonScene:
 
 
 def _map_end_meshes(bounds: Bounds) -> list[BoxMesh]:
-    """Open ground up to the end of the map, closed by four backdrop walls just outside it.
+    """Open ground up to the end of the map, closed by four walls just outside it, with a sky lid on top.
 
-    The walls are solid for the walker (nobody walks or falls off the world) and carry the landscape
-    backdrop on their inner faces; a sky canopy rests on them. House walls and ceilings never use these
-    materials: indoors the house's own ceiling (well below the sky) is what you see overhead.
+    The ground and the walls are solid for the walker (nobody walks or falls off the world). The viewer
+    keeps all of these invisible and draws its photo landscape around the plan instead (the grass in the
+    photo lies on the ground, the horizon far beyond the walls).
     """
     (x0, _, z0), (x1, _, z1) = bounds.min, bounds.max
     cx, cz = (x0 + x1) / 2, (z0 + z1) / 2

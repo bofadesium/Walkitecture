@@ -75,10 +75,6 @@ class RoomLabel(CamelModel):
 class MaterialSpec(CamelModel):
     color: str
     alpha: float = 1.0
-    texture: str | None = Field(
-        default=None,
-        description="Image URL: the landscape backdrop (boundary walls, horizon at eye level) or the sky (canopy)",
-    )
 
 
 class CameraSpec(CamelModel):

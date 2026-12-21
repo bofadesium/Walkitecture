@@ -82,7 +82,7 @@ const state = () =>
       yaw: camera ? camera.rotationQuaternion.toEulerAngles().y : null,
       scale: camera ? camera._xrSessionManager.worldScalingFactor : 1,
       clearAlpha: scene.clearColor.a,
-      sky: visible("sky"),
+      sky: visible("surroundings"), // the photo panorama: the sky and landscape around the plan
       ceiling: visible("ceiling"),
       vignette: viewer.xr.comfort.vignette,
       table: viewer.xr.comfort.table,

@@ -2,6 +2,32 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-21 — A real 360° photo landscape around the plan
+
+- **The plan now stands in a real photo landscape.** In first person you see a 360° photo around the building
+  instead of the cornfield picture on 10 m walls and the tiled sky: a meadow by default, or a park or a suburban
+  garden, picked under the new **Surroundings** menu in the viewer (remembered for next time). The photo's grass is
+  the ground you walk on, the trees, houses and sky stay far away, and the landscape shows through the windows.
+  Each photo is turned so its sun matches the scene's sunlight.
+- How it works (`frontend/src/viewer/surroundings.ts`): the photo is drawn on a dome around the plan whose lower half
+  is flattened onto the ground. The dome is sized for each plan, so wherever you can walk the ground under you
+  comes from the photo's clean near ground, not from trees, fences or their shadows smeared in from its horizon.
+- The map's end works as before: the ground and the four boundary walls are invisible but still solid. The
+  landscape is hidden in the top-down view, in mixed reality and around the tabletop model.
+- Removed the old pictures (`map-end-background.jpg`, `sky.avif`) and the scene spec's `texture` field that pointed
+  at them (backend, `contracts/openapi.json`, `api/types.ts`, scene fixtures). ARCHITECTURE.md (D13) describes the
+  new landscape, and the README credits the photos.
+- The browser smoke test now checks that the photo loads and that the Surroundings menu switches it and remembers
+  the choice. The headset test checks the landscape instead of the old sky.
+- Tested: type check and build pass, the headset test passes (`npm run e2e:xr`), and the new smoke-test lines pass on
+  their own against the dev server (the full smoke test needs the backend and database, not run here). 412 backend
+  tests pass (41 database and DWG tests skipped here), ruff is clean. Looked at all three photos from the corners of
+  two sample plans, from inside through the windows and from the top-down view.
+
+## 2026-12-21 — Real photo panoramas for the outdoor backgrounds
+
+- Three CC0 360-degree photo panoramas from Poly Haven are in `frontend/public/backgrounds/` (`meadow.jpg`, `park.jpg`, `suburb.jpg`; credits in `CREDITS.md`); the viewer starts using them in the next commit.
+
 ## 2026-12-20 — Furniture detection is on by default
 
 - **Picture and PDF uploads get furniture from the trained detector with no setup.** The backend uses

@@ -20,6 +20,7 @@ import { Doors } from "./load/doors";
 import { FurnitureLibrary } from "./load/furniture";
 import { createRoomLabel } from "./load/labels";
 import { Materials } from "./load/materials";
+import { Surroundings } from "./surroundings";
 import { Registry } from "./registry";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
 import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
@@ -32,7 +33,7 @@ const SPAWN_FOV = (80 * Math.PI) / 180;
 const MAX_SIGHTLINE = 100; // m
 const SELECTION_COLOR = Color3.FromHexString("#ff9f1c");
 const BLUEPRINT = new Color4(0.059, 0.239, 0.447, 1); // top-down background (--blueprint in styles.css)
-const SKY = Color4.FromHexString("#5B93B5FF"); // first person: behind the sky photo's edges
+const SKY = Color4.FromHexString("#5B93B5FF"); // first person: the clear color behind the photo landscape
 const PASSTHROUGH = new Color4(0, 0, 0, 0); // mixed reality: the headset's camera image shows through
 const FELL_BELOW = -2; // m: a walker this far under the floor is put back at the spawn point
 const OUT_OF_MAP = 0.5; // m beyond the map's boundary walls, likewise
@@ -106,6 +107,8 @@ export class Viewer {
   private frame = 0;
   /** Door and footstep sounds (synthesized; see sound.ts). */
   readonly sounds = new WalkSounds();
+  /** The photo panorama around the plan in first person (see surroundings.ts). */
+  readonly surroundings: Surroundings;
   /** Where the walking camera stood on the last frame, for footsteps. */
   private lastStep: Vector3 | null = null;
   /** Colliders let go of because they overlapped the walker (`freeTheWalker`). */
@@ -146,6 +149,7 @@ export class Viewer {
     this.materials = new Materials(scene);
     this.furniture = new FurnitureLibrary(scene);
     this.doors = new Doors(scene);
+    this.surroundings = new Surroundings(scene);
     this.xr = new XrSession(this.xrHost());
     this.xr.onCycleHeight = () => this.cycleHeight();
     this.cameras.personHeight = loadHeight();
@@ -172,10 +176,10 @@ export class Viewer {
     const walker = this.cameras.walker;
     const saved = keepCamera && this.spec ? { position: walker.position.clone(), rotation: walker.rotation.clone() } : null;
     this.registry.disposeAll();
-    this.materials.disposeScenery();
     if (!keepCamera) this.doors.reset();
     this.spec = spec;
     for (const box of spec.meshes) createBox(this.scene, box, spec, this.materials, this.registry);
+    this.surroundings.place(spec);
     for (const opening of spec.openings) if (opening.leaf) void this.doors.place(opening, this.registry);
     for (const room of spec.rooms) createRoomLabel(this.scene, room, this.registry);
     for (const item of spec.furniture) void this.furniture.place(item, this.registry);
@@ -274,6 +278,11 @@ export class Viewer {
   /** Walker height (m) chosen in the viewer, or null for the default (the plan's body; your own in the headset). */
   get personHeight(): number | null {
     return this.cameras.personHeight;
+  }
+
+  /** Picks the photo panorama around the plan (a SURROUNDINGS id); remembered for next time. */
+  setSurroundings(id: string): void {
+    this.surroundings.set(id);
   }
 
   /**
@@ -380,8 +389,8 @@ export class Viewer {
   }
 
   /**
-   * The ceiling hides the plan from above, and the scenery (ground, backdrop walls, sky) would box it
-   * in: both are only shown in first person, where the background is sky rather than blueprint.
+   * The ceiling hides the plan from above, and the surroundings panorama would box it in: both are only
+   * shown in first person, where the background is the landscape rather than blueprint.
    */
   private syncMode(): void {
     const firstPerson = this.cameras.mode === "first-person";
@@ -392,7 +401,7 @@ export class Viewer {
     const bare = passthrough || !!xr?.tabletop;
     for (const mesh of this.scene.meshes) {
       const kind = (mesh.metadata as MeshMeta | undefined)?.kind;
-      if (kind === "ceiling" || (kind && SCENERY.has(kind))) mesh.isVisible = firstPerson && !bare;
+      if (kind === "ceiling" || kind === "surroundings") mesh.isVisible = firstPerson && !bare;
     }
     this.scene.clearColor = passthrough ? PASSTHROUGH : firstPerson ? SKY : BLUEPRINT;
   }
@@ -512,6 +521,7 @@ export class Viewer {
     this.registry.disposeAll();
     this.furniture.dispose();
     this.doors.dispose();
+    this.surroundings.dispose();
     this.materials.dispose();
     this.highlight.dispose();
     this.scene.dispose();

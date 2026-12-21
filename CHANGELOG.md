@@ -2,6 +2,10 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-21 — Real photo panoramas for the outdoor backgrounds
+
+- Three CC0 360-degree photo panoramas from Poly Haven are in `frontend/public/backgrounds/` (`meadow.jpg`, `park.jpg`, `suburb.jpg`; credits in `CREDITS.md`); the viewer starts using them in the next commit.
+
 ## 2026-12-20 — Furniture detection is on by default
 
 - **Picture and PDF uploads get furniture from the trained detector with no setup.** The backend uses

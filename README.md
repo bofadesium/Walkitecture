@@ -85,8 +85,9 @@ to walk around the proposal.
    stray symbols outside the building are dropped. Code finds each problem and the safe fixes; the AI picks the fix,
    looking at a picture of the original drawing next to a picture of the model and comparing them room by room.
 4. **Procedural 3D generation:** The backend turns the building JSON into a render-ready Babylon.js scene spec—walls
-   with real openings, doors that open, floors, and furniture placements at real-world scale, inside a landscape
-   with a sky—and one generic browser loader draws it.
+   with real openings, doors that open, floors, and furniture placements at real-world scale, inside a
+   real 360° photo landscape (meadow, park or suburb; pick it under **Surroundings**)—and one generic browser
+   loader draws it.
 5. **Browser walkthrough:** Explore with WASD + mouse, press E to open doors, step outside; switch to an overhead
    view to see the whole layout.
 6. **Live editing:** Change a supported property while walking; only the affected meshes are rebuilt—**no reload, no
@@ -323,7 +324,9 @@ photorealistic furnishing.
 ## Credits and license
 
 Code: MIT ([`LICENSE`](LICENSE)). The 3D furniture models are public domain (CC0); authors and sources are in
-[`frontend/public/furniture/CREDITS.md`](frontend/public/furniture/CREDITS.md). Built with Babylon.js, React, FastAPI,
+[`frontend/public/furniture/CREDITS.md`](frontend/public/furniture/CREDITS.md). The 360° landscape photos around
+the plan are CC0 panoramas from Poly Haven, credited in
+[`frontend/public/backgrounds/CREDITS.md`](frontend/public/backgrounds/CREDITS.md). Built with Babylon.js, React, FastAPI,
 LibreDWG, ezdxf, the PICO Spatial SDK and
 the PICO WebSpatial SDK.
 

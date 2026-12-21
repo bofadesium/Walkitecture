@@ -753,48 +753,39 @@
   "materials": {
    "wall": {
     "color": "#EEEAE2",
-    "alpha": 1.0,
-    "texture": null
+    "alpha": 1.0
    },
    "header": {
     "color": "#EEEAE2",
-    "alpha": 1.0,
-    "texture": null
+    "alpha": 1.0
    },
    "sill": {
     "color": "#EEEAE2",
-    "alpha": 1.0,
-    "texture": null
+    "alpha": 1.0
    },
    "glass": {
     "color": "#9EC9E8",
-    "alpha": 0.35,
-    "texture": null
+    "alpha": 0.35
    },
    "floor": {
     "color": "#C9B79C",
-    "alpha": 1.0,
-    "texture": null
+    "alpha": 1.0
    },
    "ceiling": {
     "color": "#FAFAF7",
-    "alpha": 1.0,
-    "texture": null
+    "alpha": 1.0
    },
    "ground": {
     "color": "#4A7F24",
-    "alpha": 1.0,
-    "texture": null
+    "alpha": 1.0
    },
    "boundary": {
     "color": "#2580BB",
-    "alpha": 1.0,
-    "texture": "/map-end-background.jpg"
+    "alpha": 1.0
    },
    "sky": {
     "color": "#5B93B5",
-    "alpha": 1.0,
-    "texture": "/sky.avif"
+    "alpha": 1.0
    }
   }
  },

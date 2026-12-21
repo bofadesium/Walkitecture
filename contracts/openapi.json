@@ -2864,18 +2864,6 @@
             "type": "number",
             "title": "Alpha",
             "default": 1.0
-          },
-          "texture": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Texture",
-            "description": "Image URL: the landscape backdrop (boundary walls, horizon at eye level) or the sky (canopy)"
           }
         },
         "type": "object",

@@ -277,7 +277,16 @@ try {
   await waitForScene();
   await sleep(2500);
   await shot("09-public-sample");
-  log("public sample viewer ok");
+  // The photo landscape around the plan (public/backgrounds): it loads, the Surroundings picker switches it and
+  // the choice is remembered.
+  const photoShown = (name) => page.waitForFunction((name) => window.__viewer.surroundings.shown?.endsWith(`/${name}.jpg`), { timeout: 30000 }, name);
+  await photoShown("meadow");
+  await page.select('select[aria-label="Surroundings"]', "park");
+  await photoShown("park");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForScene();
+  await photoShown("park");
+  log("public sample viewer ok (meadow photo around the plan, Surroundings picker switches to park and remembers it)");
 
   // 11. Every model of the furniture library loads and is placed (backend furniture_catalog.py)
   await page.goto(`${base}/viewer?fixture=furniture-library&view=top`, { waitUntil: "networkidle0" });

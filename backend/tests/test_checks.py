@@ -415,7 +415,7 @@ def test_a_bathroom_without_doors_may_stay_open_and_other_rooms_are_not_checked(
 # --- The scene: nobody walks or falls off the map --------------------------------------------------
 
 
-def test_the_map_ends_in_backdrop_walls_with_sky_above():
+def test_the_map_ends_in_boundary_walls_with_sky_above():
     scene = build_scene(two_rooms([door("door_2", 1.5)]))
     by_kind: dict[str, list] = {}
     for mesh in scene.meshes:
@@ -425,9 +425,6 @@ def test_the_map_ends_in_backdrop_walls_with_sky_above():
     assert scene.map_bounds.max[2] == pytest.approx(scene.bounds.max[2] + MAP_MARGIN)
     ground = by_kind["ground"][0]
     assert ground.size[0] > scene.map_bounds.max[0] - scene.map_bounds.min[0]  # reaches under the boundary walls
-    assert scene.materials["boundary"].texture == "/map-end-background.jpg"
-    assert scene.materials["sky"].texture == "/sky.avif"
-    assert all(scene.materials[k].texture is None for k in ("wall", "header", "sill", "ceiling", "floor"))
     assert by_kind["sky"][0].position[1] > scene.wall_height  # high above the house's own ceiling
 
 

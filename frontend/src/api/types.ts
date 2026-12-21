@@ -1097,11 +1097,6 @@ export interface components {
              * @default 1
              */
             alpha: number;
-            /**
-             * Texture
-             * @description Image URL: the landscape backdrop (boundary walls, horizon at eye level) or the sky (canopy)
-             */
-            texture?: string | null;
         };
         /** MoveSelectedWall */
         MoveSelectedWall: {

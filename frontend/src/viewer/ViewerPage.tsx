@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ViewMode } from "./cameras";
 import { type DoorFocus, Viewer } from "./engine";
 import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetOf } from "./height";
+import { SURROUNDINGS } from "./surroundings";
 import type { MeshMeta, SceneResponse } from "./types";
 import { detectXrSupport, type XrMode, type XrStatus, type XrSupport } from "./xr";
 
@@ -43,6 +44,8 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
   const [height, setHeight] = useState<number | null>(null);
   /** The height picker shows the slider: a custom height, or "Custom…" just picked. */
   const [customHeight, setCustomHeight] = useState(false);
+  /** The photo panorama around the plan (SURROUNDINGS id). */
+  const [surroundings, setSurroundings] = useState(SURROUNDINGS[0].id);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -52,6 +55,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
     viewer.onHeightChange = setHeight;
     setHeight(viewer.personHeight);
     setCustomHeight(viewer.personHeight !== null && !presetOf(viewer.personHeight));
+    setSurroundings(viewer.surroundings.id);
     viewer.xr.onChange = (status) => {
       setXr(status);
       setMode(viewer.cameras.mode);
@@ -211,6 +215,25 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
               {formatHeight(height)}
             </label>
           )}
+        </div>
+        <div className="row height-picker">
+          <label>
+            Surroundings
+            <select
+              value={surroundings}
+              onChange={(event) => {
+                viewerRef.current?.setSurroundings(event.target.value);
+                setSurroundings(event.target.value);
+              }}
+              aria-label="Surroundings"
+            >
+              {SURROUNDINGS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         {(xrSupport.vr || xrSupport.mr) && !xr && (
           <div className="hud-help">

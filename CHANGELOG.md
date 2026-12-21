@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-21 — No more white shape in front of your eyes in the PICO Emulator
+
+- **The controller no longer blocks the view in VR and MR in the PICO Emulator.** The emulator reports a controller that
+  nobody is moving at the position of your head, so you looked out from inside its white 3D model: a big rounded shape
+  in front of the door. A controller closer than 15 cm to your eyes is now left out, with its laser beam, and shows
+  again as soon as it moves away. The ring where it points stays, and the trigger still opens doors.
+- Tested: the headset test has a new check for this (the controller in the hand, at the eyes and back in the hand). It
+  fails without the fix, and the whole test passes with it in a 480 × 320 window. The white shape also showed with the
+  PICO 4 Ultra controller in the emulated headset, and is gone with the fix. Not yet looked at in the PICO Emulator.
+
 ## 2026-12-21 — PICO app can carry the current site inside the APK
 
 - **The APK can show the version it was built from.** The app normally opens the live site, which still serves the
@@ -18,7 +28,7 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - Checked in the PICO Emulator 6.3.1 on Windows: the APK installs and opens the sample office with the photo landscape,
   API calls reach the live backend, **Walk in VR / MR** opens the page in PICO Browser and Enter VR works. The app still
   serves the site after 100 seconds in the background. Signing in and uploading a plan were not tried there.
-- The app is now version 1.1, so it can be told apart from the 1.0 APK. Installing over a 1.0 that was built on another
+- The app is now version 1.2, so it can be told apart from the 1.0 APK. Installing over a 1.0 that was built on another
   computer needs `adb uninstall com.walkitecture.pico` first, because debug builds are signed with that computer's key.
 
 ## 2026-12-21 — A real 360° photo landscape around the plan

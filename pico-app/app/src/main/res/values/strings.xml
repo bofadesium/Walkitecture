@@ -5,4 +5,5 @@
     <string name="action_sample">Sample office</string>
     <string name="action_reload">Reload</string>
     <string name="action_walk_vr">Walk in VR / MR</string>
+    <string name="serving_title">Walkthrough is running</string>
 </resources>

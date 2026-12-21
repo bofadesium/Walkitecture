@@ -4,6 +4,11 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+// Pack a built frontend into the APK, so it shows the version it was built from without a deployed site:
+//   (cd ../frontend && npm ci && npm run build) && ./gradlew assembleDebug -PbundledWeb=../frontend/dist
+val bundledWeb = (project.findProperty("bundledWeb") as String?)?.let { rootProject.file(it) }
+val bundledWebPort = 8377
+
 android {
     namespace = "com.walkitecture.pico"
     compileSdk = 35
@@ -20,8 +25,15 @@ android {
 
         // The deployed web app the panel loads. Override for a local dev server:
         //   ./gradlew assembleDebug -PwalkitectureUrl=http://localhost:5173
-        val siteUrl = (project.findProperty("walkitectureUrl") as String?) ?: "https://walkitecture.severyn.xyz"
+        val apiHost = "walkitecture.severyn.xyz"
+        val siteUrl = when {
+            bundledWeb != null -> "http://localhost:$bundledWebPort"
+            else -> (project.findProperty("walkitectureUrl") as String?) ?: "https://$apiHost"
+        }
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
+        buildConfigField("String", "API_HOST", "\"$apiHost\"")
+        buildConfigField("boolean", "BUNDLED_WEB", "${bundledWeb != null}")
+        buildConfigField("int", "BUNDLED_WEB_PORT", "$bundledWebPort")
     }
 
     buildTypes {
@@ -44,6 +56,16 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+if (bundledWeb != null) {
+    val copyBundledWeb = tasks.register<Sync>("copyBundledWeb") {
+        doFirst { check(bundledWeb.resolve("index.html").isFile) { "No built frontend in $bundledWeb: run `npm run build` first" } }
+        from(bundledWeb)
+        into(layout.buildDirectory.dir("bundledWeb/web"))
+    }
+    android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("bundledWeb"))
+    tasks.named("preBuild") { dependsOn(copyBundledWeb) }
 }
 
 dependencies {

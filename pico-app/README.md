@@ -20,8 +20,18 @@ Walkitecture web app.
 ## Where the web app comes from
 
 The panel loads the deployed site, **https://walkitecture.severyn.xyz**, over HTTPS. WebXR needs a secure origin, and
-uploads and the AI features need the backend, so the site is not bundled into the APK. The site must be the current
+uploads and the AI features need the backend, so the site is not bundled into the APK by default. The site must be the current
 `main` build for Enter VR / Enter MR to show in PICO Browser.
+
+To pack the current frontend into the APK instead, build it first and point Gradle at it:
+
+```bash
+(cd frontend && npm ci && npm run build)
+cd pico-app && ./gradlew assembleDebug -PbundledWeb=../frontend/dist
+```
+
+The app then serves that build on `http://localhost:8377` to its panel and to PICO Browser
+(`web/BundledSiteServer.kt`), and passes `/api` calls on to the deployed backend.
 
 For a local dev server:
 

@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-21 — PICO app can carry the current site inside the APK
+
+- **The APK can show the version it was built from.** The app normally opens the live site, which still serves the
+  November 8 build (no Enter VR / MR, no photo landscape). Building with `-PbundledWeb=../frontend/dist` packs the
+  built frontend into the APK instead; without it nothing changes.
+- The app serves the packed site on `http://localhost:8377` for its panel and PICO Browser, which allows WebXR on
+  localhost. Sign-in, uploads and AI requests are passed on to the live backend, so features that need the newer
+  backend (picture and PDF uploads) still wait for a redeploy. A small foreground service keeps the app awake
+  while PICO Browser is in front.
+- Tested: the APK builds and its 4 new server tests pass. The headset test, run against the packed site, passes
+  except for one check: the seated walk covered 0.60 m where it expects more than 0.7 m in a second.
+
 ## 2026-12-21 — A real 360° photo landscape around the plan
 
 - **The plan now stands in a real photo landscape.** In first person you see a 360° photo around the building

@@ -8,10 +8,10 @@
 // a door within reach only, A toggles the tabletop model (on a table), B leaves, MR shows passthrough (no sky, no
 // ceiling). Comfort: the vignette darkens the edges only while the stick moves you, and a left-stick click turns it
 // off; a seated player (head at 1.1 m) walks without floating up; leaving from the tabletop puts the walker back
-// where you stood; the controller lasers skip furniture models (boxes only). Keyboard in the headset (for the PICO
-// Emulator): W walks, arrows turn, T tabletop, V vignette, Esc leaves. Height presets (average woman / man) on the
-// desktop and in VR, H cycles them in the headset, MR keeps your real height. The onboarding card shows in front
-// of you on entering and goes away once you walk.
+// where you stood; the controller lasers skip furniture models (boxes only); a controller at your eyes is not drawn.
+// Keyboard in the headset (for the PICO Emulator): W walks, arrows turn, T tabletop, V vignette, Esc leaves. Height
+// presets (average woman / man) on the desktop and in VR, H cycles them in the headset, MR keeps your real height.
+// The onboarding card shows in front of you on entering and goes away once you walk.
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { build } from "vite";
@@ -164,6 +164,27 @@ try {
   check(Math.abs(turn - Math.PI / 6) < 0.05, `snap turn ${((turn * 180) / Math.PI).toFixed(1)}°`);
   check(flat(turned.position, stopped.position) < 0.01, "snap turn moved the head");
   log(`snap turn ${((turn * 180) / Math.PI).toFixed(0)}°`);
+
+  // A controller at your eyes is not drawn: the PICO Emulator reports one nobody moves at the head's own position
+  const rightDrawn = () =>
+    page.evaluate(() => {
+      const right = window.__viewer.xr.helper.input.controllers.find((c) => c.inputSource.handedness === "right");
+      return { model: right.motionController?.rootMesh?.isEnabled() ?? null, beam: right.pointer.getChildMeshes(true)[0].isEnabled() };
+    });
+  const moveRight = async (x, y, z) => {
+    await page.evaluate((a, b, c) => window.__xrDevice.controllers.right.position.set(a, b, c), x, y, z);
+    await sleep(500);
+    return rightDrawn();
+  };
+  const hand = await page.evaluate(() => {
+    const { x, y, z } = window.__xrDevice.controllers.right.position;
+    return [x, y, z];
+  });
+  const drawn = [await rightDrawn(), await moveRight(0, 1.6, 0), await moveRight(...hand)];
+  // The 3D model is a download: null when it didn't load, and then only the laser beam is checked.
+  const as = (want) => (c) => c.beam === want && (c.model === null || c.model === want);
+  check(as(true)(drawn[0]) && as(false)(drawn[1]) && as(true)(drawn[2]), `controller in hand, at the eyes, in hand: ${JSON.stringify(drawn)}`);
+  log(`controller at the eyes is not drawn${drawn[2].model === null ? " (laser beam only: its 3D model did not load)" : ""}`);
 
   // Trigger on a door: opens within reach, ignored from far away
   const door = await page.evaluate(() => {

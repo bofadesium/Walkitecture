@@ -5,8 +5,9 @@ import com.walkitecture.pico.BuildConfig
 /**
  * Where the web app is served from.
  *
- * The APK loads the deployed site over HTTPS (WebXR in PICO Browser needs a secure origin, and the
- * site needs its backend for uploads and the AI features). Build with
+ * By default the APK loads the deployed site over HTTPS (WebXR in PICO Browser needs a secure origin,
+ * and the site needs its backend for uploads and the AI features). Build with `-PbundledWeb=<dist folder>`
+ * to pack a built frontend into the APK ([BundledSiteServer]), or with
  * `-PwalkitectureUrl=http://localhost:5173` to point it at a dev server forwarded with `adb reverse`.
  */
 object SiteLinks {

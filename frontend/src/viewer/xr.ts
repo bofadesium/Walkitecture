@@ -83,6 +83,8 @@ const TABLE_HEIGHT = 0.8;
 const TABLE_DISTANCE = 0.9;
 /** A door farther than this from the controller can't be opened at life size (m). */
 const DOOR_REACH = 3;
+/** A controller closer than this to your eyes isn't drawn (m). */
+const CONTROLLER_HIDE_DISTANCE = 0.15;
 /** "xr-standard" gamepad layout (PICO, Quest and other OpenXR controllers): button indices. */
 const SQUEEZE = 1;
 const PRIMARY = 4; // A on the right controller, X on the left
@@ -324,6 +326,7 @@ export class XrSession {
     const session = this.helper.baseExperience.sessionManager;
     const pose = frame.getViewerPose(session.referenceSpace);
     if (!pose) return;
+    this.hideControllersAtEyes(frame, pose.transform.position);
     for (const action of this.queued.splice(0)) action();
     const seconds = Math.min(session.scene.getEngine().getDeltaTime() / 1000, 0.1);
     const moving = this.readControllers(seconds);
@@ -331,6 +334,22 @@ export class XrSession {
     const camera = this.camera;
     if (camera) this.vignette.update(camera, moving && !this.status?.tabletop, seconds);
     this.updateGuide();
+  }
+
+  /**
+   * Leaves out a controller that sits at your eyes: its 3D model and laser beam (the ring where it points stays).
+   * The PICO Emulator reports a controller nobody moves at the head's own position, which put you inside its shell.
+   */
+  private hideControllersAtEyes(frame: XRFrame, head: DOMPointReadOnly): void {
+    const { baseExperience, input } = this.helper!;
+    for (const { inputSource, motionController, pointer } of input.controllers) {
+      const space = inputSource.gripSpace ?? inputSource.targetRaySpace;
+      const at = frame.getPose(space, baseExperience.sessionManager.referenceSpace)?.transform.position;
+      if (!at) continue;
+      const shown = Math.hypot(at.x - head.x, at.y - head.y, at.z - head.z) > CONTROLLER_HIDE_DISTANCE;
+      motionController?.rootMesh?.setEnabled(shown);
+      for (const beam of pointer.getChildMeshes(true)) beam.setEnabled(shown);
+    }
   }
 
   /** What the onboarding card says, for the current mode. */

@@ -22,8 +22,10 @@ import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
+import com.walkitecture.pico.BuildConfig
 import com.walkitecture.pico.R
 import com.walkitecture.pico.web.SiteLinks
+import com.walkitecture.pico.web.SiteServerService
 import com.walkitecture.pico.web.WalkitectureWebView
 import com.walkitecture.pico.web.openInPicoBrowser
 
@@ -81,5 +83,6 @@ fun HomePage() {
 
 private fun walkInHeadset(context: Context, webView: WebView?) {
     val current = webView?.url?.takeIf { it.startsWith("http") } ?: SiteLinks.sample
+    if (BuildConfig.BUNDLED_WEB) SiteServerService.start(context)
     openInPicoBrowser(context, current)
 }

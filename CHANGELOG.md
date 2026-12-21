@@ -15,6 +15,11 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   480 × 320 window. In its normal 1200 × 800 window one check failed on the cloud machine (the seated walk covered
   0.60 m in a second instead of 0.7 m): it draws only about 7 frames a second there, and each frame moves you by at
   most 0.1 s of walking. At 35 frames a second the same walk covers 1.38 m.
+- Checked in the PICO Emulator 6.3.1 on Windows: the APK installs and opens the sample office with the photo landscape,
+  API calls reach the live backend, **Walk in VR / MR** opens the page in PICO Browser and Enter VR works. The app still
+  serves the site after 100 seconds in the background. Signing in and uploading a plan were not tried there.
+- The app is now version 1.1, so it can be told apart from the 1.0 APK. Installing over a 1.0 that was built on another
+  computer needs `adb uninstall com.walkitecture.pico` first, because debug builds are signed with that computer's key.
 
 ## 2026-12-21 — A real 360° photo landscape around the plan
 

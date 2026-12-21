@@ -11,8 +11,10 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   localhost. Sign-in, uploads and AI requests are passed on to the live backend, so features that need the newer
   backend (picture and PDF uploads) still wait for a redeploy. A small foreground service keeps the app awake
   while PICO Browser is in front.
-- Tested: the APK builds and its 4 new server tests pass. The headset test, run against the packed site, passes
-  except for one check: the seated walk covered 0.60 m where it expects more than 0.7 m in a second.
+- Tested: the APK builds and its 4 new server tests pass. The headset test passes against the packed site in a
+  480 × 320 window. In its normal 1200 × 800 window one check failed on the cloud machine (the seated walk covered
+  0.60 m in a second instead of 0.7 m): it draws only about 7 frames a second there, and each frame moves you by at
+  most 0.1 s of walking. At 35 frames a second the same walk covers 1.38 m.
 
 ## 2026-12-21 — A real 360° photo landscape around the plan
 

@@ -28,6 +28,26 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   cloud machine, as before; its last steps (Surroundings menu, furniture library) pass when run on their own. The DWG
   upload was not run (no `dwg2dxf` there). **Not tried on a real graphics card, phone or headset yet:** the cloud machine
   has none, so how much grass each of them can show is still to be seen.
+- Merged main (room sizes, in meters or feet) into this work. The only overlapping text was this changelog. Type check,
+  build, `npm test`, the outdoors, layout and headset tests pass on the two together, and the smoke test as described above.
+
+## 2026-12-22 — Room sizes, in meters or feet
+
+- **Every room shows its length, width and height** under its name: while walking, from above, on the tabletop model and
+  in VR / MR. **Room sizes** in the viewer's panel (in the **Menu** on phones) lists them all. From above, a room too small
+  on the screen for its sizes shows only its name until you zoom in.
+- **Metric or imperial.** The new **Units** choice changes every measurement in the viewer: room sizes, eye level, the edit
+  panel and the messages about changes. It is remembered; the first time, a browser set to U.S. English starts in feet.
+  U switches too, and so does a right-stick click in the headset. "Shift wall" moves 25 cm in metric and 10 in in imperial.
+- **How it measures** (`frontend/src/viewer/roomSizes.ts`): between the wall faces, by filling the floor from the room's name
+  until walls, doors and windows stop it, because most drawings have no room outlines. It follows edits. A room that isn't
+  a rectangle says "Up to": the sizes are at its widest points. Rooms with no wall between them say "Open area" and get
+  the size of the whole space. A room that walls don't close in only gets a height.
+- **The height is marked "assumed"** while it is the 10 ft every plan starts with: it is never read from the drawing.
+- Room names now sit in the middle of their room, no longer partly inside a wall, and a name written twice in one space
+  (the sample's reception) shows once.
+- New `npm test`: room sizes and units, without a browser. The layout and headset tests check the labels, the list and
+  the switch. The smoke test now clicks a wall away from its middle, where another wall can meet it.
 
 ## 2026-12-22 — The viewer on phones, and a better first look
 

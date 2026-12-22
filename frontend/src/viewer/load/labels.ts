@@ -1,44 +1,165 @@
-import { DynamicTexture, Mesh, MeshBuilder, type Scene, StandardMaterial } from "@babylonjs/core";
-import type { Registry } from "../registry";
-import type { RoomLabelSpec } from "../types";
+import { DynamicTexture, Mesh, MeshBuilder, type Observer, type Scene, StandardMaterial } from "@babylonjs/core";
+import type { RoomSize } from "../roomSizes";
+import { formatLength, formatSides, type Units } from "../units";
 
-const FONT_PX = 64;
-const TEXT_HEIGHT_M = 0.28;
+const NAME_PX = 64; // texture pixels
+const SIZE_PX = 50;
+const LINE_GAP = 1.3;
+const PADDING_PX = 26;
+/** Walking: height of the room's name (m), and how far above the floor the label starts (over your head). */
+const NAME_M = 0.17;
+const LABEL_BOTTOM = 2.0;
+const BELOW_CEILING = 0.05;
+/** Walking: a label is at most this share of the free floor around it, but never narrower than this (m). */
+const ROOM_SHARE = 0.9;
+const MIN_WIDTH_M = 0.9;
+/** From above: name height on the screen (CSS px), and the smallest at which the sizes are still readable. */
+const NAME_ON_SCREEN = 15;
+const SMALLEST_ON_SCREEN = 12;
+const SMALLEST_NAME = 8; // a name alone may get this small to stay inside its room
+const ABOVE_WALLS = 0.1; // m: from above, labels float over the wall tops so that no wall covers them
 
-/** A camera-facing room name floating at eye height. */
-export function createRoomLabel(scene: Scene, room: RoomLabelSpec, registry: Registry) {
-  const font = `600 ${FONT_PX}px system-ui, sans-serif`;
-  const probe = new DynamicTexture("label-probe", 64, scene);
-  const ctx = probe.getContext();
-  ctx.font = font;
-  const textWidth = Math.ceil(ctx.measureText(room.name).width) + FONT_PX;
-  probe.dispose();
+/** How the plan is being looked at: from inside, or from above with so many pixels per meter at the wall tops. */
+export type LabelView = { from: "inside" } | { from: "above"; pixelsPerMeter: number };
 
-  const texHeight = FONT_PX * 1.6;
-  const texture = new DynamicTexture(`label:${room.id}`, { width: textWidth, height: texHeight }, scene, true);
-  texture.hasAlpha = true;
-  texture.drawText(room.name, FONT_PX / 2, FONT_PX * 1.15, font, "#2b2b2b", "rgba(255,255,255,0.82)", true);
+/** One drawn text panel. */
+interface Panel {
+  mesh: Mesh;
+  /** Size (m) when the name is 1 m high. */
+  width: number;
+  height: number;
+}
 
-  const material = new StandardMaterial(`label-mat:${room.id}`, scene);
-  material.diffuseTexture = texture;
-  material.emissiveTexture = texture;
-  material.useAlphaFromDiffuseTexture = true;
-  material.disableLighting = true;
-  material.backFaceCulling = false;
+interface Label {
+  room: RoomSize;
+  full: Panel;
+  nameOnly: Panel;
+}
 
-  const plane = MeshBuilder.CreatePlane(
-    `label:${room.id}`,
-    { width: (TEXT_HEIGHT_M * textWidth) / texHeight, height: TEXT_HEIGHT_M },
-    scene,
-  );
-  plane.position.set(room.position[0], room.position[1] + 0.6, room.position[2]);
-  plane.billboardMode = Mesh.BILLBOARDMODE_ALL;
-  plane.material = material;
-  plane.isPickable = false;
-  plane.metadata = { objectId: room.id, kind: "room_label" };
-  plane.onDisposeObservable.addOnce(() => {
-    material.dispose();
-    texture.dispose();
-  });
-  registry.add(room.id, plane);
+/** The lines under a room's name. */
+export function sizeLines(room: RoomSize, units: Units): string[] {
+  const height = `Height ${formatLength(room.height, units)}${room.heightAssumed ? " (assumed)" : ""}`;
+  if (room.length === null || room.width === null) return [height];
+  const sides = formatSides(room.length, room.width, units);
+  if (room.openTo.length) return [`Open area ${sides}`, height];
+  return [`${room.irregular ? "Up to " : ""}${sides}`, height];
+}
+
+/**
+ * Camera-facing room names with length, width and height. Walking (and in the headset) they float over head height
+ * in the room; from above (top-down view, tabletop model) they sit in the middle of the room at a readable size, and
+ * a room too small on the screen for its sizes only shows its name until you zoom in.
+ */
+export class RoomLabels {
+  private labels: Label[] = [];
+  private readonly observer: Observer<Scene> | null;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly view: () => LabelView,
+  ) {
+    this.observer = scene.onBeforeRenderObservable.add(() => this.layout());
+  }
+
+  show(rooms: RoomSize[], units: Units): void {
+    this.clear();
+    for (const room of rooms) {
+      if (room.repeated) continue;
+      this.labels.push({
+        room,
+        full: this.panel(room, "size", [room.name, ...sizeLines(room, units)]),
+        nameOnly: this.panel(room, "name", [room.name]),
+      });
+    }
+    this.layout();
+  }
+
+  private layout(): void {
+    if (!this.labels.length) return;
+    const view = this.view();
+    for (const { room, full, nameOnly } of this.labels) {
+      if (view.from === "inside") {
+        const widest = Math.max(MIN_WIDTH_M, ROOM_SHARE * (room.space?.around ?? Infinity));
+        const scale = Math.min(NAME_M, widest / full.width);
+        const middle = Math.min(LABEL_BOTTOM + (full.height * scale) / 2, room.height - BELOW_CEILING - (full.height * scale) / 2);
+        place(full, scale, room.spot[0], middle, room.spot[1]);
+        nameOnly.mesh.setEnabled(false);
+        continue;
+      }
+      const perMeter = view.pixelsPerMeter;
+      const fits = ({ width, height }: Panel) =>
+        room.space ? perMeter * Math.min(room.space.x / width, room.space.z / height) : SMALLEST_ON_SCREEN;
+      const readable = !!room.space && fits(full) >= SMALLEST_ON_SCREEN;
+      const pixels = readable
+        ? Math.min(NAME_ON_SCREEN, fits(full))
+        : Math.min(SMALLEST_ON_SCREEN, Math.max(SMALLEST_NAME, fits(nameOnly)));
+      place(readable ? full : nameOnly, pixels / perMeter, room.spot[0], room.height + ABOVE_WALLS, room.spot[1]);
+      (readable ? nameOnly : full).mesh.setEnabled(false);
+    }
+  }
+
+  private panel(room: RoomSize, part: string, lines: string[]): Panel {
+    const { scene } = this;
+    const id = `label:${room.id}:${part}`;
+    const font = (i: number) => (i === 0 ? `600 ${NAME_PX}px system-ui, sans-serif` : `500 ${SIZE_PX}px system-ui, sans-serif`);
+    const measure = document.createElement("canvas").getContext("2d")!;
+    const widths = lines.map((line, i) => {
+      measure.font = font(i);
+      return measure.measureText(line).width;
+    });
+    const width = Math.ceil(Math.max(...widths)) + 2 * PADDING_PX;
+    const height = Math.ceil((NAME_PX + (lines.length - 1) * SIZE_PX) * LINE_GAP) + PADDING_PX;
+
+    const texture = new DynamicTexture(id, { width, height }, scene, true);
+    texture.hasAlpha = true;
+    texture.anisotropicFilteringLevel = 8;
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#1f2933";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    let y = PADDING_PX / 2;
+    lines.forEach((line, i) => {
+      const lineHeight = (i === 0 ? NAME_PX : SIZE_PX) * LINE_GAP;
+      ctx.font = font(i);
+      ctx.fillText(line, width / 2, y + lineHeight / 2);
+      y += lineHeight;
+    });
+    texture.update();
+
+    const material = new StandardMaterial(id, scene);
+    material.diffuseTexture = texture;
+    material.emissiveTexture = texture;
+    material.useAlphaFromDiffuseTexture = true;
+    material.disableLighting = true;
+    material.backFaceCulling = false;
+
+    const size = { width: width / NAME_PX, height: height / NAME_PX };
+    const mesh = MeshBuilder.CreatePlane(id, size, scene);
+    mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    mesh.material = material;
+    mesh.isPickable = false;
+    mesh.metadata = { objectId: room.id, kind: "room_label", lines };
+    mesh.setEnabled(false);
+    return { mesh, ...size };
+  }
+
+  private clear(): void {
+    for (const { full, nameOnly } of this.labels) {
+      for (const { mesh } of [full, nameOnly]) mesh.dispose(false, true); // with its material and texture
+    }
+    this.labels = [];
+  }
+
+  dispose(): void {
+    this.scene.onBeforeRenderObservable.remove(this.observer);
+    this.clear();
+  }
+}
+
+function place({ mesh }: Panel, scale: number, x: number, y: number, z: number): void {
+  mesh.setEnabled(true);
+  mesh.scaling.setAll(scale);
+  mesh.position.set(x, y, z);
 }

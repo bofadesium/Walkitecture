@@ -62,7 +62,10 @@ const windowOnScreen = () =>
 try {
   // Enable the viewer test hook before any app code runs.
   await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
-  await page.evaluate(() => localStorage.setItem("walkitecture.e2e", "1"));
+  await page.evaluate(() => {
+    localStorage.setItem("walkitecture.e2e", "1");
+    localStorage.setItem("walkitecture.units", "metric"); // sizes are read from the page below
+  });
 
   // 1. Unauthenticated -> login page
   await page.goto(`${base}/plans`, { waitUntil: "networkidle0" });
@@ -137,8 +140,9 @@ try {
     );
     for (const mesh of candidates) {
       const box = mesh.getBoundingInfo().boundingBox;
-      const top = box.centerWorld.clone();
-      top.y = box.maximumWorld.y; // aim at the top face: the overhead camera looks down on it
+      const [lo, hi] = [box.minimumWorld, box.maximumWorld];
+      // Aim at the top face, which the overhead camera looks down on, off its middle: another wall may meet it there.
+      const top = new lo.constructor(lo.x + (hi.x - lo.x) * 0.3, hi.y, lo.z + (hi.z - lo.z) * 0.3);
       const p = top.constructor.Project(top, transform.constructor.Identity(), transform, vp);
       const x = p.x / ratio, y = p.y / ratio;
       if (x > 60 && x < innerWidth * 0.7 && y > 220 && y < innerHeight - 60) return { x, y, wall: mesh.metadata.wallId };

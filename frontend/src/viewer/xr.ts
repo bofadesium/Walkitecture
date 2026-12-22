@@ -81,6 +81,8 @@ const FOVEATION = 0.5;
 const TABLETOP_SIZE = 1.2;
 const TABLE_HEIGHT = 0.8;
 const TABLE_DISTANCE = 0.9;
+/** The room labels on the tabletop model are laid out like on a screen, with pixels of this size (m). */
+const TABLETOP_PIXEL = 0.001;
 /** A door farther than this from the controller can't be opened at life size (m). */
 const DOOR_REACH = 3;
 /** A controller closer than this to your eyes isn't drawn (m). */
@@ -115,7 +117,7 @@ export async function detectXrSupport(): Promise<XrSupport> {
  * Immersive sessions on top of the viewer's scene: thumbstick walking with collisions, snap turning, doors opened
  * with the trigger (or a pinch with tracked hands), a tabletop model view, exit with B / Y, and a floating card
  * that explains the controls when you enter. Controls (PICO and Quest controllers alike):
- * left stick walks, grip runs, right stick snap-turns, trigger opens the door you point at, A / X toggles
+ * left stick walks, grip runs, right stick snap-turns (click: meters / feet), trigger opens the door you point at, A / X toggles
  * tabletop, B / Y leaves the headset view.
  */
 export class XrSession {
@@ -147,6 +149,8 @@ export class XrSession {
   private readonly stand: TabletopStand;
   /** H in the headset: the viewer switches to the next height preset. */
   onCycleHeight: (() => void) | null = null;
+  /** Right-stick click: the viewer switches between meters and feet. */
+  onToggleUnits: (() => void) | null = null;
   /** Called whenever the headset session starts, ends or changes (tabletop, vignette). */
   onChange: ((status: XrStatus | null) => void) | null = null;
 
@@ -158,6 +162,11 @@ export class XrSession {
   /** How dark the comfort vignette is right now (0: not shown), and whether the tabletop's table shows. */
   get comfort(): { vignette: number; table: boolean } {
     return { vignette: this.vignette.level, table: this.stand.visible };
+  }
+
+  /** Size of the tabletop model for its room labels: "pixels" per meter of the plan. */
+  get tabletopPixelsPerMeter(): number {
+    return 1 / (TABLETOP_PIXEL * (this.helper?.baseExperience.sessionManager.worldScalingFactor ?? 1));
   }
 
   get current(): XrStatus | null {
@@ -364,7 +373,8 @@ export class XrSession {
       "Left stick: walk where you look  ·  Grip: run",
       "Right stick: turn 30°",
       "Trigger or pinch at a door: open / close it",
-      "A / X: tabletop model  ·  B / Y: leave  ·  Stick click: vignette",
+      "A / X: tabletop model  ·  B / Y: leave",
+      "Stick click: left vignette, right meters / feet",
     ];
   }
 
@@ -411,7 +421,7 @@ export class XrSession {
     ctx.fillText(title, width / 2, 100);
     ctx.font = "40px system-ui, sans-serif";
     const top = 190;
-    const gap = Math.min(80, (height - top - 50) / Math.max(1, lines.length - 1));
+    const gap = Math.min(80, (height - top - 70) / Math.max(1, lines.length - 1));
     lines.forEach((line, i) => ctx.fillText(line, width / 2, top + i * gap, width - 80));
     this.guideTexture.update();
 
@@ -489,6 +499,7 @@ export class XrSession {
       if (down(PRIMARY)) this.setTabletop(!this.status?.tabletop);
       if (down(SECONDARY)) void this.exit();
       if (down(STICK_CLICK) && source.handedness === "left") this.toggleVignette();
+      if (down(STICK_CLICK) && source.handedness === "right") this.onToggleUnits?.();
     }
     if (moveX === 0 && moveY === 0) {
       [moveX, moveY] = this.keyboardStick();

@@ -18,13 +18,15 @@ import { Cameras, type Rect, type ViewMode } from "./cameras";
 import { boxObjectId, createBox, MAP_END, SCENERY } from "./load/boxes";
 import { Doors } from "./load/doors";
 import { FurnitureLibrary } from "./load/furniture";
-import { createRoomLabel } from "./load/labels";
+import { RoomLabels } from "./load/labels";
 import { Materials } from "./load/materials";
 import { Surroundings } from "./surroundings";
 import { Registry } from "./registry";
 import type { BabylonSceneSpec, MeshMeta, StartView } from "./types";
 import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
+import type { RoomSize } from "./roomSizes";
 import { WalkSounds } from "./sound";
+import { toggleUnits, type Units } from "./units";
 import { type XrHost, XrSession } from "./xr";
 
 const GRAVITY = -9.81 / 60; // per frame at 60 fps
@@ -103,6 +105,7 @@ export class Viewer {
   private readonly materials: Materials;
   private readonly furniture: FurnitureLibrary;
   private readonly doors: Doors;
+  private readonly labels: RoomLabels;
   private focusedDoor: DoorFocus | null = null;
   private frame = 0;
   /** Door and footstep sounds (synthesized; see sound.ts). */
@@ -160,6 +163,12 @@ export class Viewer {
       }
     });
     this.xr = new XrSession(this.xrHost());
+    this.xr.onToggleUnits = toggleUnits;
+    this.labels = new RoomLabels(scene, () => {
+      if (this.xr.current?.tabletop) return { from: "above", pixelsPerMeter: this.xr.tabletopPixelsPerMeter };
+      if (this.cameras.mode === "first-person") return { from: "inside" };
+      return { from: "above", pixelsPerMeter: this.cameras.pixelsPerMeter() };
+    });
     this.xr.onCycleHeight = () => this.cycleHeight();
     this.cameras.personHeight = loadHeight();
     scene.onAfterRenderObservable.add(() => {
@@ -191,7 +200,6 @@ export class Viewer {
     for (const box of spec.meshes) createBox(this.scene, box, spec, this.materials, this.registry);
     this.surroundings.place(spec);
     for (const opening of spec.openings) if (opening.leaf) void this.doors.place(opening, this.registry);
-    for (const room of spec.rooms) createRoomLabel(this.scene, room, this.registry);
     for (const item of spec.furniture) void this.furniture.place(item, this.registry);
     if (saved) {
       this.cameras.setBodySize(spec);
@@ -234,6 +242,11 @@ export class Viewer {
     for (const item of spec.furniture) if (affected.has(item.id)) void this.furniture.place(item, this.registry);
     this.syncMode();
     this.select(this.selectedId);
+  }
+
+  /** Names the rooms in the plan, with their length, width and height; call again after an edit or a change of units. */
+  setRooms(rooms: RoomSize[], units: Units): void {
+    this.labels.show(rooms, units);
   }
 
   /**
@@ -543,6 +556,7 @@ export class Viewer {
     this.sounds.dispose();
     this.cameras.dispose();
     this.registry.disposeAll();
+    this.labels.dispose();
     this.furniture.dispose();
     this.doors.dispose();
     this.surroundings.dispose();

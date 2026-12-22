@@ -11,6 +11,7 @@
 // where you stood; the controller lasers skip furniture models (boxes only); a controller at your eyes is not drawn.
 // Keyboard in the headset (for the PICO Emulator): W walks, arrows turn, T tabletop, V vignette, Esc leaves. Height
 // presets (average woman / man) on the desktop and in VR, H cycles them in the headset, MR keeps your real height.
+// Room sizes are readable in VR and on the tabletop model, and a right-stick click switches meters and feet.
 // The onboarding card shows in front of you on entering and goes away once you walk.
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
@@ -205,11 +206,24 @@ try {
   check(door && door.near === true && door.far === true, `trigger on a door: ${JSON.stringify(door)}`);
   log(`trigger opened ${door?.id} within reach, ignored it from 9 m`);
 
+  // Room sizes: on the labels in the rooms; a right-stick click switches between meters and feet
+  const roomLabels = () =>
+    page.evaluate(() => window.__viewer.scene.meshes.filter((m) => m.metadata?.kind === "room_label" && m.isEnabled()).map((m) => m.metadata.lines.join(" | ")));
+  const sizesBefore = await roomLabels();
+  await press("right", "thumbstick");
+  const sizesAfter = await roomLabels();
+  const inMeters = (list) => list.length === 12 && list.every((l) => /\d × \d+\.\d\d m \| Height 3\.05 m \(assumed\)$/.test(l));
+  const inFeet = (list) => list.length === 12 && list.every((l) => /″ × \d+′ \d+″ \| Height 10′ 0″ \(assumed\)$/.test(l));
+  check(inFeet(sizesBefore) && inMeters(sizesAfter), `room sizes in VR: ${JSON.stringify([sizesBefore, sizesAfter])}`);
+  log(`room sizes in VR: ${sizesBefore[0]}; right-stick click: ${sizesAfter[0]}`);
+
   // A: tabletop model at table height in front of you; A again: back where you stood
   await press("right", "a-button");
   const table = await state();
   check(table.status?.tabletop && table.scale > 1 && !table.ceiling && !table.sky && table.table, `tabletop: ${JSON.stringify(table)}`);
   check(await page.evaluate(() => window.__viewer.xr.guideShowing), "no tabletop hint card");
+  const onTable = await roomLabels();
+  check(onTable.length === 12 && onTable.some((l) => l.includes(" × ")), `room labels on the tabletop model: ${JSON.stringify(onTable)}`);
   await shot("xr-02-tabletop");
   await press("right", "a-button");
   const back = await state();

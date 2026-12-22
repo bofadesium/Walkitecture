@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
     "gen:types": "openapi-typescript ../contracts/openapi.json -o src/api/types.ts",
     "e2e": "node e2e/smoke.mjs",
     "e2e:layout": "node e2e/layout.mjs",

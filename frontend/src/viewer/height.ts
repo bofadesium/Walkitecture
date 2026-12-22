@@ -1,3 +1,5 @@
+import { formatLength, type Units } from "./units";
+
 /**
  * Whose eyes you see the plan through: the walker's height (stature, m). `null` is the default: the plan's own
  * body height (6 ft) on the desktop, and your real height in the headset.
@@ -7,15 +9,16 @@
  */
 export interface HeightPreset {
   id: string;
+  /** Shown in front of the preset's height. */
   label: string;
   /** Stature in meters, or null for the default. */
   height: number | null;
 }
 
 export const HEIGHT_PRESETS: HeightPreset[] = [
-  { id: "default", label: "Default (6 ft · your own height in the headset)", height: null },
-  { id: "woman", label: "Average woman · 161 cm (5′4″)", height: 1.613 },
-  { id: "man", label: "Average man · 175 cm (5′9″)", height: 1.75 },
+  { id: "default", label: "Default", height: null },
+  { id: "woman", label: "Average woman", height: 1.613 },
+  { id: "man", label: "Average man", height: 1.75 },
 ];
 
 /** Custom heights: the slider's range (m). */
@@ -23,6 +26,8 @@ export const MIN_HEIGHT = 1.0;
 export const MAX_HEIGHT = 2.1;
 /** Eyes sit about 12 cm below the top of the head (the plan's own 6 ft body has its eyes at 1.709 m). */
 export const EYES_BELOW_TOP = 0.12;
+
+const DEFAULT_HEIGHT = 6 * 0.3048; // the plan's own walker
 
 const KEY = "walkitecture.height";
 
@@ -57,7 +62,13 @@ export function saveHeight(height: number | null): void {
   }
 }
 
-export function formatHeight(height: number): string {
-  const inches = Math.round(height / 0.0254);
-  return `${Math.round(height * 100)} cm (${Math.floor(inches / 12)}′${inches % 12}″)`;
+/** A person's height: "175 cm" or "5′ 9″". */
+export function formatHeight(height: number, units: Units): string {
+  return units === "imperial" ? formatLength(height, units) : `${Math.round(height * 100)} cm`;
+}
+
+/** "Average man · 175 cm"; the default is the plan's 6 ft walker, or yourself in the headset. */
+export function presetLabel(preset: HeightPreset, units: Units): string {
+  if (preset.height === null) return `${preset.label} (${formatHeight(DEFAULT_HEIGHT, units)} · your own height in the headset)`;
+  return `${preset.label} · ${formatHeight(preset.height, units)}`;
 }

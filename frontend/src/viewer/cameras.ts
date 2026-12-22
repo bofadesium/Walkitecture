@@ -142,6 +142,13 @@ export class Cameras {
     }
   }
 
+  /** Seen from above: CSS pixels per meter at the wall tops. */
+  pixelsPerMeter(): number {
+    const { overhead, canvas, size } = this;
+    const distance = Math.max(overhead.radius - (size?.height ?? 0), 0.1);
+    return canvas.clientHeight / (2 * Math.tan(overhead.fov / 2) * distance);
+  }
+
   /**
    * Collision body: an ellipsoid from the floor to the top of the head (`bodyHeight`, 6 ft) with the
    * camera at `eyeHeight`. Babylon places the ellipsoid center at `position - ellipsoid.y + ellipsoidOffset`,

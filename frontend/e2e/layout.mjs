@@ -6,7 +6,7 @@
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
 // Checks: the public sample opens on a view with furniture in it; seen from above, no panel covers the plan; on a
 // phone the view stays clear until the menu or the sheet is opened, touch instructions show until the first drag, a drag
-// walks and turns, and a tap selects; Log in shows at every phone width.
+// walks and turns, and a tap selects; room sizes show in the rooms and in the list, and switch between meters and feet; Log in shows at every phone width.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 
@@ -158,6 +158,49 @@ async function desktopEditor() {
   await close();
 }
 
+/** What the room labels in the 3D view say right now. */
+const labels = (page) =>
+  page.evaluate(() => {
+    window.__viewer.scene.render();
+    return window.__viewer.scene.meshes.filter((m) => m.metadata?.kind === "room_label" && m.isEnabled()).map((m) => m.metadata.lines.join(" | "));
+  });
+
+async function roomSizes() {
+  const { page, shot, close } = await open("/plans/p1", 1440, 900, { signedIn: true });
+  const pick = async (units) => {
+    await page.select('select[aria-label="Units"]', units);
+    await sleep(500);
+  };
+  const same = (seen, wanted, what) => check(JSON.stringify(seen) === JSON.stringify(wanted), `${what}: ${JSON.stringify(seen)}`);
+  const metric = ["Living Room | 7.85 × 5.85 m", "Bedroom 1 | 3.85 × 3.85 m", "Bedroom 2 | 3.85 × 3.85 m"].map((l) => `${l} | Height 3.05 m (assumed)`);
+  const feet = ["Living Room | 25′ 9″ × 19′ 2″", "Bedroom 1 | 12′ 8″ × 12′ 8″", "Bedroom 2 | 12′ 8″ × 12′ 8″"].map((l) => `${l} | Height 10′ 0″ (assumed)`);
+  await pick("metric");
+  same(await labels(page), metric, "labels while walking, metric");
+  await pick("imperial");
+  same(await labels(page), feet, "labels while walking, imperial");
+  await click(page, "Top-down view (T)");
+  same(await labels(page), feet, "labels from above");
+
+  await click(page, "Room sizes");
+  const list = () => page.$eval(".room-sizes", (e) => e.innerText.replace(/\s+/g, " "));
+  check((await list()).includes("Living Room 25′ 9″ 19′ 2″ 10′ 0″*") && (await list()).includes("Assumed"), `list in feet: ${await list()}`);
+  await planIsClear(page, "from above with the list open");
+  await shot("layout-room-sizes");
+
+  // The edit panel follows, with no measurement left in the other unit; U switches back
+  const panel = () => page.$eval(".overlays", (e) => e.innerText);
+  check(/10′ 0″/.test(await panel()) && !/\d (m|cm)\b/.test(await panel()), `edit panel in feet: ${await panel()}`);
+  await page.keyboard.press("KeyU");
+  await sleep(500);
+  check((await list()).includes("Living Room 7.85 m 5.85 m 3.05 m*"), `list in meters: ${await list()}`);
+  check(/3\.05 m/.test(await panel()) && !/[′″]/.test(await panel()), `edit panel in meters: ${await panel()}`);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector('select[aria-label="Units"]');
+  check((await page.$eval('select[aria-label="Units"]', (e) => e.value)) === "metric", "the units were not remembered");
+  log("room sizes in the rooms, the list and the edit panel, in meters and in feet; the choice is remembered");
+  await close();
+}
+
 async function phoneEditor(width, height) {
   const at = `phone ${width} × ${height}`;
   const { page, shot, close } = await open("/plans/p1", width, height, { phone: true, signedIn: true });
@@ -239,6 +282,7 @@ async function landing() {
 
 try {
   await Promise.all([sample(), desktopEditor(), phoneEditor(390, 844), landing()]);
+  await roomSizes();
   await phoneEditor(360, 640);
 } catch (error) {
   problems.push(`FAILED: ${error.message}`);

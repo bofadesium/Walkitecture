@@ -1,0 +1,314 @@
+import type { SceneResponse } from "./types";
+
+/**
+ * Length, width and height of every room, measured between the faces of the walls as they stand in the 3D plan.
+ *
+ * Most drawings only give a room's name and where it is written, not its outline, so the room is found by filling
+ * the floor from that spot until walls, doors and windows stop it. Where the drawing does have an outline, it also
+ * stops there (the kitchen side of an open-plan room). Everything is recomputed from the model, so edits count.
+ */
+export interface RoomSize {
+  id: string;
+  name: string;
+  /** Longest and shortest side (m), or null when walls don't enclose the room. */
+  length: number | null;
+  width: number | null;
+  /** The room isn't a plain rectangle: length and width are taken at its widest points. */
+  irregular: boolean;
+  /** Other rooms in the same space, with no wall between: the size is that of the whole space. */
+  openTo: string[];
+  /** The same name is written twice in one space (the sample's reception): this is not the first. */
+  repeated: boolean;
+  /** Where to show the room's name (scene x, z): in the middle of the room, or of the widest part of an L. */
+  spot: [number, number];
+  /** Free floor centered on that spot (m): along x, along z, and across in any direction. */
+  space: { x: number; z: number; around: number } | null;
+  /** Wall height (m). */
+  height: number;
+  /** The height is the 10 ft every plan starts with: floor plans don't say how high the walls are. */
+  heightAssumed: boolean;
+}
+
+/** Wall height given to every new plan (backend `default_ceiling_height`, 10 ft). */
+const DEFAULT_HEIGHT = 10 * 0.3048;
+const CELL = 0.025; // m
+const MAX_CELLS = 3_000_000; // very large plans get coarser cells
+const MARGIN = 4; // cells of open ground around the building: a fill that gets there has left it
+const NEAR_NAME = 1; // m: how far a name may move from its place in a space shared with other rooms
+const NEAR_LABEL = 0.5; // m: a name written on a wall belongs to the nearest floor this close
+const RECTANGLE = 0.98; // share of its bounding rectangle a rectangular room fills
+const SNAP = 2; // cells: a side this close to a wall face is that face (exact, not to the nearest cell)
+const RIGHT_ANGLE = Math.PI / 2;
+
+/** A wall or opening seen from above. `angle`: its direction, counter-clockwise from +x in (x, z). */
+interface Strip {
+  x: number;
+  z: number;
+  length: number;
+  thickness: number;
+  angle: number;
+}
+
+type Point = [number, number];
+
+export function measureRooms({ model, babylon: spec }: SceneResponse): RoomSize[] {
+  const rooms = spec.rooms ?? [];
+  if (!rooms.length) return [];
+  const height = spec.wallHeight;
+  const heightAssumed = Math.abs(height - DEFAULT_HEIGHT) < 1e-3;
+
+  const strips = wallStrips(spec);
+  const grid = new FloorGrid(strips, spec.bounds);
+  const directions = [...new Set(strips.map((s) => Math.round((foldAngle(s.angle) * 1800) / Math.PI)))].map((d) => (d * Math.PI) / 1800);
+  const outlines = new Map((model.rooms ?? []).map((r) => [r.id, r.polygon as Point[] | null | undefined]));
+
+  const found = rooms.map((room) => {
+    const label: Point = [room.position[0], room.position[2]];
+    const outline = outlines.get(room.id);
+    const start = grid.floorNear(label, outline);
+    return { room, label, outline, start, cells: start === null ? null : grid.fill(start, outline) };
+  });
+
+  return found.map(({ room, label, outline, cells }, index) => {
+    const base = { id: room.id, name: room.name, height, heightAssumed };
+    if (!cells?.length) {
+      return { ...base, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: label, space: null };
+    }
+    const inside = new Set(cells);
+    const others = found.filter((o) => o.room.id !== room.id && o.start !== null && inside.has(o.start));
+    const repeated = others.some((o) => o.room.name === room.name && found.indexOf(o) < index);
+    const openTo = [...new Set(others.map((o) => o.room.name).filter((name) => name !== room.name))];
+
+    // The room's own direction: the wall direction with the smallest rectangle around it.
+    const sides = [...strips.flatMap(corners), ...(outline ?? [])];
+    let best: { a: number; b: number; area: number } | null = null;
+    for (const angle of directions) {
+      const [a, b] = [angle, angle + RIGHT_ANGLE].map((dir) => {
+        const [lo, hi] = grid.extent(cells, dir);
+        return snap(hi, sides, dir, grid.cell * SNAP) - snap(lo, sides, dir, grid.cell * SNAP);
+      });
+      if (!best || a * b < best.area * 0.999) best = { a, b, area: a * b };
+    }
+    const { a, b, area } = best!;
+    const irregular = (cells.length * grid.cell * grid.cell) / area < RECTANGLE;
+    return {
+      ...base,
+      length: Math.max(a, b),
+      width: Math.min(a, b),
+      irregular,
+      openTo,
+      repeated,
+      // Rooms that share a space keep their names near where the drawing has them.
+      ...grid.clearing(cells, label, openTo.length ? NEAR_NAME : Infinity),
+    };
+  });
+}
+
+/** The walls' footprints as rendered, plus every door and window, which close the room like a wall. */
+function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
+  const strips: Strip[] = [];
+  const thickness = new Map<string, number>();
+  for (const mesh of spec.meshes) {
+    if (mesh.kind !== "wall") continue;
+    if (mesh.wallId) thickness.set(mesh.wallId, mesh.size[2]);
+    strips.push({ x: mesh.position[0], z: mesh.position[2], length: mesh.size[0], thickness: mesh.size[2], angle: -mesh.rotationY });
+  }
+  for (const o of spec.openings) {
+    strips.push({ x: o.position[0], z: o.position[2], length: o.width, thickness: thickness.get(o.wallId) ?? 0.1, angle: -o.rotationY });
+  }
+  return strips;
+}
+
+/** An angle as one of the four equal directions of a rectangle: 0 up to 90°. */
+function foldAngle(angle: number): number {
+  const folded = ((angle % RIGHT_ANGLE) + RIGHT_ANGLE) % RIGHT_ANGLE;
+  return RIGHT_ANGLE - folded < 1e-3 ? 0 : folded;
+}
+
+function corners({ x, z, length, thickness, angle }: Strip): Point[] {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return [-1, 1].flatMap((i) =>
+    [-1, 1].map((j): Point => {
+      const [along, across] = [(i * length) / 2, (j * thickness) / 2];
+      return [x + along * cos - across * sin, z + along * sin + across * cos];
+    }),
+  );
+}
+
+/** `value` along `dir`, moved onto the nearest wall corner or outline point within `reach`. */
+function snap(value: number, points: Point[], dir: number, reach: number): number {
+  const [cos, sin] = [Math.cos(dir), Math.sin(dir)];
+  let best = value;
+  let distance = reach;
+  for (const [x, z] of points) {
+    const at = x * cos + z * sin;
+    if (Math.abs(at - value) < distance) {
+      distance = Math.abs(at - value);
+      best = at;
+    }
+  }
+  return best;
+}
+
+function insidePolygon(x: number, z: number, polygon: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, zi] = polygon[i];
+    const [xj, zj] = polygon[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** The floor as small square cells, solid where a wall, door or window stands. */
+class FloorGrid {
+  readonly cell: number;
+  private readonly x0: number;
+  private readonly z0: number;
+  private readonly columns: number;
+  private readonly rows: number;
+  private readonly solid: Uint8Array;
+
+  constructor(strips: Strip[], bounds: SceneResponse["babylon"]["bounds"]) {
+    const [w, d] = [bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]];
+    this.cell = Math.max(CELL, Math.sqrt((w * d) / MAX_CELLS));
+    this.x0 = bounds.min[0] - MARGIN * this.cell;
+    this.z0 = bounds.min[2] - MARGIN * this.cell;
+    this.columns = Math.ceil(w / this.cell) + 2 * MARGIN;
+    this.rows = Math.ceil(d / this.cell) + 2 * MARGIN;
+    this.solid = new Uint8Array(this.columns * this.rows);
+    for (const strip of strips) this.block(strip);
+  }
+
+  private block(strip: Strip): void {
+    const { cell } = this;
+    const points = corners(strip);
+    const [cos, sin] = [Math.cos(strip.angle), Math.sin(strip.angle)];
+    // At least a cell and a half thick, so that a fill can't slip through a thin slanted wall.
+    const [halfLength, halfThickness] = [strip.length / 2 + 1e-6, Math.max(strip.thickness / 2, cell * 0.75) + 1e-6];
+    const range = (values: number[], origin: number, count: number) => [
+      Math.max(0, Math.floor((Math.min(...values) - origin) / cell) - 1),
+      Math.min(count - 1, Math.ceil((Math.max(...values) - origin) / cell) + 1),
+    ];
+    const [c0, c1] = range(points.map((p) => p[0]), this.x0, this.columns);
+    const [r0, r1] = range(points.map((p) => p[1]), this.z0, this.rows);
+    for (let r = r0; r <= r1; r++) {
+      const dz = this.z0 + (r + 0.5) * cell - strip.z;
+      for (let c = c0; c <= c1; c++) {
+        const dx = this.x0 + (c + 0.5) * cell - strip.x;
+        if (Math.abs(dx * cos + dz * sin) <= halfLength && Math.abs(dz * cos - dx * sin) <= halfThickness) {
+          this.solid[r * this.columns + c] = 1;
+        }
+      }
+    }
+  }
+
+  private at(index: number): Point {
+    const c = index % this.columns;
+    return [this.x0 + (c + 0.5) * this.cell, this.z0 + ((index - c) / this.columns + 0.5) * this.cell];
+  }
+
+  private free(index: number, outline?: Point[] | null): boolean {
+    return !this.solid[index] && (!outline || insidePolygon(...this.at(index), outline));
+  }
+
+  /** The free cell nearest to a point, or null when there is none close by. */
+  floorNear([x, z]: Point, outline?: Point[] | null): number | null {
+    const [c, r] = [Math.floor((x - this.x0) / this.cell), Math.floor((z - this.z0) / this.cell)];
+    const reach = Math.ceil(NEAR_LABEL / this.cell);
+    let best: number | null = null;
+    let distance = Infinity;
+    for (let dr = -reach; dr <= reach; dr++) {
+      for (let dc = -reach; dc <= reach; dc++) {
+        const away = dr * dr + dc * dc;
+        if (away >= distance || r + dr < 0 || r + dr >= this.rows || c + dc < 0 || c + dc >= this.columns) continue;
+        const index = (r + dr) * this.columns + c + dc;
+        if (!this.free(index, outline)) continue;
+        best = index;
+        distance = away;
+      }
+    }
+    return best;
+  }
+
+  /** Every cell reachable from `start`, or null when that leads out of the building. */
+  fill(start: number, outline?: Point[] | null): number[] | null {
+    const seen = new Uint8Array(this.solid.length);
+    const cells = [start];
+    seen[start] = 1;
+    for (let i = 0; i < cells.length; i++) {
+      const index = cells[i];
+      const c = index % this.columns;
+      if (c === 0 || c === this.columns - 1 || index < this.columns || index >= this.solid.length - this.columns) return null;
+      for (const next of [index - 1, index + 1, index - this.columns, index + this.columns]) {
+        if (seen[next]) continue;
+        seen[next] = 1;
+        if (this.free(next, outline)) cells.push(next);
+      }
+    }
+    return cells;
+  }
+
+  /** How far the cells reach along a direction (m), from their outer edges. */
+  extent(cells: number[], dir: number): [number, number] {
+    const [cos, sin] = [Math.cos(dir), Math.sin(dir)];
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const index of cells) {
+      const [x, z] = this.at(index);
+      const at = x * cos + z * sin;
+      if (at < lo) lo = at;
+      if (at > hi) hi = at;
+    }
+    return [lo - this.cell / 2, hi + this.cell / 2];
+  }
+
+  /**
+   * The spot among `cells` with the most free floor around it, at most `reach` from `label`. In a long room many
+   * spots are equally good: the one in the middle of them wins.
+   */
+  clearing(cells: number[], label: Point, reach: number): Pick<RoomSize, "spot" | "space"> {
+    const { columns, cell } = this;
+    // Distance (cells) to the nearest cell outside the room: two sweeps, straight steps 1 and diagonal ones √2.
+    const away = new Float32Array(this.solid.length);
+    for (const index of cells) away[index] = Infinity;
+    const sorted = Int32Array.from(cells).sort();
+    const relax = (index: number, step: number) => {
+      const nearest = Math.min(
+        away[index + step] + 1,
+        away[index + step * columns] + 1,
+        away[index + step * columns - 1] + Math.SQRT2,
+        away[index + step * columns + 1] + Math.SQRT2,
+      );
+      if (nearest < away[index]) away[index] = nearest;
+    };
+    for (let i = 0; i < sorted.length; i++) relax(sorted[i], -1);
+    for (let i = sorted.length - 1; i >= 0; i--) relax(sorted[i], 1);
+
+    const allowed = cells.filter((index) => {
+      const [x, z] = this.at(index);
+      return Math.hypot(x - label[0], z - label[1]) <= Math.max(reach, NEAR_LABEL);
+    });
+    const most = allowed.reduce((max, index) => Math.max(max, away[index]), 0);
+    const best = allowed.filter((index) => away[index] >= most - 1);
+    const mean = best.map((index) => this.at(index)).reduce((sum, p) => [sum[0] + p[0], sum[1] + p[1]], [0, 0]);
+    const middle: Point = [mean[0] / best.length, mean[1] / best.length];
+    let spot = best[0];
+    let distance = Infinity;
+    for (const index of best) {
+      const [x, z] = this.at(index);
+      const off = Math.hypot(x - middle[0], z - middle[1]);
+      if (off < distance) {
+        distance = off;
+        spot = index;
+      }
+    }
+    // Free floor on both sides of the spot: twice the shorter one.
+    const run = (step: number) => {
+      let n = 0;
+      while (away[spot + (n + 1) * step] > 0 && away[spot - (n + 1) * step] > 0) n++;
+      return (2 * n + 1) * cell;
+    };
+    return { spot: this.at(spot), space: { x: run(1), z: run(columns), around: 2 * away[spot] * cell } };
+  }
+}

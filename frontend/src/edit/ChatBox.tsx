@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { inUnits, useUnits } from "../viewer/units";
 
 export interface ChatMessage {
   id: number;
@@ -14,15 +15,15 @@ interface Props {
   onSend(text: string): void;
 }
 
-const EXAMPLES = [
-  "Make this window 50% wider",
-  "Make all windows 20% wider",
-  "Raise the ceiling to 3.5 meters",
-  "Delete this",
-];
+const EXAMPLES = {
+  metric: ["Make this window 50% wider", "Make all windows 20% wider", "Raise the ceiling to 3.5 meters", "Delete this"],
+  imperial: ["Make this window 50% wider", "Make all windows 20% wider", "Raise the ceiling to 11.5 feet", "Delete this"],
+};
 
 /** Natural-language edits (POST /api/interpret-edit) plus the activity log of every change. */
 export default function ChatBox({ messages, busy, selectionLabel, aiMode, onSend }: Props) {
+  const units = useUnits();
+  const examples = EXAMPLES[units];
   const [text, setText] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -47,16 +48,16 @@ export default function ChatBox({ messages, busy, selectionLabel, aiMode, onSend
       <div className="chat-log" ref={listRef} aria-live="polite">
         {messages.length === 0 && (
           <p className="muted small">
-            Try: {EXAMPLES.map((e, i) => (
+            Try: {examples.map((e, i) => (
               <button key={e} className="link" onClick={() => setText(e)}>
-                “{e}”{i < EXAMPLES.length - 1 ? "," : ""}
+                “{e}”{i < examples.length - 1 ? "," : ""}
               </button>
             ))}
           </p>
         )}
         {messages.map((m) => (
           <p key={m.id} className={`msg ${m.role}`}>
-            {m.text}
+            {m.role === "user" ? m.text : inUnits(m.text, units)}
           </p>
         ))}
         {busy && <p className="msg assistant working">Working… AI requests can take up to a minute.</p>}

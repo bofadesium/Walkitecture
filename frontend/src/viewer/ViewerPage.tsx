@@ -1,9 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewMode } from "./cameras";
 import { type DoorFocus, Viewer } from "./engine";
-import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetOf } from "./height";
+import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetLabel, presetOf } from "./height";
+import RoomSizeList from "./RoomSizeList";
+import { measureRooms } from "./roomSizes";
 import { SURROUNDINGS } from "./surroundings";
 import type { MeshMeta, SceneResponse, StartView } from "./types";
+import { setUnits, toggleUnits, type Units, useUnits } from "./units";
 import { COMPACT, TOUCH, useMediaQuery } from "./useMediaQuery";
 import { detectXrSupport, type XrMode, type XrStatus, type XrSupport } from "./xr";
 
@@ -59,6 +62,9 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
   const [customHeight, setCustomHeight] = useState(false);
   /** The photo panorama around the plan (SURROUNDINGS id). */
   const [surroundings, setSurroundings] = useState(SURROUNDINGS[0].id);
+  const units = useUnits();
+  const rooms = useMemo(() => (scene ? measureRooms(scene) : []), [scene]);
+  const [roomsOpen, setRoomsOpen] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -90,6 +96,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
       if (event.code === "KeyT" && !viewer.xr.current) setMode(viewer.toggleMode());
       if (event.code === "KeyE" && !event.repeat) viewer.toggleDoor();
       if (event.code === "KeyM" && !event.repeat) viewer.sounds.muted = !viewer.sounds.muted;
+      if (event.code === "KeyU" && !event.repeat) toggleUnits();
     };
     const onLockChange = () => setLocked(document.pointerLockElement === canvas);
     window.addEventListener("keydown", onKey);
@@ -114,6 +121,8 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
     setMode(viewer.cameras.mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only on a new key (see Props.loadKey)
   }, [loadKey, scene === null]);
+
+  useEffect(() => viewerRef.current?.setRooms(rooms, units), [rooms, units]);
 
   // A small screen has room for the menu or the sheet, not both.
   const openSheet = () => {
@@ -215,9 +224,9 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
   const keyHelp =
     mode === "first-person"
       ? locked
-        ? "WASD / arrows walk · Shift runs · E opens doors · mouse looks · click selects · Esc frees the mouse · T top-down · M sound"
-        : "Click the view to look around · WASD / arrows to walk · Shift to run · E opens doors · T top-down · M mutes sound"
-      : "Click selects · drag orbits · right-drag pans · wheel zooms · T first person";
+        ? "WASD / arrows walk · Shift runs · E opens doors · mouse looks · click selects · Esc frees the mouse · T top-down · U units · M sound"
+        : "Click the view to look around · WASD / arrows to walk · Shift to run · E opens doors · T top-down · U units · M mutes sound"
+      : "Click selects · drag orbits · right-drag pans · wheel zooms · U units · T first person";
 
   const stats = scene
     ? `${scene.model.walls?.length ?? 0} walls · ${scene.model.rooms?.length ?? 0} rooms · ${scene.model.furniture?.length ?? 0} furniture`
@@ -281,11 +290,26 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
           <>
             <div className="row height-picker">
               <label>
+                Units
+                <select value={units} onChange={(event) => setUnits(event.target.value as Units)} aria-label="Units">
+                  <option value="metric">Metric (m)</option>
+                  <option value="imperial">Imperial (ft, in)</option>
+                </select>
+              </label>
+              {rooms.length > 0 && (
+                <button type="button" aria-expanded={roomsOpen} onClick={() => setRoomsOpen(!roomsOpen)}>
+                  {roomsOpen ? "Hide room sizes" : "Room sizes"}
+                </button>
+              )}
+            </div>
+            {roomsOpen && rooms.length > 0 && <RoomSizeList rooms={rooms} units={units} />}
+            <div className="row height-picker">
+              <label>
                 Eye level
                 <select value={heightChoice} onChange={(event) => pickHeight(event.target.value)} aria-label="Walker height">
                   {HEIGHT_PRESETS.map((preset) => (
                     <option key={preset.id} value={preset.id}>
-                      {preset.label}
+                      {presetLabel(preset, units)}
                     </option>
                   ))}
                   <option value="custom">Custom height…</option>
@@ -302,7 +326,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
                     onChange={(event) => viewerRef.current?.setPersonHeight(clampHeight(Number(event.target.value)))}
                     aria-label="Custom height"
                   />{" "}
-                  {formatHeight(height)}
+                  {formatHeight(height, units)}
                 </label>
               )}
             </div>
@@ -328,8 +352,9 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
             {(xrSupport.vr || xrSupport.mr) && !xr && (
               <div className="hud-help">
                 Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
-                B / Y exits · click the left stick to turn the comfort vignette off or on. Keyboard in the headset (PICO
-                Emulator): WASD walk · Shift runs · ← → turn · E door · T tabletop · V vignette · H height · Esc exits. Mixed
+                B / Y exits · click the left stick to turn the comfort vignette off or on, the right stick for meters or feet.
+                Keyboard in the headset (PICO
+                Emulator): WASD walk · Shift runs · ← → turn · E door · T tabletop · V vignette · H height · U units · Esc exits. Mixed
                 reality always uses your real height
               </div>
             )}

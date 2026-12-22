@@ -35,7 +35,7 @@ const SPAWN_FOV = (80 * Math.PI) / 180;
 const MAX_SIGHTLINE = 100; // m
 const SELECTION_COLOR = Color3.FromHexString("#ff9f1c");
 const BLUEPRINT = new Color4(0.059, 0.239, 0.447, 1); // top-down background (--blueprint in styles.css)
-const SKY = Color4.FromHexString("#5B93B5FF"); // first person: the clear color behind the photo landscape
+const SKY = Color4.FromHexString("#5B93B5FF"); // first person: the clear color behind the sky photo
 const PASSTHROUGH = new Color4(0, 0, 0, 0); // mixed reality: the headset's camera image shows through
 const FELL_BELOW = -2; // m: a walker this far under the floor is put back at the spawn point
 const OUT_OF_MAP = 0.5; // m beyond the map's boundary walls, likewise
@@ -110,7 +110,7 @@ export class Viewer {
   private frame = 0;
   /** Door and footstep sounds (synthesized; see sound.ts). */
   readonly sounds = new WalkSounds();
-  /** The photo panorama around the plan in first person (see surroundings.ts). */
+  /** The lot, the neighborhood and the sky around the plan in first person (see surroundings.ts). */
   readonly surroundings: Surroundings;
   /** Where the walking camera stood on the last frame, for footsteps. */
   private lastStep: Vector3 | null = null;
@@ -155,7 +155,13 @@ export class Viewer {
     this.materials = new Materials(scene);
     this.furniture = new FurnitureLibrary(scene);
     this.doors = new Doors(scene);
-    this.surroundings = new Surroundings(scene);
+    // Selecting something redraws the scene for its outline: without the neighborhood, which it never needs.
+    this.surroundings = new Surroundings(scene, (meshes) => {
+      for (const mesh of meshes) {
+        this.highlight.addExcludedMesh(mesh);
+        mesh.onDisposeObservable.addOnce(() => this.highlight.removeExcludedMesh(mesh));
+      }
+    });
     this.xr = new XrSession(this.xrHost());
     this.xr.onToggleUnits = toggleUnits;
     this.labels = new RoomLabels(scene, () => {
@@ -222,8 +228,11 @@ export class Viewer {
     for (const opening of [...spec.openings, ...this.spec.openings]) {
       if (affected.has(opening.id)) affected.add(opening.wallId);
     }
+    // An outer wall moved: the floor, the ceiling and the ends of the map move with it.
+    if (JSON.stringify(spec.mapBounds) !== JSON.stringify(this.spec.mapBounds)) affected.add("building");
     for (const id of affected) this.registry.dispose(id);
     this.spec = spec;
+    this.surroundings.place(spec);
     for (const box of spec.meshes) {
       if (affected.has(boxObjectId(box))) createBox(this.scene, box, spec, this.materials, this.registry);
     }
@@ -298,7 +307,7 @@ export class Viewer {
     return this.cameras.personHeight;
   }
 
-  /** Picks the photo panorama around the plan (a SURROUNDINGS id); remembered for next time. */
+  /** Picks what is around the plan (a SURROUNDINGS id); remembered for next time. */
   setSurroundings(id: string): void {
     this.surroundings.set(id);
   }
@@ -351,8 +360,12 @@ export class Viewer {
     if (this.cameras.mode === "first-person" && this.spec) {
       const camera = this.body;
       const ray = new Ray(camera.position.clone(), camera.getDirection(Vector3.Forward()), DOOR_REACH);
-      const target = (mesh: AbstractMesh) =>
-        mesh.isEnabled() && !!mesh.metadata && (mesh.isVisible || mesh.name.endsWith(":doorway"));
+      const target = (mesh: AbstractMesh) => {
+        const kind = (mesh.metadata as MeshMeta | undefined)?.kind;
+        // Not the neighborhood: hundreds of thousands of triangles, and no doors.
+        if (!mesh.isEnabled() || !kind || kind === "surroundings") return false;
+        return mesh.isVisible || mesh.name.endsWith(":doorway");
+      };
       const hit = this.scene.pickWithRay(ray, target);
       const meta = hit?.pickedMesh?.metadata as MeshMeta | undefined;
       if (hit?.hit && meta?.kind === "door" && meta.openingId && this.doors.has(meta.openingId)) {
@@ -412,8 +425,8 @@ export class Viewer {
   }
 
   /**
-   * The ceiling hides the plan from above, and the surroundings panorama would box it in: both are only
-   * shown in first person, where the background is the landscape rather than blueprint.
+   * The ceiling hides the plan from above, and the neighborhood would distract from it: both are only shown in first
+   * person, where the background is the sky rather than blueprint.
    */
   private syncMode(): void {
     const firstPerson = this.cameras.mode === "first-person";
@@ -424,8 +437,9 @@ export class Viewer {
     const bare = passthrough || !!xr?.tabletop;
     for (const mesh of this.scene.meshes) {
       const kind = (mesh.metadata as MeshMeta | undefined)?.kind;
-      if (kind === "ceiling" || kind === "surroundings") mesh.isVisible = firstPerson && !bare;
+      if (kind === "ceiling") mesh.isVisible = firstPerson && !bare;
     }
+    this.surroundings.setVisible(firstPerson && !bare);
     this.scene.clearColor = passthrough ? PASSTHROUGH : firstPerson ? SKY : BLUEPRINT;
   }
 

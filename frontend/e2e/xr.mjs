@@ -76,14 +76,14 @@ const state = () =>
     const viewer = window.__viewer;
     const camera = viewer.xr.camera;
     const scene = viewer.scene;
-    const visible = (kind) => scene.meshes.find((m) => m.metadata?.kind === kind)?.isVisible ?? null;
+    const visible = (kind) => scene.meshes.some((m) => m.metadata?.kind === kind && m.isVisible && m.isEnabled());
     return {
       status: viewer.xr.current,
       position: camera ? camera.position.asArray() : null,
       yaw: camera ? camera.rotationQuaternion.toEulerAngles().y : null,
       scale: camera ? camera._xrSessionManager.worldScalingFactor : 1,
       clearAlpha: scene.clearColor.a,
-      sky: visible("surroundings"), // the photo panorama: the sky and landscape around the plan
+      sky: visible("surroundings"), // the sky, the lot and the neighborhood around the plan
       ceiling: visible("ceiling"),
       vignette: viewer.xr.comfort.vignette,
       table: viewer.xr.comfort.table,

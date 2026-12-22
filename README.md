@@ -85,9 +85,9 @@ to walk around the proposal.
    stray symbols outside the building are dropped. Code finds each problem and the safe fixes; the AI picks the fix,
    looking at a picture of the original drawing next to a picture of the model and comparing them room by room.
 4. **Procedural 3D generation:** The backend turns the building JSON into a render-ready Babylon.js scene spec—walls
-   with real openings, doors that open, floors, and furniture placements at real-world scale, inside a
-   real 360° photo landscape (meadow, park or suburb; pick it under **Surroundings**)—and one generic browser
-   loader draws it.
+   with real openings, doors that open, floors, and furniture placements at real-world scale—and one generic browser
+   loader draws it, on a fenced lot with 3D grass on a suburban street or in the countryside (pick it under
+   **Surroundings**).
 5. **Browser walkthrough:** Explore with WASD + mouse, press E to open doors, step outside; switch to an overhead
    view to see the whole layout.
 6. **Live editing:** Change a supported property while walking; only the affected meshes are rebuilt—**no reload, no
@@ -218,6 +218,7 @@ cd frontend && npm install && npm run dev   # SPA with hot reload: http://localh
 cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs Google Chrome)
 cd frontend && npm test                                     # room sizes and units (no browser needed)
 cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
+cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
 ```
 
 **Controls:** click the view to look around, WASD / arrows to walk, hold Shift to run, T for top-down, click an object to select it
@@ -331,9 +332,9 @@ photorealistic furnishing.
 ## Credits and license
 
 Code: MIT ([`LICENSE`](LICENSE)). The 3D furniture models are public domain (CC0); authors and sources are in
-[`frontend/public/furniture/CREDITS.md`](frontend/public/furniture/CREDITS.md). The 360° landscape photos around
-the plan are CC0 panoramas from Poly Haven, credited in
-[`frontend/public/backgrounds/CREDITS.md`](frontend/public/backgrounds/CREDITS.md). Built with Babylon.js, React, FastAPI,
+[`frontend/public/furniture/CREDITS.md`](frontend/public/furniture/CREDITS.md). The sky photos and materials of the
+neighborhood around the plan are CC0 too, from Poly Haven and ambientCG, credited in
+[`frontend/public/outdoors/CREDITS.md`](frontend/public/outdoors/CREDITS.md). Built with Babylon.js, React, FastAPI,
 LibreDWG, ezdxf, the PICO Spatial SDK and
 the PICO WebSpatial SDK.
 

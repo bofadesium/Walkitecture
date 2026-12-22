@@ -60,7 +60,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
   const [height, setHeight] = useState<number | null>(null);
   /** The height picker shows the slider: a custom height, or "Custom…" just picked. */
   const [customHeight, setCustomHeight] = useState(false);
-  /** The photo panorama around the plan (SURROUNDINGS id). */
+  /** What is around the plan (SURROUNDINGS id). */
   const [surroundings, setSurroundings] = useState(SURROUNDINGS[0].id);
   const units = useUnits();
   const rooms = useMemo(() => (scene ? measureRooms(scene) : []), [scene]);

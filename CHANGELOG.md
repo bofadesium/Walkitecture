@@ -2,6 +2,35 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-22 — A yard with 3D grass, fences and a neighborhood around the plan
+
+- **The grass is 3D.** Outside you stand among real blades of grass, over 100,000 in view on a fast computer. They sway a
+  little, stand taller along the fence, and leave out the house, paths and doorsteps. The viewer draws fewer blades, down to
+  none, when a device can't keep up; phones and headsets start with about a third.
+- **A suburban street or the countryside instead of the parks.** The **Surroundings** menu now has **Suburban street** (the
+  default: neighbors' houses, drives, sidewalks, mailboxes, trees) and **Countryside** (pasture, hay bales, a barn, a gravel
+  road, power poles). They are built in 3D, so they move past you as you walk; only the sky and the horizon are a photo.
+- **Fences mark the property line.** On the suburban street a white picket fence in front and a cedar privacy fence around
+  the back, in the countryside a farm fence, each with a gate for the walk and the drive. **A floor plan has no property
+  lines, so the lot is an assumption:** the 6 m (about 20 ft) of open ground around the building where the walk has always
+  ended, with the street on the side of the widest outside door.
+- **Moving an outer wall now also moves the floor, the ceiling and the end of the map.** They used to stay behind until the
+  plan was opened again. The fence and the neighborhood follow too.
+- As before, mixed reality shows your own room, and the tabletop model and the top-down view leave the outdoors out.
+- How it works (`frontend/src/viewer/outdoors/`, ARCHITECTURE.md D13): shadows and grass heights are painted once into one
+  picture instead of computed every frame, and the whole neighborhood is about 50 meshes. The skies and materials are CC0
+  (Poly Haven, ambientCG; `frontend/public/outdoors/CREDITS.md`), made by `frontend/scripts/make_outdoor_images.py`. The
+  three park photos are gone, so the site is about 3 MB smaller.
+- New test without a backend: `npm run e2e:outdoors -- <url>` lays both settings around all six sample plans and checks the
+  fence on all four sides, the grass, clear doors, how much there is to draw, and that fence and trees stop the walker.
+- Tested: the new test, the layout test, 129 backend scene and contract tests, type check and build pass. The headset test
+  passes in a 740 × 300 window. The smoke test passes through logging out, then times out opening the public sample on the
+  cloud machine, as before; its last steps (Surroundings menu, furniture library) pass when run on their own. The DWG
+  upload was not run (no `dwg2dxf` there). **Not tried on a real graphics card, phone or headset yet:** the cloud machine
+  has none, so how much grass each of them can show is still to be seen.
+- Merged main (room sizes, in meters or feet) into this work. The only overlapping text was this changelog. Type check,
+  build, `npm test`, the outdoors, layout and headset tests pass on the two together, and the smoke test as described above.
+
 ## 2026-12-22 — Room sizes, in meters or feet
 
 - **Every room shows its length, width and height** under its name: while walking, from above, on the tabletop model and

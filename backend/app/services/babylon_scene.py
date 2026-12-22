@@ -10,7 +10,7 @@
   native sizes) and rotation so each model's front faces away from its wall.
 * The map ends a few meters around the building: open ground up to a ring of tall "boundary" walls,
   so a walker who leaves through a door can never walk (or fall) off the world. The viewer keeps them
-  invisible and shows a 360° photo landscape around the plan (frontend/src/viewer/surroundings.ts).
+  invisible and shows a fenced lot in a neighborhood instead (frontend/src/viewer/surroundings.ts).
 
 The spec is deterministic and regenerated after every edit; `wallId` / `openingId` on each mesh let
 the client rebuild only the meshes of walls listed in an edit's `affectedIds`.
@@ -136,8 +136,8 @@ def _map_end_meshes(bounds: Bounds) -> list[BoxMesh]:
     """Open ground up to the end of the map, closed by four walls just outside it, with a sky lid on top.
 
     The ground and the walls are solid for the walker (nobody walks or falls off the world). The viewer
-    keeps all of these invisible and draws its photo landscape around the plan instead (the grass in the
-    photo lies on the ground, the horizon far beyond the walls).
+    keeps all of these invisible and draws a lawn, a fence where the walls stand, and a neighborhood or
+    open country beyond it.
     """
     (x0, _, z0), (x1, _, z1) = bounds.min, bounds.max
     cx, cz = (x0 + x1) / 2, (z0 + z1) / 2

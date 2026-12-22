@@ -2,8 +2,8 @@ import { Color3, type Scene, StandardMaterial } from "@babylonjs/core";
 import type { BabylonSceneSpec, BoxMeshSpec } from "../types";
 
 /**
- * One shared material per mesh kind (wall, header, sill, glass, floor, ceiling). The landscape around the plan is
- * not a material of the spec's boxes: it is the photo panorama of surroundings.ts.
+ * One shared material per mesh kind (wall, header, sill, glass, floor, ceiling). The lot and the neighborhood around
+ * the plan aren't among the spec's boxes: they have their own materials (outdoors/materials.ts).
  */
 export class Materials {
   private readonly cache = new Map<string, StandardMaterial>();

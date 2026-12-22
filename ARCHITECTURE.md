@@ -32,7 +32,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D10 | Where edits execute | **Server-authoritative.** Frontend sends an allowlisted edit command; backend validates, applies, stores an undo snapshot, and returns `{model, babylon, affectedIds, version}` | One validation path for sliders, chat, and LLM review; persistent undo | Client-side edits |
 | D11 | What the 3D scene may never show | **Guardrails (§4.4):** code finds every violation and precomputes the possible fixes as validated edits; the AI only *chooses* among them (defaults without AI); a final deterministic pass enforces the hard rule (no furniture inside walls or other furniture), also after every manual edit. Corrections are stored in the building model, so re-rendering keeps them | The AI judges *which* mistake the drawing has; code guarantees the geometry. Nothing the AI says can produce an impossible scene | Free-form LLM geometry fixes; checking only in the frontend; asking the user to press "review" |
 | D12 | Upload latency | **Background job** (`services/jobs.py`): the upload returns `status=processing` at once, the plan page shows the pipeline stage, and the job ends in `parsed` or `failed` (Retry: `POST /plans/{id}/process`). No DB transaction stays open during LLM calls; CPU-heavy steps run in worker processes | With three LLM calls at high reasoning effort a fresh drawing takes 1–4 minutes | Holding the upload request open for minutes; a separate queue service (overkill for one container) |
-| D13 | The map's end | The scene spec closes the world: open **ground** to `MAP_MARGIN` (6 m) around the building, four solid **boundary** walls and a **sky** lid on top. The viewer keeps them invisible (the ground and walls still stop the walker) and, in first person, shows a real 360° photo landscape around the plan (`viewer/surroundings.ts`: CC0 Poly Haven panoramas in `public/backgrounds/`, picked under **Surroundings**). The photo's lower half is projected onto the ground, so its grass is the ground you walk on and its horizon stays far away. The viewer also respawns a walker who falls or leaves the map | Walking out of a door must never mean falling out of the world or seeing a void | Infinite ground plane (still a void at the horizon); skybox only (no collision); a landscape photo on the boundary walls with a sky box (the first version: up close it looked like a painted wall) |
+| D13 | The map's end | The scene spec closes the world: open **ground** to `MAP_MARGIN` (6 m) around the building, four solid **boundary** walls and a **sky** lid on top. The viewer keeps them invisible (the ground and walls still stop the walker) and, in first person, shows the plan on a fenced lot, on a suburban street or in the countryside (`viewer/surroundings.ts` and `viewer/outdoors/`, picked under **Surroundings**). The fence stands exactly on the map's end. All of it is 3D, with real blades of grass near the walker; only the sky and the horizon are a photo. A plan has no property lines, so the lot is an assumption: the open ground around the building, with the street on the side of the widest outside door. The viewer also respawns a walker who falls or leaves the map | Walking out of a door must never mean falling out of the world or seeing a void | Infinite ground plane (still a void at the horizon); skybox only (no collision); a landscape photo on the boundary walls with a sky box (the first version: up close it looked like a painted wall); a 360° photo projected onto the ground (the second: sharp, but the grass stayed a flat picture) |
 
 ## 3. System overview
 
@@ -247,7 +247,7 @@ meters, **y up; plan x → x, plan y → z**.
 | Element | Spec |
 | --- | --- |
 | `meshes[]` | Boxes `{id, kind, wallId, openingId, position (center), size [along wall, height, thickness], rotationY}`; `kind ∈ wall, header, sill, glass, floor, ceiling, ground, boundary, sky` |
-| Map end (D13) | `ground` box to `mapBounds` (+ under the walls), four `boundary` walls (10 m, solid), one `sky` box on top. The viewer keeps them invisible and draws its photo landscape around them |
+| Map end (D13) | `ground` box to `mapBounds` (+ under the walls), four `boundary` walls (10 m, solid), one `sky` box on top. The viewer keeps them invisible and draws a fenced lot and a neighborhood in their place |
 | Walls | One height (10 ft). Split into `wall` boxes around openings; connected ends extended by half a thickness so corners close |
 | Doors | Open from 0 to 7 ft; a `header` box of the wall's thickness from 7 ft to the wall top |
 | Windows | Open from 2.5 to 6.5 ft; a `sill` box below, a `header` above, a thin `glass` pane in between |
@@ -275,8 +275,10 @@ commands. The 3D pages are lazy-loaded so Babylon.js (~1.3 MB gzip) is not in th
 frontend/
   vite.config.ts            dev proxy: /api → VITE_API_TARGET (default http://localhost:8000)
   public/furniture/         23 furniture GLBs + the door leaf → served at /furniture/*.glb
-  public/backgrounds/       360° photo panoramas around the plan (meadow, park, suburb; CC0, see CREDITS.md) (D13)
-  e2e/smoke.mjs             browser smoke test (puppeteer-core + local Chrome), see §12
+  public/outdoors/          skies and materials of the neighborhood (CC0, see CREDITS.md) (D13), made from the original
+                            photos by scripts/make_outdoor_images.py
+  e2e/smoke.mjs             browser smoke test (puppeteer-core + local Chrome), see §12; e2e/layout.mjs, outdoors.mjs and
+                            xr.mjs need no backend
   src/
     App.tsx                 routes: /login /register /plans /plans/:id /viewer; RequireAuth
     api/client.ts           fetch wrapper: JWT header, ApiError {status, code, message, problems}, 401 → logout
@@ -295,8 +297,13 @@ frontend/
       load/boxes.ts         spec.meshes → boxes; collisions on wall/header/sill/glass/floor/ground/boundary
                             (ground and boundary walls invisible, no sky box)
       load/materials.ts     shared per-kind materials
-      surroundings.ts       the 360° photo landscape around the plan: a dome whose lower half lies on the ground,
-                            sized per plan; Surroundings presets (meadow, park, suburb), remembered in localStorage
+      surroundings.ts       what is around the plan in first person: Surroundings presets (suburban street, countryside),
+                            remembered in localStorage; built when first shown, again when the lot changes
+      outdoors/             lot.ts (the assumed lot: fence line, street side, outside doors), suburban.ts and rural.ts
+                            (what stands where), site.ts + groundMap.ts (paving; shadows and grass heights painted once
+                            into one texture), geometry.ts (merges everything into ~50 meshes), fences.ts, houses.ts,
+                            trees.ts, grass.ts (instanced blades around the walker, fewer on slow devices),
+                            materials.ts (their shaders), landscape.ts (puts one setting together, with its sky)
       load/furniture.ts     one AssetContainer per GLB, instances under a TransformNode, invisible footprint colliders
       load/doors.ts         door leaves on hinge pivots (animated open/close, moving collider), invisible doorway targets
       load/labels.ts        billboard room names
@@ -325,8 +332,9 @@ Behaviour:
 - **Doors:** single doors start closed. In first person, a door (or open doorway) under the crosshair within 2.5 m
   shows "Press E to open/close the door"; E swings it on its hinge (0.45 s). Its collider moves with it, so a closed
   door blocks the walker. Open doors stay open across edits.
-- **Map end:** the photo landscape around the plan is shown only in first person (top-down keeps the blueprint
-  background); the ground and boundary walls are invisible but solid. If the walker ever falls below the floor or
+- **Map end:** the lot and its neighborhood are shown only in first person (top-down keeps the blueprint background,
+  mixed reality your own room); the ground and the boundary walls behind the fence are invisible but solid, and so are
+  the lot's tree trunks. If the walker ever falls below the floor or
   leaves `mapBounds`, it is put back at the spawn point.
 - **Never stuck:** Babylon only stops the walker's own moves, so a collider overlapping its body (a door swung onto
   it, an edit or undo that put a wall or furniture where it stands) used to pin it in place. Every other frame,
@@ -566,3 +574,6 @@ characters or with the default seed password; login/register are rate-limited pe
   stages, walk it, check the map end and the respawn guard → plan list → logout → public sample viewer → the
   `furniture-library` fixture loads and places every GLB. Fails on any step, 5xx, or page error. Needs a
   dev build (`npm run dev`) or a production URL; against production it registers a throwaway `e2e_*` account.
+- **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
+  fence on all four sides, grass in the yard but not in the house or on paths, clear doors, how much there is to draw,
+  how the grass follows the device's speed, and that the fence and trees stop the walker. No backend needed.

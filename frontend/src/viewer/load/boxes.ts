@@ -16,9 +16,9 @@ export function boxObjectId(box: BoxMeshSpec): string {
 }
 
 /**
- * One box of the scene spec. The map's scenery boxes are kept only for what they do, not how they look: the
- * photo panorama around the plan (surroundings.ts) is the landscape and sky now, so the ground is an invisible
- * floor under its photographed ground, the boundary walls are invisible walls, and the sky canopy is dropped.
+ * One box of the scene spec. The map's scenery boxes are kept only for what they do, not how they look: the lawn, the
+ * fence, the neighborhood and the sky come from surroundings.ts. So the ground is an invisible floor just above that
+ * lawn, the boundary walls are invisible walls right behind the fence, and the sky canopy is dropped.
  */
 export function createBox(scene: Scene, box: BoxMeshSpec, spec: BabylonSceneSpec, materials: Materials, registry: Registry) {
   if (box.kind === "boundary") return createBarrier(scene, box, registry);

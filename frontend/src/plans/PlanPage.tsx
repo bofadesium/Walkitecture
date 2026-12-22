@@ -9,6 +9,7 @@ import EditPanel, { deleteCommand } from "../edit/EditPanel";
 import { describe, titleCase } from "../edit/selection";
 import type { Viewer } from "../viewer/engine";
 import ViewerPage from "../viewer/ViewerPage";
+import { COMPACT, useMediaQuery } from "../viewer/useMediaQuery";
 import Processing from "./Processing";
 
 const POLL_MS = 2000;
@@ -52,6 +53,8 @@ export default function PlanPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [aiMode, setAiMode] = useState<"openai" | "rules" | null>(null);
   const [panelsOpen, setPanelsOpen] = useState(true);
+  /** On phones the viewer opens and closes the panels itself, as a bottom sheet. */
+  const compact = useMediaQuery(COMPACT);
   const viewerRef = useRef<Viewer | null>(null);
   const nextMessageId = useRef(1);
 
@@ -271,13 +274,15 @@ export default function PlanPage() {
       hudExtra={
         <div className="hud-links">
           <Link to="/plans">← Your plans</Link>
-          <button className="link" onClick={() => setPanelsOpen((open) => !open)}>
-            {panelsOpen ? "Hide panels" : "Show panels"}
-          </button>
+          {!compact && (
+            <button className="link" onClick={() => setPanelsOpen((open) => !open)}>
+              {panelsOpen ? "Hide panels" : "Show panels"}
+            </button>
+          )}
         </div>
       }
     >
-      {scene && panelsOpen && (
+      {scene && (compact || panelsOpen) && (
         <>
           <EditPanel
             model={scene.model}

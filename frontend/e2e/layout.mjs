@@ -1,0 +1,254 @@
+// Layout test of the viewer and the landing page on a desktop, a phone and small phones. No backend needed: the plan's
+// API answers come from a committed fixture.
+//
+//   npm run e2e:layout -- <baseUrl>              e.g. npm run e2e:layout -- http://localhost:5173
+//
+// Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
+// Checks: the public sample opens on a view with furniture in it; seen from above, no panel covers the plan; on a
+// phone the view stays clear until the menu or the sheet is opened, touch instructions show until the first drag, a drag
+// walks and turns, and a tap selects; Log in shows at every phone width.
+import { readFileSync } from "node:fs";
+import puppeteer from "puppeteer-core";
+
+const [base] = process.argv.slice(2);
+if (!base) {
+  console.error("usage: npm run e2e:layout -- <baseUrl>");
+  process.exit(2);
+}
+const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const SHOTS = process.env.E2E_SHOTS;
+const log = (...a) => console.log("•", ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const problems = [];
+const check = (ok, message) => {
+  if (!ok) problems.push(message);
+};
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/${name}.scene.json`, import.meta.url)));
+const plan = {
+  id: "p1", filename: "demo-apartment.dwg", status: "parsed", sourceFormat: "dwg", fileSize: 1000,
+  createdAt: "2026-01-01T00:00:00Z", hasModel: true, stage: null, error: null, parseWarnings: [], report: null,
+};
+const ANSWERS = {
+  "/api/auth/me": { id: "u1", username: "e2e" },
+  "/api/health": { status: "ok", interpreter: "rules" },
+  "/api/plans/p1": plan,
+  "/api/plans/p1/scene": { ...fixture("demo-apartment"), planId: "p1" },
+};
+
+const browser = await puppeteer.launch({
+  executablePath: CHROME,
+  headless: true,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", ...(process.env.CHROME_ARGS ? [process.env.CHROME_ARGS] : [])],
+});
+
+async function open(path, width, height, { phone = false, signedIn = false } = {}) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width, height, isMobile: phone, hasTouch: phone });
+  page.on("pageerror", (e) => problems.push(`${path} at ${width}: ${e.message}`));
+  await page.evaluateOnNewDocument((token) => {
+    localStorage.setItem("walkitecture.e2e", "1");
+    if (token) localStorage.setItem("walkitecture.token", "e2e");
+  }, signedIn);
+  await page.setRequestInterception(true);
+  page.on("request", (request) => {
+    const answer = ANSWERS[new URL(request.url()).pathname];
+    if (answer) void request.respond({ contentType: "application/json", body: JSON.stringify(answer) });
+    else void request.continue();
+  });
+  await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
+  if (path !== "/") {
+    await page.waitForFunction(() => !!window.__viewer?.spec && window.__viewer.scene.isReady(), { timeout: 60000 });
+    await sleep(1500);
+  }
+  const shot = (name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve());
+  return { page, shot, close: () => context.close() };
+}
+
+const click = async (page, label) => {
+  const handle = await page.waitForSelector(`::-p-xpath(//button[normalize-space(.)="${label}"])`, { timeout: 10000 });
+  await handle.evaluate((button) => button.click());
+  await sleep(700);
+};
+
+/** Screen box of the building in the current camera, and the boxes of the panels over it (CSS px). */
+const boxes = (page) =>
+  page.evaluate(() => {
+    const { scene, engine, spec } = window.__viewer;
+    const camera = scene.activeCamera;
+    const canvas = engine.getRenderingCanvas();
+    const Vector3 = camera.position.constructor;
+    const matrix = scene.getTransformMatrix();
+    const viewport = camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
+    const [lo, hi] = [spec.bounds.min, spec.bounds.max];
+    const points = [lo[0], hi[0]].flatMap((x) =>
+      [0, hi[1]].flatMap((y) => [lo[2], hi[2]].map((z) => Vector3.Project(new Vector3(x, y, z), matrix.constructor.Identity(), matrix, viewport))),
+    );
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const panels = [...document.querySelectorAll(".hud, .overlays, .sheet-open")].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { name: e.className, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    });
+    return {
+      plan: { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) },
+      panels, width: innerWidth, height: innerHeight,
+    };
+  });
+
+async function planIsClear(page, name) {
+  // Software rendering can take a few seconds to draw the new framing: look until it is right, for up to 10 s.
+  let seen;
+  let wrong;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    seen = await boxes(page);
+    const { plan: p, panels, width, height } = seen;
+    const off = p.left < 0 || p.top < 0 || p.right > width || p.bottom > height;
+    const over = panels.find((b) => p.left < b.right && p.right > b.left && p.top < b.bottom && p.bottom > b.top);
+    wrong = off ? "plan off the screen" : over ? `"${over.name}" covers the plan` : null;
+    if (!wrong) break;
+    await sleep(500);
+  }
+  check(!wrong, `${name}: ${wrong} ${JSON.stringify(seen)}`);
+  if (wrong) return;
+  const { plan: p } = seen;
+  log(`${name}: plan ${Math.round(p.right - p.left)} × ${Math.round(p.bottom - p.top)} px, clear of the panels`);
+}
+
+/** Height of the view no panel covers, on a phone (panels span its width). */
+const clearHeight = async (page) => {
+  const { panels, height } = await boxes(page);
+  const top = Math.max(...panels.filter((b) => b.top < height / 3).map((b) => b.bottom));
+  return Math.min(height, ...panels.filter((b) => b.top >= height / 3).map((b) => b.top)) - top;
+};
+
+async function sample() {
+  const { page, shot, close } = await open("/viewer?fixture=call-center-offices", 1440, 900);
+  const seen = await page.evaluate(() => {
+    const { scene, engine } = window.__viewer;
+    const canvas = engine.getRenderingCanvas();
+    const found = new Set();
+    for (let x = 0.05; x < 1; x += 0.03)
+      for (let y = 0.05; y < 1; y += 0.03) {
+        const meta = scene.pick(canvas.clientWidth * x, canvas.clientHeight * y, (m) => !!m.metadata && m.isEnabled())?.pickedMesh?.metadata;
+        if (meta?.kind === "furniture") found.add(meta.objectId);
+      }
+    return found.size;
+  });
+  check(seen >= 3, `sample opens on ${seen} pieces of furniture`);
+  log(`sample opens on ${seen} pieces of furniture`);
+  await shot("layout-sample");
+  await click(page, "Top-down view (T)");
+  await planIsClear(page, "sample from above");
+  await shot("layout-sample-top");
+  await close();
+}
+
+async function desktopEditor() {
+  const { page, shot, close } = await open("/plans/p1", 1440, 900, { signedIn: true });
+  await click(page, "Top-down view (T)");
+  await planIsClear(page, "desktop editor from above");
+  await shot("layout-editor-top");
+  await click(page, "Hide panels");
+  await planIsClear(page, "desktop editor, panels hidden");
+  await page.setViewport({ width: 1100, height: 700 });
+  await sleep(1000);
+  await planIsClear(page, "desktop editor, smaller window");
+  await close();
+}
+
+async function phoneEditor(width, height) {
+  const at = `phone ${width} × ${height}`;
+  const { page, shot, close } = await open("/plans/p1", width, height, { phone: true, signedIn: true });
+  const clear = await clearHeight(page);
+  check(clear > height * 0.55, `${at}: only ${clear} px of the view is clear`);
+  check(!!(await page.$(".touch-hint")), `${at}: no touch instructions`);
+  await shot(`layout-phone-${width}`);
+
+  const pose = () => page.evaluate(() => ({ ...window.__viewer.cameras.walker.position, yaw: window.__viewer.cameras.walker.rotation.y }));
+  const drag = async (dx, dy) => {
+    const [x, y] = [width / 2, height * 0.6];
+    await page.touchscreen.touchStart(x, y);
+    for (let i = 1; i <= 5; i++) {
+      await page.touchscreen.touchMove(x + (dx * i) / 5, y + (dy * i) / 5);
+      await sleep(100);
+    }
+    await sleep(700);
+    await page.touchscreen.touchEnd();
+    await sleep(500);
+  };
+  const start = await pose();
+  await drag(0, -100);
+  const walked = await pose();
+  // The walker's own heading: forward is (sin yaw, cos yaw).
+  const ahead = (walked._x - start._x) * Math.sin(start.yaw) + (walked._z - start._z) * Math.cos(start.yaw);
+  check(ahead > 0.1, `${at}: dragging up walked ${ahead.toFixed(2)} m forward`);
+  await drag(100, 0);
+  const turned = (await pose()).yaw - walked.yaw;
+  check(turned > 0.2, `${at}: dragging right turned ${turned.toFixed(2)} rad`);
+  check(!(await page.$(".touch-hint")), `${at}: touch instructions still showing after dragging`);
+
+  await click(page, "Top-down view");
+  await planIsClear(page, `${at} from above`);
+  await click(page, "Edit this plan");
+  await planIsClear(page, `${at} with the sheet open`);
+  await shot(`layout-phone-${width}-sheet`);
+  await click(page, "Close");
+
+  // Tap a window: it is selected, and the sheet opens with its controls
+  const target = await page.evaluate(() => {
+    const { scene, engine } = window.__viewer;
+    const canvas = engine.getRenderingCanvas();
+    for (let y = 0; y < canvas.clientHeight; y += 3)
+      for (let x = 0; x < canvas.clientWidth; x += 3) {
+        if (document.elementFromPoint(x, y) !== canvas) continue;
+        if (["sill", "glass"].includes(window.__viewer.pick(x, y)?.kind)) return { x, y };
+      }
+    return null;
+  });
+  if (target) await page.touchscreen.tap(target.x, target.y);
+  await sleep(700);
+  check(await page.evaluate(() => document.querySelector(".selection")?.innerText.includes("Window")), `${at}: tapping a window did not open its controls`);
+  await shot(`layout-phone-${width}-selected`);
+
+  await click(page, "Menu");
+  check(!(await page.$(".overlays")) && !!(await page.$('select[aria-label="Surroundings"]')), `${at}: the menu did not replace the sheet`);
+  await shot(`layout-phone-${width}-menu`);
+  log(`${at}: ${Math.round(clear)} px clear; a drag up walked ${ahead.toFixed(2)} m, sideways turned ${turned.toFixed(2)} rad; a tap selects`);
+  await close();
+}
+
+async function landing() {
+  for (const width of [320, 360, 390, 420]) {
+    const { page, shot, close } = await open("/", width, 800, { phone: true });
+    await page.waitForSelector(".site-nav");
+    await page.evaluate(() => document.fonts.ready);
+    const nav = await page.evaluate(() => ({
+      logIn: [...document.querySelectorAll(".site-nav a")].some((a) => a.textContent.trim() === "Log in" && a.checkVisibility()),
+      right: document.querySelector(".site-nav").getBoundingClientRect().right,
+      wide: document.documentElement.scrollWidth,
+      overlap: document.querySelector(".site-header .logo").getBoundingClientRect().right > document.querySelector(".site-nav").getBoundingClientRect().left,
+    }));
+    check(nav.logIn && nav.right <= width && nav.wide <= width && !nav.overlap, `landing at ${width}: ${JSON.stringify(nav)}`);
+    await shot(`layout-landing-${width}`);
+    await close();
+  }
+  log("Log in shows and fits at 320, 360, 390 and 420 px");
+}
+
+try {
+  await Promise.all([sample(), desktopEditor(), phoneEditor(390, 844), landing()]);
+  await phoneEditor(360, 640);
+} catch (error) {
+  problems.push(`FAILED: ${error.message}`);
+} finally {
+  await browser.close();
+}
+
+if (problems.length) {
+  console.log("PROBLEMS:");
+  for (const p of problems) console.log(p);
+  process.exit(1);
+}
+console.log("LAYOUT OK");

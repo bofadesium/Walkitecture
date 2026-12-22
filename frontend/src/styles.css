@@ -1098,6 +1098,95 @@ html.is-spatial .hud {
   overflow-y: auto;
 }
 
+/* Touch screens: how to move, over the view until the first drag. */
+.touch-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(320px, calc(100% - 32px));
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 0.95rem;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+
+.door-button {
+  min-height: 44px;
+  border-color: var(--walk);
+  pointer-events: auto;
+}
+
+/* Phones (COMPACT in viewer/useMediaQuery.ts): a short bar on top, the panels in a bottom sheet. */
+.compact .hud {
+  right: 12px;
+  max-width: none;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+
+.compact .hud > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact .hud button:not(.link),
+.compact .hud select,
+.compact .panel button:not(.link),
+.sheet-open,
+.sheet-close {
+  min-height: 44px;
+}
+
+.compact .overlays {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 46%;
+  gap: 0;
+  background: var(--panel);
+  border-top: 2px solid var(--walk);
+  pointer-events: auto;
+}
+
+.compact .overlays .panel {
+  flex: none;
+  border-width: 0 0 1px;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* 16px: iOS zooms the page into smaller fields. */
+.compact .chat-form input {
+  font-size: 16px;
+}
+
+.sheet-open {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+}
+
+.sheet-close {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  border-width: 0 0 1px;
+  background: var(--sheet);
+}
+
 /* ---- Responsive -------------------------------------------------------------------------- */
 
 @media (max-width: 880px) {
@@ -1133,11 +1222,6 @@ html.is-spatial .hud {
     flex-direction: column;
     gap: 2px;
   }
-
-  .overlays {
-    top: auto;
-    max-height: 48vh;
-  }
 }
 
 @media (max-width: 420px) {
@@ -1146,8 +1230,27 @@ html.is-spatial .hud {
     letter-spacing: 0.12em;
   }
 
-  .site-nav .button.ghost {
-    display: none;
+  .site-header {
+    gap: 8px;
+  }
+
+  .site-nav {
+    gap: 2px;
+  }
+
+  .site-nav .button {
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 350px) {
+  .site-header .wordmark {
+    letter-spacing: 0.02em;
+  }
+
+  .site-header .logo {
+    gap: 6px;
   }
 }
 

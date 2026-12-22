@@ -14,7 +14,7 @@ import {
   StandardMaterial,
   Vector3,
 } from "@babylonjs/core";
-import { Cameras, type ViewMode } from "./cameras";
+import { Cameras, type Rect, type ViewMode } from "./cameras";
 import { boxObjectId, createBox, MAP_END, SCENERY } from "./load/boxes";
 import { Doors } from "./load/doors";
 import { FurnitureLibrary } from "./load/furniture";
@@ -22,7 +22,7 @@ import { createRoomLabel } from "./load/labels";
 import { Materials } from "./load/materials";
 import { Surroundings } from "./surroundings";
 import { Registry } from "./registry";
-import type { BabylonSceneSpec, MeshMeta } from "./types";
+import type { BabylonSceneSpec, MeshMeta, StartView } from "./types";
 import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
 import { WalkSounds } from "./sound";
 import { type XrHost, XrSession } from "./xr";
@@ -121,7 +121,10 @@ export class Viewer {
   private readonly selectionMaterial: StandardMaterial;
   private spec: BabylonSceneSpec | null = null;
   private selectedId: string | null = null;
-  private readonly onResize = () => this.engine.resize();
+  private readonly onResize = () => {
+    this.engine.resize();
+    this.cameras.frame();
+  };
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
@@ -170,9 +173,10 @@ export class Viewer {
 
   /**
    * Replaces whatever is shown with `spec`. A fresh load moves the walker to the spawn point;
-   * `keepCamera` keeps both cameras where they are (after edits, AI fixes, undo).
+   * `keepCamera` keeps both cameras where they are (after edits, AI fixes, undo); `startView` replaces the
+   * scene's own spawn point and heading.
    */
-  load(spec: BabylonSceneSpec, { keepCamera = false } = {}): void {
+  load(spec: BabylonSceneSpec, { keepCamera = false, startView }: { keepCamera?: boolean; startView?: StartView } = {}): void {
     const walker = this.cameras.walker;
     const saved = keepCamera && this.spec ? { position: walker.position.clone(), rotation: walker.rotation.clone() } : null;
     this.registry.disposeAll();
@@ -189,7 +193,8 @@ export class Viewer {
       walker.rotation.copyFrom(saved.rotation);
     } else {
       this.cameras.fit(spec);
-      this.faceOpenSpace();
+      if (startView) this.cameras.startAt(startView);
+      else this.faceOpenSpace();
     }
     this.syncMode();
     this.select(this.selectedId);
@@ -348,6 +353,11 @@ export class Viewer {
     if (focus?.id === this.focusedDoor?.id && focus?.open === this.focusedDoor?.open) return;
     this.focusedDoor = focus;
     this.onDoorFocus?.(focus);
+  }
+
+  /** The parts of the canvas no panel covers (CSS px): the top-down view centers the plan in the best of them. */
+  setFreeAreas(areas: Rect[]): void {
+    this.cameras.setFreeAreas(areas);
   }
 
   setMode(mode: ViewMode): void {

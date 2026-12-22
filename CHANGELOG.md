@@ -2,6 +2,24 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-22 — The viewer on phones, and a better first look
+
+- **The sample office opens on the reception.** You start in the waiting area, looking past its chairs to the reception
+  desk and window, instead of at an empty room's wall. Only the public sample has a hand-picked start
+  (`START_VIEWS` in `frontend/src/viewer/fixtures.ts`); your own plans start where they did.
+- **Panels no longer cover the plan seen from above.** The top-down view centers the plan in the part of the screen the
+  panels leave free, and does it again when a panel or the window changes size. Once you zoom, your zoom is kept.
+- **The viewer fits phones.** The top panel is a short bar with a **Menu** button, and the edit panels are a sheet at the
+  bottom, opened with **Edit this plan** or by tapping an object. Buttons there are at least 44 px high.
+- **Touch works and is explained.** Drag up to walk, sideways to turn, two fingers to look up or down; the
+  instructions show until the first drag. Turning by touch is 10x faster (it was about 4° a second). A tap selects
+  in both views, and a button opens the door in front of you.
+- **Log in shows on small phones** next to Sign up, down to 320 px wide.
+- New test without a backend: `npm run e2e:layout -- <url>` checks all of the above on a desktop and phone screens.
+- Tested: the layout test, type check and build pass. The headset test passes in a 740 × 300 window. The smoke test
+  passes through logging out, then times out opening the public sample on the cloud machine, as it did there before;
+  so its last steps (Surroundings menu, furniture library) were not run. Not tried on a real phone yet.
+
 ## 2026-12-21 — No more white shape in front of your eyes in the PICO Emulator
 
 - **The controller no longer blocks the view in VR and MR in the PICO Emulator.** The emulator reports a controller that

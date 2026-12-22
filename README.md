@@ -216,6 +216,7 @@ Live deployment: **https://walkitecture.severyn.xyz** (API docs at `/docs`; a sa
 docker compose up --build          # app + Postgres: http://localhost:8000 (login demo / walkitecture-demo)
 cd frontend && npm install && npm run dev   # SPA with hot reload: http://localhost:5173 (proxies /api)
 cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs Google Chrome)
+cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
 ```
 
 **Controls:** click the view to look around, WASD / arrows to walk, hold Shift to run, T for top-down, click an object to select it

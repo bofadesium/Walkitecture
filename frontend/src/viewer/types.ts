@@ -18,3 +18,9 @@ export interface MeshMeta {
   wallId?: string | null;
   openingId?: string | null;
 }
+
+/** Where the walker starts and what it faces, as [x, z] on the floor (m), instead of the scene's own start. */
+export interface StartView {
+  from: [number, number];
+  lookAt: [number, number];
+}

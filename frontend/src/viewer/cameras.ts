@@ -1,13 +1,24 @@
 import { ArcRotateCamera, type Scene, UniversalCamera, Vector3 } from "@babylonjs/core";
 import { eyeHeightOf } from "./height";
-import type { BabylonSceneSpec } from "./types";
+import type { BabylonSceneSpec, StartView } from "./types";
 
 export type ViewMode = "first-person" | "top-down";
 
+/** An area of the canvas, in CSS pixels. */
+export interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const FRAME_MARGIN = 1.08; // the plan plus a little blueprint around it
+const MIN_FREE_PX = 40; // a free area thinner than this is no place for the plan
 const WASD = { up: [87, 38], down: [83, 40], left: [65, 37], right: [68, 39] }; // W/S/A/D + arrows
 const BODY_RADIUS = 0.3; // m
 const DEFAULT_BODY_HEIGHT = 6 * 0.3048; // 6 ft, for specs that predate `bodyHeight`
 const WALK_SPEED = 0.27; // Babylon units per frame (about 3x the original 0.09)
+const TOUCH_TURN = 20000; // lower is faster: a finger held 100 px to the side turns about 45° a second (Babylon's 200000: 4°)
 const SPRINT_FACTOR = 2.5; // while Shift is held
 
 /** First-person walker (WASD + mouse, Shift to run, collisions, gravity) and an overhead orbit camera. */
@@ -18,6 +29,14 @@ export class Cameras {
   /** Walker height chosen in the viewer (m), or null: the plan's own body height. */
   personHeight: number | null = null;
   private sprinting = false;
+  /** Uncovered parts of the canvas (setFreeAreas); empty: all of it. */
+  private freeAreas: Rect[] = [];
+  /** The building's width, depth and height (m), for framing it from above. */
+  private size: { width: number; depth: number; height: number } | null = null;
+  /** The radius `frame` chose: while the camera still has it, nobody has zoomed and it may be refitted. */
+  private framedRadius = 0;
+  /** Shift of the plan from the canvas center, per meter of camera distance. */
+  private shift = { x: 0, y: 0 };
 
   private readonly onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Shift") this.setSprint(true);
@@ -37,6 +56,7 @@ export class Cameras {
     walker.speed = WALK_SPEED;
     walker.inertia = 0.6;
     walker.angularSensibility = 2500;
+    walker.touchAngularSensibility = TOUCH_TURN;
     walker.keysUp = WASD.up;
     walker.keysDown = WASD.down;
     walker.keysLeft = WASD.left;
@@ -51,6 +71,12 @@ export class Cameras {
     overhead.wheelDeltaPercentage = 0.02;
     overhead.panningSensibility = 60;
     this.overhead = overhead;
+    // The offset is in meters: scale it with the distance to the wall tops, the outline seen from above, so the plan
+    // stays centered in its area at every zoom.
+    scene.onBeforeRenderObservable.add(() => {
+      const distance = Math.max(overhead.radius - (this.size?.height ?? 0), 0);
+      overhead.targetScreenOffset.set(this.shift.x * distance, this.shift.y * distance);
+    });
 
     scene.activeCamera = walker;
     walker.attachControl(canvas, true);
@@ -69,11 +95,51 @@ export class Cameras {
     const [x0, , z0] = spec.bounds.min;
     const [x1, y1, z1] = spec.bounds.max;
     this.overhead.target = new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
-    this.overhead.radius = Math.max(x1 - x0, z1 - z0, 5) * 1.25 + y1;
     this.overhead.alpha = -Math.PI / 2;
     this.overhead.beta = 0.01;
     this.overhead.lowerRadiusLimit = 2;
-    this.overhead.upperRadiusLimit = this.overhead.radius * 3;
+    this.size = { width: Math.max(x1 - x0, 5), depth: Math.max(z1 - z0, 5), height: y1 };
+    this.framedRadius = this.overhead.radius;
+    this.frame();
+  }
+
+  /** Puts the walker at a chosen spot, facing a chosen point at eye level (after `fit`). */
+  startAt({ from, lookAt }: StartView): void {
+    const eye = this.walker.position.y;
+    this.walker.position.set(from[0], eye, from[1]);
+    this.walker.setTarget(new Vector3(lookAt[0], eye, lookAt[1]));
+  }
+
+  setFreeAreas(areas: Rect[]): void {
+    this.freeAreas = areas;
+    this.frame();
+  }
+
+  /**
+   * Centers the plan, seen from above, in the free area that shows it largest. The distance only changes while the
+   * person hasn't zoomed.
+   */
+  frame(): void {
+    const { size, canvas, overhead } = this;
+    const { clientWidth: w, clientHeight: h } = canvas;
+    if (!size || !w || !h) return;
+    const usable = this.freeAreas.filter((area) => area.width >= MIN_FREE_PX && area.height >= MIN_FREE_PX);
+    const areas = usable.length ? usable : [{ left: 0, top: 0, width: w, height: h }];
+    const perPixel = (2 * Math.tan(overhead.fov / 2)) / h; // m per CSS pixel, per m of distance
+    // The wall tops are nearest to the camera, so they decide whether the plan fits.
+    const distance = (area: Rect) =>
+      size.height + (Math.max(size.width / area.width, size.depth / area.height) * FRAME_MARGIN) / perPixel;
+    const best = areas.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    this.shift = {
+      x: (best.left + best.width / 2 - w / 2) * perPixel,
+      y: (h / 2 - (best.top + best.height / 2)) * perPixel,
+    };
+    if (Math.abs(overhead.radius - this.framedRadius) < 1e-3) {
+      const radius = distance(best);
+      overhead.upperRadiusLimit = radius * 3;
+      overhead.radius = radius;
+      this.framedRadius = radius;
+    }
   }
 
   /**

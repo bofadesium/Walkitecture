@@ -24,16 +24,6 @@ export function wallLength(wall: Wall): number {
   return Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
 }
 
-const FOOT = 0.3048;
-
-/** "1.20 m (3′ 11″)" */
-export function metersAndFeet(meters: number): string {
-  const totalInches = Math.round(meters / (FOOT / 12));
-  const feet = Math.floor(totalInches / 12);
-  const inches = totalInches % 12;
-  return `${meters.toFixed(2)} m (${feet}′ ${inches}″)`;
-}
-
 export function titleCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1).replace(/_/g, " ");
 }

@@ -216,6 +216,7 @@ Live deployment: **https://walkitecture.severyn.xyz** (API docs at `/docs`; a sa
 docker compose up --build          # app + Postgres: http://localhost:8000 (login demo / walkitecture-demo)
 cd frontend && npm install && npm run dev   # SPA with hot reload: http://localhost:5173 (proxies /api)
 cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs Google Chrome)
+cd frontend && npm test                                     # room sizes and units (no browser needed)
 cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
 ```
 
@@ -237,6 +238,11 @@ built-in browser. Nothing to install: open the site in **PICO Browser**, open a 
 door (or into an open doorway) opens or closes it · A / X tabletop model · B / Y leaves the headset view · click the
 left stick to turn the comfort vignette off or on. Walls, closed doors and furniture stop you, as on the desktop,
 standing or seated. With **hand tracking**, point at a door and pinch to open it.
+
+**Room sizes:** every room shows its length, width and height, walking, from above and in the headset, and **Room
+sizes** in the viewer lists them all. **Units** (or U, or a right-stick click in the headset) switches every measurement
+between meters and feet. Lengths are measured between the wall faces; the wall height is an assumed 10 ft until you
+change it, because floor plans don't give one.
 
 **Height:** the viewer's **Eye level** picker sees the plan through the eyes of an average woman (161 cm / 5′4″) or
 an average man (175 cm / 5′9″), U.S. adult averages from the [CDC](https://www.cdc.gov/nchs/fastats/body-measurements.htm),

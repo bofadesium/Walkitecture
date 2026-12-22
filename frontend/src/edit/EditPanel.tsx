@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Building, EditCommand } from "../api/schema";
-import { metersAndFeet, type OpeningSelection, type Selection, titleCase, wallLength } from "./selection";
+import { type OpeningSelection, type Selection, titleCase, wallLength } from "./selection";
+import { formatLength, formatShort, type Units, useUnits } from "../viewer/units";
 
 interface Props {
   model: Building;
@@ -13,7 +14,7 @@ interface Props {
 
 const CEILING_MIN = 2.1;
 const CEILING_MAX = 6.0;
-const WALL_STEP = 0.25; // m per "move wall" click
+const WALL_STEP = { metric: 0.25, imperial: 10 * 0.0254 }; // m per "move wall" click: 25 cm or 10 in
 
 /** Sliders and buttons that call the same allowlisted edit operations the AI uses. */
 export default function EditPanel({ model, selection, busy, onEdit, onUndo, onClearSelection }: Props) {
@@ -53,13 +54,14 @@ function SelectionEditor({
   onEdit(command: EditCommand): void;
   onClear(): void;
 }) {
+  const units = useUnits();
   if (!selection) {
     return <p className="muted small">Click or tap a window, door, wall, or piece of furniture to select it.</p>;
   }
   return (
     <div className="selection">
       <div className="row">
-        <strong>{selectionTitle(selection)}</strong>
+        <strong>{selectionTitle(selection, units)}</strong>
         <span className="spacer" />
         <button className="link" onClick={onClear}>
           Clear
@@ -68,28 +70,28 @@ function SelectionEditor({
       {selection.kind === "window" && <WindowEditor selection={selection} busy={busy} onEdit={onEdit} />}
       {selection.kind === "door" && (
         <p className="muted small">
-          {metersAndFeet(selection.opening.width)} wide · {metersAndFeet(selection.opening.height)} high. Door sizes are
+          {formatLength(selection.opening.width, units)} wide · {formatLength(selection.opening.height, units)} high. Door sizes are
           fixed in this version.
         </p>
       )}
       {selection.kind === "wall" && (
         <>
           <p className="muted small">
-            {metersAndFeet(wallLength(selection.wall))} long · {(selection.wall.thickness * 100).toFixed(0)} cm thick ·{" "}
+            {formatLength(wallLength(selection.wall), units)} long · {formatShort(selection.wall.thickness, units)} thick ·{" "}
             {selection.wall.openings?.length ?? 0} openings
           </p>
           <div className="row">
             <button
               disabled={busy}
-              onClick={() => onEdit({ operation: "move_selected_wall", targetId: selection.id, parameters: { offset: -WALL_STEP } })}
+              onClick={() => onEdit({ operation: "move_selected_wall", targetId: selection.id, parameters: { offset: -WALL_STEP[units] } })}
             >
-              Shift −25 cm
+              Shift −{formatShort(WALL_STEP[units], units)}
             </button>
             <button
               disabled={busy}
-              onClick={() => onEdit({ operation: "move_selected_wall", targetId: selection.id, parameters: { offset: WALL_STEP } })}
+              onClick={() => onEdit({ operation: "move_selected_wall", targetId: selection.id, parameters: { offset: WALL_STEP[units] } })}
             >
-              Shift +25 cm
+              Shift +{formatShort(WALL_STEP[units], units)}
             </button>
           </div>
           <p className="hint">Only free-standing walls can move; connected walls are rejected to keep rooms intact.</p>
@@ -99,7 +101,8 @@ function SelectionEditor({
       {selection.kind === "furniture" && (
         <>
           <p className="muted small">
-            {titleCase(selection.furniture.category)} · {selection.furniture.width.toFixed(2)} × {selection.furniture.depth.toFixed(2)} m
+            {titleCase(selection.furniture.category)} · {formatLength(selection.furniture.width, units)} ×{" "}
+            {formatLength(selection.furniture.depth, units)}
             {selection.furniture.sourceBlock ? ` · from block “${selection.furniture.sourceBlock}”` : ""}
           </p>
           <DeleteButton busy={busy} label={`Delete ${selection.furniture.category}`} onDelete={() => onEdit(deleteCommand(selection)!)} />
@@ -136,6 +139,7 @@ function WindowEditor({
   busy: boolean;
   onEdit(command: EditCommand): void;
 }) {
+  const units = useUnits();
   const current = selection.opening.width;
   const max = Math.max(current, Math.min(wallLength(selection.wall) - 0.2, 8));
   const [width, setWidth] = useState(current);
@@ -153,7 +157,7 @@ function WindowEditor({
     <>
       <label className="field">
         <span className="label">
-          Width <span className="muted">{metersAndFeet(width)}</span>
+          Width <span className="muted">{formatLength(width, units)}</span>
         </span>
         <input
           type="range"
@@ -179,13 +183,14 @@ function WindowEditor({
         </button>
       </div>
       <p className="muted small">
-        Sill {metersAndFeet(selection.opening.sillHeight ?? 0)} · height {metersAndFeet(selection.opening.height)}
+        Sill {formatLength(selection.opening.sillHeight ?? 0, units)} · height {formatLength(selection.opening.height, units)}
       </p>
     </>
   );
 }
 
 function CeilingEditor({ model, busy, onEdit }: { model: Building; busy: boolean; onEdit(command: EditCommand): void }) {
+  const units = useUnits();
   const current = model.ceilingHeight;
   const [height, setHeight] = useState(current);
   useEffect(() => setHeight(current), [current]);
@@ -197,7 +202,7 @@ function CeilingEditor({ model, busy, onEdit }: { model: Building; busy: boolean
   return (
     <label className="field">
       <span className="label">
-        Ceiling height <span className="muted">{metersAndFeet(height)}</span>
+        Ceiling height <span className="muted">{formatLength(height, units)}</span>
       </span>
       <input
         type="range"
@@ -214,10 +219,10 @@ function CeilingEditor({ model, busy, onEdit }: { model: Building; busy: boolean
   );
 }
 
-function selectionTitle(selection: Selection): string {
+function selectionTitle(selection: Selection, units: Units): string {
   switch (selection.kind) {
     case "window":
-      return `Window · ${selection.opening.width.toFixed(2)} m`;
+      return `Window · ${formatLength(selection.opening.width, units)}`;
     case "door":
       return "Door";
     case "wall":

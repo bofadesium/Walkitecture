@@ -1327,3 +1327,52 @@ html.is-spatial .hud {
   gap: 6px;
   margin: 0;
 }
+
+/* Length, width and height of every room, under the viewer's settings. */
+.room-sizes {
+  max-height: min(260px, 34vh);
+  overflow-y: auto;
+}
+
+.compact .room-sizes {
+  max-height: none; /* the menu itself scrolls */
+}
+
+.room-sizes table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-sizes th,
+.room-sizes td {
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--line-faint);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.room-sizes thead th {
+  color: var(--ink-soft);
+}
+
+.room-sizes td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.room-sizes thead th:not(:first-child) {
+  text-align: right;
+}
+
+.room-sizes small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.room-sizes p {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+}

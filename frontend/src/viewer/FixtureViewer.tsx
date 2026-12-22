@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FIXTURE_NAMES, loadFixture } from "./fixtures";
+import { FIXTURE_NAMES, loadFixture, START_VIEWS } from "./fixtures";
 import type { Viewer } from "./engine";
 import type { SceneResponse } from "./types";
 import ViewerPage from "./ViewerPage";
@@ -37,6 +37,7 @@ export default function FixtureViewer() {
       loadKey={name}
       title={`Sample: ${name}`}
       initialMode={initialMode}
+      startView={START_VIEWS[name]}
       onReady={setViewer}
       onSelect={(meta) => viewer?.select(meta?.objectId ?? null)}
       hudExtra={

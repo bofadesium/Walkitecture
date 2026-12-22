@@ -54,7 +54,7 @@ function SelectionEditor({
   onClear(): void;
 }) {
   if (!selection) {
-    return <p className="muted small">Click a window, door, wall, or piece of furniture to select it.</p>;
+    return <p className="muted small">Click or tap a window, door, wall, or piece of furniture to select it.</p>;
   }
   return (
     <div className="selection">

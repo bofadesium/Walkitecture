@@ -3,7 +3,8 @@ import type { ViewMode } from "./cameras";
 import { type DoorFocus, Viewer } from "./engine";
 import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetOf } from "./height";
 import { SURROUNDINGS } from "./surroundings";
-import type { MeshMeta, SceneResponse } from "./types";
+import type { MeshMeta, SceneResponse, StartView } from "./types";
+import { COMPACT, TOUCH, useMediaQuery } from "./useMediaQuery";
 import { detectXrSupport, type XrMode, type XrStatus, type XrSupport } from "./xr";
 
 interface Props {
@@ -17,6 +18,8 @@ interface Props {
   title?: string;
   /** View to start in (e.g. from `?view=top`). */
   initialMode?: ViewMode;
+  /** First view of a fresh load, instead of the scene's own start. */
+  startView?: StartView;
   /** Called once with the viewer so parents (edit panel, chat) can drive it. */
   onReady?: (viewer: Viewer) => void;
   /** Click on an object (crosshair in first person, pointer in top-down); null = clicked nothing. */
@@ -28,13 +31,23 @@ interface Props {
 }
 
 const DRAG_TOLERANCE_PX = 5;
+const PLAN_GAP_PX = 12; // kept free around the plan seen from above, to the panels and the screen's edges
 
 /** Full-screen Babylon canvas + HUD + crosshair; overlays from the parent go on the right. */
-export default function ViewerPage({ scene, loadKey, title, initialMode, onReady, onSelect, children, hudExtra }: Props) {
+export default function ViewerPage({ scene, loadKey, title, initialMode, startView, onReady, onSelect, children, hudExtra }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   const loadedKey = useRef<string | null>(null);
-  const downAt = useRef<{ x: number; y: number } | null>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+  const overlaysRef = useRef<HTMLDivElement>(null);
+  const downAt = useRef<{ x: number; y: number; touch: boolean } | null>(null);
+  const compact = useMediaQuery(COMPACT);
+  const touch = useMediaQuery(TOUCH);
+  /** Small screens: the settings under the title, and the bottom sheet with the parent's panels. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  /** The touch instructions over the view: gone after the first drag in each view. */
+  const [dragged, setDragged] = useState<Partial<Record<ViewMode, boolean>>>({});
   const [mode, setMode] = useState<ViewMode>("first-person");
   const [locked, setLocked] = useState(false);
   const [door, setDoor] = useState<DoorFocus | null>(null);
@@ -95,15 +108,64 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!scene || !viewer || loadedKey.current === loadKey) return;
-    viewer.load(scene.babylon);
+    viewer.load(scene.babylon, { startView });
     if (initialMode && loadedKey.current === null) viewer.setMode(initialMode);
     loadedKey.current = loadKey;
     setMode(viewer.cameras.mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only on a new key (see Props.loadKey)
   }, [loadKey, scene === null]);
 
+  // A small screen has room for the menu or the sheet, not both.
+  const openSheet = () => {
+    setMenuOpen(false);
+    setSheetOpen(true);
+  };
+  const toggleMenu = () => {
+    setMenuOpen(!menuOpen);
+    setSheetOpen(false);
+  };
+
+  // Tell the viewer which parts of the screen the panels leave free, whenever a panel changes size.
+  const hasOverlays = !!children && (!compact || sheetOpen);
+  useEffect(() => {
+    const page = canvasRef.current!;
+    const measure = () => {
+      const { clientWidth: w, clientHeight: h } = page;
+      const hud = hudRef.current?.getBoundingClientRect();
+      const panels = overlaysRef.current?.getBoundingClientRect();
+      const right = !compact && panels ? panels.left : w;
+      const bottom = compact && panels ? panels.top : h;
+      const besideX = hud ? hud.right : 0;
+      const belowY = hud ? hud.bottom : 0;
+      const area = (left: number, top: number) => ({
+        left: left + PLAN_GAP_PX,
+        top: top + PLAN_GAP_PX,
+        width: right - left - 2 * PLAN_GAP_PX,
+        height: bottom - top - 2 * PLAN_GAP_PX,
+      });
+      viewerRef.current?.setFreeAreas([area(besideX, 0), area(0, belowY)]);
+    };
+    const observer = new ResizeObserver(measure);
+    for (const element of [page, hudRef.current, overlaysRef.current]) if (element) observer.observe(element);
+    return () => observer.disconnect();
+  }, [compact, hasOverlays]);
+
   const onPointerDown = (event: React.PointerEvent) => {
-    downAt.current = { x: event.clientX, y: event.clientY };
+    downAt.current = { x: event.clientX, y: event.clientY, touch: event.pointerType === "touch" };
+  };
+  const onPointerMove = (event: React.PointerEvent) => {
+    const start = downAt.current;
+    if (!start?.touch || dragged[mode]) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_TOLERANCE_PX) {
+      setDragged((views) => ({ ...views, [mode]: true }));
+    }
+  };
+
+  const pickAt = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const meta = viewerRef.current?.pick(event.clientX - rect.left, event.clientY - rect.top) ?? null;
+    onSelect?.(meta);
+    if (meta && compact) openSheet(); // its controls are in the sheet
   };
 
   const onClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -111,15 +173,15 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
     if (!viewer) return;
     const start = downAt.current;
     if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_TOLERANCE_PX) return; // orbit drag
-    if (mode === "first-person") {
+    // A finger has no pointer to lock: a tap picks what it touches in both views.
+    if (mode === "first-person" && !start?.touch) {
       if (document.pointerLockElement !== canvasRef.current) {
         void canvasRef.current?.requestPointerLock();
         return;
       }
       onSelect?.(viewer.pick());
     } else {
-      const rect = event.currentTarget.getBoundingClientRect();
-      onSelect?.(viewer.pick(event.clientX - rect.left, event.clientY - rect.top));
+      pickAt(event);
     }
   };
 
@@ -145,34 +207,60 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
   };
   const heightChoice = customHeight || (height !== null && !presetOf(height)) ? "custom" : (presetOf(height)?.id ?? "default");
 
+  const touchHelp =
+    mode === "first-person"
+      ? "Drag up to walk, sideways to turn. Use two fingers to look up or down."
+      : "Drag to turn the plan. Pinch to zoom.";
+
+  const keyHelp =
+    mode === "first-person"
+      ? locked
+        ? "WASD / arrows walk · Shift runs · E opens doors · mouse looks · click selects · Esc frees the mouse · T top-down · M sound"
+        : "Click the view to look around · WASD / arrows to walk · Shift to run · E opens doors · T top-down · M mutes sound"
+      : "Click selects · drag orbits · right-drag pans · wheel zooms · T first person";
+
   const stats = scene
     ? `${scene.model.walls?.length ?? 0} walls · ${scene.model.rooms?.length ?? 0} rooms · ${scene.model.furniture?.length ?? 0} furniture`
     : "Loading…";
 
   return (
-    <div className="viewer">
-      <canvas ref={canvasRef} onPointerDown={onPointerDown} onClick={onClick} className="viewer-canvas" />
+    <div className={`viewer${compact ? " compact" : ""}`}>
+      <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onClick={onClick} className="viewer-canvas" />
       {mode === "first-person" && locked && <div className="crosshair" aria-hidden />}
-      {mode === "first-person" && door && (
+      {mode === "first-person" && door && touch && (
+        <button type="button" className="door-hint door-button" onClick={() => viewerRef.current?.toggleDoor()}>
+          {door.open ? "Close" : "Open"} the door
+        </button>
+      )}
+      {mode === "first-person" && door && !touch && (
         <div className="door-hint" role="status">
           Press <kbd>E</kbd> to {door.open ? "close" : "open"} the door
         </div>
       )}
+      {touch && scene && !xr && !dragged[mode] && !hasOverlays && !menuOpen && (
+        <p className="touch-hint" role="status">
+          {touchHelp}
+        </p>
+      )}
       {/* enable-xr: on PICO OS 6 (WebSpatial) the HUD floats in front of the 3D view as its own glass panel. */}
-      <div className="hud" enable-xr>
+      <div className="hud" ref={hudRef} enable-xr>
         <strong>{title ?? "Walkitecture"}</strong>
-        <div>{stats}</div>
-        <div className="hud-help">
-          {mode === "first-person"
-            ? locked
-              ? "WASD / arrows walk · Shift runs · E opens doors · mouse looks · click selects · Esc frees the mouse · T top-down · M sound"
-              : "Click the view to look around · WASD / arrows to walk · Shift to run · E opens doors · T top-down · M mutes sound"
-            : "Click selects · drag orbits · right-drag pans · wheel zooms · T first person"}
-        </div>
+        {(!compact || menuOpen) && (
+          <>
+            <div>{stats}</div>
+            <div className="hud-help">{touch ? touchHelp : keyHelp}</div>
+          </>
+        )}
         <div className="row">
           <button type="button" onClick={toggle}>
-            {mode === "first-person" ? "Top-down view (T)" : "First person (T)"}
+            {mode === "first-person" ? "Top-down view" : "First person"}
+            {touch ? "" : " (T)"}
           </button>
+          {compact && (
+            <button type="button" aria-expanded={menuOpen} onClick={toggleMenu}>
+              {menuOpen ? "Close menu" : "Menu"}
+            </button>
+          )}
           {!xr && xrSupport.vr && (
             <button type="button" onClick={() => enterXr("vr")} title="Walk through it in your headset">
               Enter VR
@@ -189,68 +277,86 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, onReady
             </button>
           )}
         </div>
-        <div className="row height-picker">
-          <label>
-            Eye level
-            <select value={heightChoice} onChange={(event) => pickHeight(event.target.value)} aria-label="Walker height">
-              {HEIGHT_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.label}
-                </option>
-              ))}
-              <option value="custom">Custom height…</option>
-            </select>
-          </label>
-          {heightChoice === "custom" && height !== null && (
-            <label>
-              <input
-                type="range"
-                min={MIN_HEIGHT}
-                max={MAX_HEIGHT}
-                step={0.01}
-                value={height}
-                onChange={(event) => viewerRef.current?.setPersonHeight(clampHeight(Number(event.target.value)))}
-                aria-label="Custom height"
-              />{" "}
-              {formatHeight(height)}
-            </label>
-          )}
-        </div>
-        <div className="row height-picker">
-          <label>
-            Surroundings
-            <select
-              value={surroundings}
-              onChange={(event) => {
-                viewerRef.current?.setSurroundings(event.target.value);
-                setSurroundings(event.target.value);
-              }}
-              aria-label="Surroundings"
-            >
-              {SURROUNDINGS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {(xrSupport.vr || xrSupport.mr) && !xr && (
-          <div className="hud-help">
-            Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
-            B / Y exits · click the left stick to turn the comfort vignette off or on. Keyboard in the headset (PICO
-            Emulator): WASD walk · Shift runs · ← → turn · E door · T tabletop · V vignette · H height · Esc exits. Mixed
-            reality always uses your real height
-          </div>
+        {(!compact || menuOpen) && (
+          <>
+            <div className="row height-picker">
+              <label>
+                Eye level
+                <select value={heightChoice} onChange={(event) => pickHeight(event.target.value)} aria-label="Walker height">
+                  {HEIGHT_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                  <option value="custom">Custom height…</option>
+                </select>
+              </label>
+              {heightChoice === "custom" && height !== null && (
+                <label>
+                  <input
+                    type="range"
+                    min={MIN_HEIGHT}
+                    max={MAX_HEIGHT}
+                    step={0.01}
+                    value={height}
+                    onChange={(event) => viewerRef.current?.setPersonHeight(clampHeight(Number(event.target.value)))}
+                    aria-label="Custom height"
+                  />{" "}
+                  {formatHeight(height)}
+                </label>
+              )}
+            </div>
+            <div className="row height-picker">
+              <label>
+                Surroundings
+                <select
+                  value={surroundings}
+                  onChange={(event) => {
+                    viewerRef.current?.setSurroundings(event.target.value);
+                    setSurroundings(event.target.value);
+                  }}
+                  aria-label="Surroundings"
+                >
+                  {SURROUNDINGS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {(xrSupport.vr || xrSupport.mr) && !xr && (
+              <div className="hud-help">
+                Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
+                B / Y exits · click the left stick to turn the comfort vignette off or on. Keyboard in the headset (PICO
+                Emulator): WASD walk · Shift runs · ← → turn · E door · T tabletop · V vignette · H height · Esc exits. Mixed
+                reality always uses your real height
+              </div>
+            )}
+          </>
         )}
         {xrError && (
           <div className="hud-help" role="alert">
             {xrError}
           </div>
         )}
-        {hudExtra}
+        {(!compact || menuOpen) && hudExtra}
       </div>
-      {children && <div className="overlays">{children}</div>}
+      {compact && children && !sheetOpen && (
+        <button type="button" className="primary sheet-open" onClick={openSheet}>
+          Edit this plan
+        </button>
+      )}
+      {hasOverlays && (
+        <div className="overlays" ref={overlaysRef}>
+          {compact && (
+            <button type="button" className="sheet-close" onClick={() => setSheetOpen(false)}>
+              Close
+            </button>
+          )}
+          {children}
+        </div>
+      )}
     </div>
   );
 }

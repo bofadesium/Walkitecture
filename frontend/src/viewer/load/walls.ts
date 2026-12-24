@@ -44,10 +44,13 @@ export function createWallBox(scene: Scene, box: BoxMeshSpec, spec: BabylonScene
     const heights = nx ? uncovered(box, place(at(0, 0, box.size[0] / 2)), spec) : [[-h, h]];
     const count = Math.max(1, Math.round((2 * half) / STEP));
     const edge = (i: number) => -half + (2 * half * i) / count;
-    const inFront = Array.from({ length: count }, (_, i) => {
-      const [x, , z] = place(at((edge(i) + edge(i + 1)) / 2, 0, away + IN_FRONT));
+    const ahead = (s: number) => {
+      const [x, , z] = place(at(s, 0, away + IN_FRONT));
       return footprint.at(x, z);
-    });
+    };
+    const inFront = Array.from({ length: count }, (_, i) => ahead((edge(i) + edge(i + 1)) / 2));
+    // Left out where another wall covers it completely, for the same reason as at the ends.
+    const hidden = inFront.map((here, i) => here === "wall" && ahead(edge(i) + 2 * LAP) === "wall" && ahead(edge(i + 1) - 2 * LAP) === "wall");
     // Where another wall stands against this one, go by what is next to that: a sliver beside it may still show.
     const indoors = inFront.map((here, i) => {
       if (here !== "wall") return here === "room";
@@ -56,8 +59,8 @@ export function createWallBox(scene: Scene, box: BoxMeshSpec, spec: BabylonScene
     });
     for (let i = 0; i < count; ) {
       let end = i + 1;
-      while (end < count && indoors[end] === indoors[i]) end++;
-      for (const [low, high] of heights) {
+      while (end < count && indoors[end] === indoors[i] && hidden[end] === hidden[i]) end++;
+      for (const [low, high] of hidden[i] ? [] : heights) {
         add([at(edge(i), low), at(edge(end), low), at(edge(end), high), at(edge(i), high)], [nx, 0, nz], indoors[i]);
       }
       i = end;

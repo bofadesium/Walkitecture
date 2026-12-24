@@ -16,6 +16,7 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   outlines its rooms, it follows the outlines. Most drawings only have room names, so there **the place is a guess**: the
   shortest line across the floor between the two names, or halfway between them. The public sample gets none, because all
   its rooms have walls between them; `apartments-140202` has one between the living room and the hallway.
+- Wall faces covered by another piece of wall are left out: their edges glinted as dotted lines at joints and corners.
 - **The floor and the ceiling now have the building's outline.** They used to be rectangles, so an L-shaped plan had a ceiling
   hanging over its open corner. That corner is paved now.
 - How it works (ARCHITECTURE.md D14): `footprint.ts` finds what can't be reached from outside, `roof.ts` and `dividers.ts` work

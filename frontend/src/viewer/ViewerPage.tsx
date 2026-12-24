@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewMode } from "./cameras";
 import { type DoorFocus, Viewer } from "./engine";
 import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetLabel, presetOf } from "./height";
+import { roomDividers } from "./dividers";
+import { type Finishes, FLOORS, loadFinishes, PATTERNS, ROOFS, WALLS } from "./finishes";
 import RoomSizeList from "./RoomSizeList";
 import { measureRooms } from "./roomSizes";
 import { SURROUNDINGS } from "./surroundings";
@@ -36,6 +38,27 @@ interface Props {
 const DRAG_TOLERANCE_PX = 5;
 const PLAN_GAP_PX = 12; // kept free around the plan seen from above, to the panels and the screen's edges
 
+/** A labeled menu for one of the finishes. */
+function Choice<Id extends string>({ label, options, value, onPick }: {
+  label: string;
+  options: readonly { id: Id; label: string }[];
+  value: Id;
+  onPick: (id: Id) => void;
+}) {
+  return (
+    <label>
+      {label}{" "}
+      <select value={value} onChange={(event) => onPick(event.target.value as Id)} aria-label={label}>
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** Full-screen Babylon canvas + HUD + crosshair; overlays from the parent go on the right. */
 export default function ViewerPage({ scene, loadKey, title, initialMode, startView, onReady, onSelect, children, hudExtra }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,6 +87,12 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
   const [surroundings, setSurroundings] = useState(SURROUNDINGS[0].id);
   const units = useUnits();
   const rooms = useMemo(() => (scene ? measureRooms(scene) : []), [scene]);
+  const dividers = useMemo(() => (scene ? roomDividers(scene) : []), [scene]);
+  const [finishes, setFinishes] = useState<Finishes>(loadFinishes);
+  const changeFinish = (change: Partial<Finishes>) => {
+    viewerRef.current?.setFinishes(change);
+    setFinishes((now) => ({ ...now, ...change }));
+  };
   const [roomsOpen, setRoomsOpen] = useState(false);
 
   useEffect(() => {
@@ -123,6 +152,8 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
   }, [loadKey, scene === null]);
 
   useEffect(() => viewerRef.current?.setRooms(rooms, units), [rooms, units]);
+
+  useEffect(() => viewerRef.current?.setDividers(dividers), [dividers]);
 
   // A small screen has room for the menu or the sheet, not both.
   const openSheet = () => {
@@ -327,6 +358,24 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
                     aria-label="Custom height"
                   />{" "}
                   {formatHeight(height, units)}
+                </label>
+              )}
+            </div>
+            <div className="row height-picker">
+              <Choice label="Walls" options={WALLS} value={finishes.walls} onPick={(walls) => changeFinish({ walls })} />
+              <Choice label="Wall pattern" options={PATTERNS} value={finishes.pattern} onPick={(pattern) => changeFinish({ pattern })} />
+            </div>
+            <div className="row height-picker">
+              <Choice label="Floor" options={FLOORS} value={finishes.floor} onPick={(floor) => changeFinish({ floor })} />
+              <Choice label="Roof" options={ROOFS} value={finishes.roof} onPick={(roof) => changeFinish({ roof })} />
+              {mode === "top-down" && (
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    checked={finishes.roofFromAbove}
+                    onChange={(event) => changeFinish({ roofFromAbove: event.target.checked })}
+                  />{" "}
+                  Show roof
                 </label>
               )}
             </div>

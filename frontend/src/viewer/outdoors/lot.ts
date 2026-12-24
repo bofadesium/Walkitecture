@@ -1,3 +1,4 @@
+import type { Point3 } from "../roof";
 import type { BabylonSceneSpec, BoxMeshSpec } from "../types";
 
 /** A rectangle on the ground (m), in the lot's own directions. */
@@ -29,6 +30,8 @@ export interface Lot {
   /** The house's floor on the lot, and its height (m). */
   house: Rect;
   height: number;
+  /** Corners of the roof's convex solids. */
+  roof: Point3[][];
   doors: OutsideDoor[];
   /** The front door, on the street side; null when the plan shows no way out. */
   entrance: OutsideDoor | null;
@@ -90,7 +93,7 @@ function outsideDoors(spec: BabylonSceneSpec): (OutsideDoor & { recess: number }
  * leaves around the building (`mapBounds`), with the street on the side of the front door (the widest door to the
  * outside), or along the plan's bottom edge when there is none.
  */
-export function layLot(spec: BabylonSceneSpec): Lot {
+export function layLot(spec: BabylonSceneSpec, roof: Point3[][]): Lot {
   const [x0, , z0] = spec.mapBounds.min;
   const [x1, , z1] = spec.mapBounds.max;
   const center = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
@@ -115,6 +118,12 @@ export function layLot(spec: BabylonSceneSpec): Lot {
     depth: sin ? x1 - x0 : z1 - z0,
     house: { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) },
     height: spec.wallHeight,
+    roof: roof.map((solid) =>
+      solid.map(([x, y, z]): Point3 => {
+        const [a, b] = turn(x - center.x, z - center.z);
+        return [a, y, b];
+      }),
+    ),
     doors: found.map(doorOnLot),
     entrance: widest && doorOnLot(widest),
   };

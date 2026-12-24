@@ -1316,6 +1316,22 @@ html.is-spatial .hud {
   color: #111;
 }
 
+.hud label.tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.compact .hud label.tick {
+  min-height: 44px;
+}
+
+.hud label.tick input {
+  width: auto;
+  accent-color: var(--walk);
+}
+
 .hud input[type="range"] {
   vertical-align: middle;
   width: 120px;

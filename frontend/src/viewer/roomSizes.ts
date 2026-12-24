@@ -41,7 +41,7 @@ const SNAP = 2; // cells: a side this close to a wall face is that face (exact, 
 const RIGHT_ANGLE = Math.PI / 2;
 
 /** A wall or opening seen from above. `angle`: its direction, counter-clockwise from +x in (x, z). */
-interface Strip {
+export interface Strip {
   x: number;
   z: number;
   length: number;
@@ -49,7 +49,7 @@ interface Strip {
   angle: number;
 }
 
-type Point = [number, number];
+export type Point = [number, number];
 
 export function measureRooms({ model, babylon: spec }: SceneResponse): RoomSize[] {
   const rooms = spec.rooms ?? [];
@@ -105,7 +105,7 @@ export function measureRooms({ model, babylon: spec }: SceneResponse): RoomSize[
 }
 
 /** The walls' footprints as rendered, plus every door and window, which close the room like a wall. */
-function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
+export function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
   const strips: Strip[] = [];
   const thickness = new Map<string, number>();
   for (const mesh of spec.meshes) {
@@ -120,12 +120,12 @@ function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
 }
 
 /** An angle as one of the four equal directions of a rectangle: 0 up to 90°. */
-function foldAngle(angle: number): number {
+export function foldAngle(angle: number): number {
   const folded = ((angle % RIGHT_ANGLE) + RIGHT_ANGLE) % RIGHT_ANGLE;
   return RIGHT_ANGLE - folded < 1e-3 ? 0 : folded;
 }
 
-function corners({ x, z, length, thickness, angle }: Strip): Point[] {
+export function corners({ x, z, length, thickness, angle }: Strip): Point[] {
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   return [-1, 1].flatMap((i) =>
     [-1, 1].map((j): Point => {
@@ -161,21 +161,21 @@ function insidePolygon(x: number, z: number, polygon: Point[]): boolean {
 }
 
 /** The floor as small square cells, solid where a wall, door or window stands. */
-class FloorGrid {
+export class FloorGrid {
   readonly cell: number;
-  private readonly x0: number;
-  private readonly z0: number;
-  private readonly columns: number;
-  private readonly rows: number;
-  private readonly solid: Uint8Array;
+  readonly x0: number;
+  readonly z0: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly solid: Uint8Array;
 
-  constructor(strips: Strip[], bounds: SceneResponse["babylon"]["bounds"]) {
+  constructor(strips: Strip[], bounds: { min: number[]; max: number[] }, cell = CELL, margin = MARGIN) {
     const [w, d] = [bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]];
-    this.cell = Math.max(CELL, Math.sqrt((w * d) / MAX_CELLS));
-    this.x0 = bounds.min[0] - MARGIN * this.cell;
-    this.z0 = bounds.min[2] - MARGIN * this.cell;
-    this.columns = Math.ceil(w / this.cell) + 2 * MARGIN;
-    this.rows = Math.ceil(d / this.cell) + 2 * MARGIN;
+    this.cell = Math.max(cell, Math.sqrt((w * d) / MAX_CELLS));
+    this.x0 = bounds.min[0] - margin * this.cell;
+    this.z0 = bounds.min[2] - margin * this.cell;
+    this.columns = Math.ceil(w / this.cell) + 2 * margin;
+    this.rows = Math.ceil(d / this.cell) + 2 * margin;
     this.solid = new Uint8Array(this.columns * this.rows);
     for (const strip of strips) this.block(strip);
   }
@@ -203,7 +203,7 @@ class FloorGrid {
     }
   }
 
-  private at(index: number): Point {
+  at(index: number): Point {
     const c = index % this.columns;
     return [this.x0 + (c + 0.5) * this.cell, this.z0 + ((index - c) / this.columns + 0.5) * this.cell];
   }

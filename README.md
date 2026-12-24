@@ -87,7 +87,8 @@ to walk around the proposal.
 4. **Procedural 3D generation:** The backend turns the building JSON into a render-ready Babylon.js scene spec—walls
    with real openings, doors that open, floors, and furniture placements at real-world scale—and one generic browser
    loader draws it, on a fenced lot with 3D grass on a suburban street or in the countryside (pick it under
-   **Surroundings**).
+   **Surroundings**). Pick plaster or wood walls, a wall pattern, a
+   plank or tile floor and a triangle or flat roof in the same panel.
 5. **Browser walkthrough:** Explore with WASD + mouse, press E to open doors, step outside; switch to an overhead
    view to see the whole layout.
 6. **Live editing:** Change a supported property while walking; only the affected meshes are rebuilt—**no reload, no
@@ -219,6 +220,7 @@ cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs
 cd frontend && npm test                                     # room sizes and units (no browser needed)
 cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
 cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
+cd frontend && npm run e2e:finishes -- http://localhost:5173  # wall, floor and roof choices, floor dividers (no backend needed)
 ```
 
 **Controls:** click the view to look around, WASD / arrows to walk, hold Shift to run, T for top-down, click an object to select it

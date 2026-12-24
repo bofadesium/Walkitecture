@@ -14,12 +14,16 @@ import {
   StandardMaterial,
   Vector3,
 } from "@babylonjs/core";
+import type { Divider } from "./dividers";
+import { type Finishes, loadFinishes, saveFinishes } from "./finishes";
+import { Footprint } from "./footprint";
 import { Cameras, type Rect, type ViewMode } from "./cameras";
 import { boxObjectId, createBox, MAP_END, SCENERY } from "./load/boxes";
 import { Doors } from "./load/doors";
 import { FurnitureLibrary } from "./load/furniture";
 import { RoomLabels } from "./load/labels";
 import { Materials } from "./load/materials";
+import { Shell } from "./load/shell";
 import { Surroundings } from "./surroundings";
 import { Registry } from "./registry";
 import type { BabylonSceneSpec, MeshMeta, StartView } from "./types";
@@ -83,6 +87,12 @@ function depthInto(mesh: AbstractMesh, x: number, z: number, axis: number[], rad
   return radius - nearest;
 }
 
+function sameOutline(a: Footprint, b: Footprint): boolean {
+  const { x0, z0, columns, rows } = a.grid;
+  if (x0 !== b.grid.x0 || z0 !== b.grid.z0 || columns !== b.grid.columns || rows !== b.grid.rows) return false;
+  return a.inside.every((cell, i) => cell === b.inside[i]);
+}
+
 function e2eEnabled(): boolean {
   try {
     return localStorage.getItem("walkitecture.e2e") === "1";
@@ -103,6 +113,11 @@ export class Viewer {
   readonly xr: XrSession;
   private readonly registry = new Registry();
   private readonly materials: Materials;
+  /** Floor, ceiling, roof and floor dividers (see load/shell.ts). */
+  readonly shell: Shell;
+  /** What the walls, floors and roof look like; remembered. */
+  private look: Finishes = loadFinishes();
+  private footprint: Footprint | null = null;
   private readonly furniture: FurnitureLibrary;
   private readonly doors: Doors;
   private readonly labels: RoomLabels;
@@ -152,7 +167,8 @@ export class Viewer {
     this.selectionMaterial.alpha = 0.25;
 
     this.cameras = new Cameras(scene, canvas);
-    this.materials = new Materials(scene);
+    this.materials = new Materials(scene, this.look);
+    this.shell = new Shell(scene, this.materials);
     this.furniture = new FurnitureLibrary(scene);
     this.doors = new Doors(scene);
     // Selecting something redraws the scene for its outline: without the neighborhood, which it never needs.
@@ -197,8 +213,8 @@ export class Viewer {
     this.registry.disposeAll();
     if (!keepCamera) this.doors.reset();
     this.spec = spec;
-    for (const box of spec.meshes) createBox(this.scene, box, spec, this.materials, this.registry);
-    this.surroundings.place(spec);
+    this.buildShell(spec, new Footprint(spec));
+    for (const box of spec.meshes) createBox(this.scene, box, spec, this.materials, this.footprint!, this.registry);
     for (const opening of spec.openings) if (opening.leaf) void this.doors.place(opening, this.registry);
     for (const item of spec.furniture) void this.furniture.place(item, this.registry);
     if (saved) {
@@ -223,6 +239,12 @@ export class Viewer {
       this.load(spec, { keepCamera: true });
       return;
     }
+    const footprint = new Footprint(spec);
+    if (!sameOutline(footprint, this.footprint!)) {
+      // The building got another shape: which wall faces are indoors, the floor and the roof all follow.
+      this.load(spec, { keepCamera: true });
+      return;
+    }
     const affected = new Set(affectedIds);
     // Openings belong to walls: rebuild the whole wall an affected opening sits in.
     for (const opening of [...spec.openings, ...this.spec.openings]) {
@@ -232,9 +254,9 @@ export class Viewer {
     if (JSON.stringify(spec.mapBounds) !== JSON.stringify(this.spec.mapBounds)) affected.add("building");
     for (const id of affected) this.registry.dispose(id);
     this.spec = spec;
-    this.surroundings.place(spec);
+    this.buildShell(spec, footprint);
     for (const box of spec.meshes) {
-      if (affected.has(boxObjectId(box))) createBox(this.scene, box, spec, this.materials, this.registry);
+      if (affected.has(boxObjectId(box))) createBox(this.scene, box, spec, this.materials, footprint, this.registry);
     }
     for (const opening of spec.openings) {
       if (opening.leaf && affected.has(opening.wallId)) void this.doors.place(opening, this.registry);
@@ -247,6 +269,31 @@ export class Viewer {
   /** Names the rooms in the plan, with their length, width and height; call again after an edit or a change of units. */
   setRooms(rooms: RoomSize[], units: Units): void {
     this.labels.show(rooms, units);
+  }
+
+  /** Lays a strip on the floor where rooms meet without a wall; call again after an edit. */
+  setDividers(dividers: Divider[]): void {
+    this.shell.setDividers(dividers);
+  }
+
+  get finishes(): Finishes {
+    return this.look;
+  }
+
+  /** Changes what the walls, floors or roof look like; remembered for next time. */
+  setFinishes(change: Partial<Finishes>): void {
+    const roof = this.look.roof;
+    this.look = { ...this.look, ...change };
+    saveFinishes(this.look);
+    this.materials.setFinishes(this.look);
+    if (this.spec && this.footprint && this.look.roof !== roof) this.buildShell(this.spec, this.footprint);
+    this.syncMode();
+  }
+
+  private buildShell(spec: BabylonSceneSpec, footprint: Footprint): void {
+    this.footprint = footprint;
+    this.shell.build(spec, footprint, this.look.roof);
+    this.surroundings.place(spec, this.shell.roofSolids);
   }
 
   /**
@@ -439,6 +486,8 @@ export class Viewer {
       const kind = (mesh.metadata as MeshMeta | undefined)?.kind;
       if (kind === "ceiling") mesh.isVisible = firstPerson && !bare;
     }
+    // The roof would hide the plan from above, unless you ask to see it there.
+    this.shell.setRoofVisible(firstPerson ? !bare : this.look.roofFromAbove);
     this.surroundings.setVisible(firstPerson && !bare);
     this.scene.clearColor = passthrough ? PASSTHROUGH : firstPerson ? SKY : BLUEPRINT;
   }
@@ -560,6 +609,7 @@ export class Viewer {
     this.furniture.dispose();
     this.doors.dispose();
     this.surroundings.dispose();
+    this.shell.dispose();
     this.materials.dispose();
     this.highlight.dispose();
     this.scene.dispose();

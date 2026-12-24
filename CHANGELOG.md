@@ -2,6 +2,31 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-24 — Wood or plaster walls, patterns, tile or plank floors, floor dividers and a real roof
+
+- **New menus in the viewer's panel** (in the **Menu** on phones): **Walls** (plaster or wood), **Wall pattern** (none, stripes,
+  diamonds, scallops, leaves), **Floor** (wooden planks or tiles) and **Roof** (triangle or flat). They change the plan at once
+  and are remembered in the browser, for every plan. The start is plaster, no pattern, planks and a triangle roof.
+- **Patterns show indoors only.** Outside, and inside doorways and windows, the walls keep the plain plaster or wood.
+- **The triangle roof follows the building's shape.** The largest rectangle gets the main roof and every wing a lower one that
+  runs into it, so an L or a T looks built that way. The flat roof has a raised edge. Both throw a shadow on the lawn.
+- **The roof doesn't hide the plan.** It shows while you walk. The top-down view leaves it out unless you tick **Show roof**;
+  the tabletop model and mixed reality never have it.
+- **Dividers on the floor** where two rooms meet with no wall between them: a low wooden strip you walk over. Where the drawing
+  outlines its rooms, it follows the outlines. Most drawings only have room names, so there **the place is a guess**: the
+  shortest line across the floor between the two names, or halfway between them. The public sample gets none, because all
+  its rooms have walls between them; `apartments-140202` has one between the living room and the hallway.
+- **The floor and the ceiling now have the building's outline.** They used to be rectangles, so an L-shaped plan had a ceiling
+  hanging over its open corner. That corner is paved now.
+- How it works (ARCHITECTURE.md D14): `footprint.ts` finds what can't be reached from outside, `roof.ts` and `dividers.ts` work
+  on that, `load/shell.ts` and `load/walls.ts` draw it. The four pictures (about 0.9 MB, only the chosen ones load) are CC0
+  (Poly Haven, ambientCG; `frontend/public/building/CREDITS.md`), made by `frontend/scripts/make_building_images.py`; the
+  patterns are drawn by our own code.
+- New tests: `npm test` also covers outlines, roofs and dividers, and `npm run e2e:finishes -- <url>` checks the menus, the
+  roof and the divider in a browser without a backend.
+- Tested: both, plus the layout, outdoors and headset tests (the last in a 740 × 300 window), type check and build. The smoke
+  test was not run (it needs the backend and database). Not tried on a real graphics card, phone or headset yet.
+
 ## 2026-12-22 — A yard with 3D grass, fences and a neighborhood around the plan
 
 - **The grass is 3D.** Outside you stand among real blades of grass, over 100,000 in view on a fast computer. They sway a

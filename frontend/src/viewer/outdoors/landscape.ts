@@ -113,6 +113,7 @@ export class Landscape {
     const site = new Site(lot, this.map);
     setting.layOut(site);
     site.boxShadow(lot.house, lot.height);
+    for (const solid of lot.roof) this.map.shadow(solid);
     this.map.lawn(lot.house, 0);
     this.map.finish();
 

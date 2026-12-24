@@ -3,6 +3,7 @@ import { Landscape, type Setting } from "./outdoors/landscape";
 import { type Lot, layLot } from "./outdoors/lot";
 import { RURAL, rural } from "./outdoors/rural";
 import { SUBURBAN, suburban } from "./outdoors/suburban";
+import type { Point3 } from "./roof";
 import type { BabylonSceneSpec } from "./types";
 
 /**
@@ -84,9 +85,9 @@ export class Surroundings {
     return this.landscape?.grass ?? null;
   }
 
-  /** Lays the lot around the plan. Edits that leave the plan's outline and outside doors alone change nothing. */
-  place(spec: BabylonSceneSpec): void {
-    const lot = layLot(spec);
+  /** Lays the lot around the plan, whose roof (its convex solids) throws a shadow on it. Edits that leave the plan's outline and outside doors alone change nothing. */
+  place(spec: BabylonSceneSpec, roof: Point3[][]): void {
+    const lot = layLot(spec, roof);
     if (JSON.stringify(lot) === JSON.stringify(this.lot)) return;
     this.lot = lot;
     this.rebuild();

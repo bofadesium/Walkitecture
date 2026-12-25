@@ -38,7 +38,19 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT-high}
+      OPENAI_TIMEOUT_S: ${OPENAI_TIMEOUT_S:-300}
+      # What visitors may cost: see .env.example.
+      LLM_DAILY_CALLS: ${LLM_DAILY_CALLS:-300}
+      AI_RATE_LIMIT: ${AI_RATE_LIMIT:-60}
+      UPLOAD_RATE_LIMIT: ${UPLOAD_RATE_LIMIT:-20}
+      MAX_PLANS_PER_USER: ${MAX_PLANS_PER_USER:-100}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
+      REGISTER_RATE_LIMIT: ${REGISTER_RATE_LIMIT:-5}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      PROCESS_IN_BACKGROUND: ${PROCESS_IN_BACKGROUND:-true}
+      PARSE_WORKERS: ${PARSE_WORKERS:-2}
+      PARSE_TIMEOUT_S: ${PARSE_TIMEOUT_S:-300}
       DECODER_MEMORY_MB: ${DECODER_MEMORY_MB:-1536}
       SEED_SAMPLE_PLANS: ${SEED_SAMPLE_PLANS:-true}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
@@ -48,11 +60,11 @@ services:
       SEED_EXAMPLES_DIR: /examples
     volumes:
       - ./examples:/examples:ro
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
     # A big scan needs about 0.8 GB in each of the two workers. Past the limit the system stops the biggest
     # process, so one bad upload fails instead of the whole machine. Keep it below the machine's memory.
     mem_limit: ${BACKEND_MEMORY_LIMIT:-3g}
+    ports:  # this computer only: the seeded login is public, so nobody else on the Wi-Fi should reach it
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
 
 volumes:
   pgdata:

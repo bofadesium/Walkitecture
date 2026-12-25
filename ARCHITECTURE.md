@@ -374,7 +374,8 @@ backend/app/
   db.py, models.py        async engine; users, plans, plan_edits
   api/
     auth.py               register, login, token (Swagger form), me
-    deps.py               SessionDep, SettingsDep, CurrentUser
+    deps.py               SessionDep, SettingsDep, CurrentUser, the limits per visitor
+    body_limit.py         refuses oversized requests before they are read
     plans.py              upload, demo, list/get/delete, parse, drawing, scene, file
     edits.py, interpret.py, ai.py (classify, review), health.py, errors.py
   schemas/                building, babylon, edits, parse, api
@@ -400,7 +401,7 @@ backend/app/
     llm.py                shared OpenAI client + structured calls (LLMUnavailable -> 503)
     llm_classify.py       §4.2 layer/block classification
     reviewer.py           §4.3 suspects + review patches + decisions on findings
-    rate_limit.py         per-IP sliding window for login/register
+    rate_limit.py         sliding window per visitor (IP) for logins, uploads and AI requests
     contracts.py          OpenAPI + scene fixtures for the frontend
   scripts/                dwg_to_json.py, seed.py, make_sample_dxf.py, export_openapi.py, export_fixtures.py
 ```
@@ -445,7 +446,8 @@ furniture rule (§4.4) is enforced on its result. Edit responses include `affect
 - Register returns a token right away. The frontend keeps the token in `localStorage`, which is acceptable for the
   MVP because the app never renders user-supplied HTML.
 - Rate limits: `LOGIN_RATE_LIMIT` (10) and `REGISTER_RATE_LIMIT` (5) attempts per minute per client IP → `429`
-  with `Retry-After` (`/login` and `/token` share a bucket). In-process, which is fine for the single app container.
+  with `Retry-After` (`/login` and `/token` share a bucket). An IPv6 /64 network counts as one client. In-process,
+  which is fine for the single app container (§9.4).
 - `APP_ENV=production` refuses to start without a `JWT_SECRET` of ≥ 32 characters or with the default seed password.
 - Dev seed (`scripts/seed.py`, run on container start): account `demo` / `walkitecture-demo` owning the sample
   apartment and both `/examples` drawings. **Disable in production** with `SEED_USERNAME=` (empty) or set strong
@@ -522,7 +524,8 @@ startup = migrate → seed (if enabled) → uvicorn with `--proxy-headers --forw
 
 ### 9.2 Compose
 
-- `docker-compose.yml` — local dev: `db` on `localhost:5433`, `backend` on `:8000`, `/examples` mounted for the seed
+- `docker-compose.yml` — local dev: `db` on `localhost:5433`, `backend` on `localhost:8000` (this computer only: the
+  seeded login is public), at most `BACKEND_MEMORY_LIMIT` of memory, `/examples` mounted for the seed
   (dev seed defaults `demo` / `walkitecture-demo`). Frontend dev runs on the host: `cd frontend && npm run dev`
   (Vite, hot reload, proxies `/api` to `:8000`).
 - `docker-compose.prod.yml` — VPS override: no published ports, `POSTGRES_PASSWORD` / `JWT_SECRET` / `APP_DOMAIN`
@@ -550,6 +553,9 @@ characters or with the default seed password; login/register are rate-limited pe
 | `SEED_USERNAME`, `SEED_PASSWORD`, `SEED_SAMPLE_PLANS` | backend | dev defaults `demo` / `walkitecture-demo`; empty username disables |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | backend | optional; rules-only without a key |
 | `OPENAI_REASONING_EFFORT`, `OPENAI_TIMEOUT_S`, `OPENAI_MAX_RETRIES` | backend | default `high`, 300 s, 1 retry. Measured whole-plan classify on the apartment example: `high` 67–74 s, `medium` (model default) ~35 s, `low` ~22 s, `minimal` ~15 s. The old 30 s timeout made `medium` fail with `APITimeoutError` |
+| `LLM_DAILY_CALLS` | backend | default 300: LLM calls per day (UTC) for the whole server, then rules only. This bounds the OpenAI bill whoever asks; an upload makes about 3 calls. A failed call may be retried once (`OPENAI_MAX_RETRIES`) |
+| `AI_RATE_LIMIT`, `UPLOAD_RATE_LIMIT` | backend | per hour per visitor (IP): 60 chat edits, classify and review; 20 uploads and retries (0 disables). Not per account: new accounts are free, and the demo account is shared |
+| `MAX_PLANS_PER_USER` | backend | default 100, as many as the plan list shows |
 | `MAX_UPLOAD_MB` | backend | default 25 |
 | `DECODER_MEMORY_MB` | backend | default 1536: memory for reading one DWG, picture or PDF in the sandbox (D16) |
 | `BACKEND_MEMORY_LIMIT` | compose | default `3g` for the app container; keep it below the machine's memory. A big scan needs about 0.8 GB in each worker |
@@ -565,6 +571,9 @@ characters or with the default seed password; login/register are rate-limited pe
 - Uploaded files are untrusted input to C and C++ code (LibreDWG, OpenCV, PDFium), so they are decoded in a sandbox
   (D16): no secrets, no other files or processes, limited memory, CPU time and output. The server log says at
   startup whether Landlock is active. Test it with a hijacked decoder: `tests/test_sandbox.py`.
+- Requests are refused by size before they are read: 2 MB for JSON, `MAX_UPLOAD_MB` for files (`api/body_limit.py`).
+  A picture may have 100 megapixels, checked in its header: 20,000 × 20,000 empty pixels are a 1.6 MB PNG.
+- Anyone can make an account, so spending is limited per day and per visitor, not only per account (§9.3).
 - LLM output is **data**: always parsed against a schema and executed only through allowlisted, validated operations.
   No stored or generated code is executed in the browser.
 - Ownership is enforced in one place (`plan_store.get_plan` with the caller's id).
@@ -576,6 +585,8 @@ characters or with the default seed password; login/register are rate-limited pe
 | Situation | Behaviour |
 | --- | --- |
 | Not a DWG/DXF / too large | `415` / `413`, nothing stored |
+| Too many uploads or AI requests / plans | `429` with `Retry-After` / `409 too_many_plans` |
+| Today's AI calls used up | like "LLM unavailable" below, until midnight UTC |
 | Picture with too many pixels, or a file that unpacks to too much | plan saved with `status=failed` and what to do about it |
 | Converter fails or times out | plan saved with `status=failed` and an `error` message; re-parse or delete |
 | No walls found | fallback: layer `0` linework when wall layers are sparse; warning; `failed` if still empty |

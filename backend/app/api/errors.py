@@ -23,7 +23,7 @@ class ApiError(Exception):
         super().__init__(message)
 
 
-def _response(
+def error_response(
     status: int, code: str, message: str, problems: list[Problem] | None = None, headers: dict[str, str] | None = None
 ) -> JSONResponse:
     """JSON error response in the uniform {"error": {...}} shape."""
@@ -55,15 +55,15 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
-        return _response(exc.status, exc.code, exc.message, exc.problems, exc.headers)
+        return error_response(exc.status, exc.code, exc.message, exc.problems, exc.headers)
 
     @app.exception_handler(EditRejected)
     async def _edit_rejected(_: Request, exc: EditRejected) -> JSONResponse:
-        return _response(422, "edit_rejected", str(exc), exc.problems)
+        return error_response(422, "edit_rejected", str(exc), exc.problems)
 
     for exc_type, (status, code) in _SIMPLE_ERRORS.items():
 
         async def _handler(_: Request, exc: Exception, status: int = status, code: str = code) -> JSONResponse:
-            return _response(status, code, str(exc))
+            return error_response(status, code, str(exc))
 
         app.add_exception_handler(exc_type, _handler)

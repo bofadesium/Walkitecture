@@ -17,7 +17,7 @@ from app.schemas.building import Room
 from app.schemas.parse import FURNITURE_CATEGORIES
 from app.services.furniture_placement import FurnitureCandidate
 from app.services.geometry import point_in_polygon
-from app.services.llm import completion_options, make_client
+from app.services.llm import checked_prompt, completion_options, make_client
 
 logger = logging.getLogger(__name__)
 
@@ -69,11 +69,12 @@ async def classify_unknown_furniture(
         }
         for i, c in enumerate(candidates)
     ]
+    prompt = checked_prompt(json.dumps(blocks))
     client = client or make_client(settings)
     try:
         completion = await client.chat.completions.parse(
             model=settings.openai_model,
-            messages=[{"role": "system", "content": PROMPT}, {"role": "user", "content": json.dumps(blocks)}],
+            messages=[{"role": "system", "content": PROMPT}, {"role": "user", "content": prompt}],
             response_format=_Answer,
             **completion_options(settings),
         )

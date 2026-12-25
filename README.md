@@ -334,6 +334,7 @@ behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 | Furniture faces the wrong way | Back-to-the-wall rule aligned to the block's own axes; chairs face tables; measured per-model sizes |
 | Stale collisions after an edit | Rebuild colliders for affected objects; push the camera out if trapped |
 | AI endpoint slow or down | Sliders and the rule-based interpreter use the same edit operations | Contracts + fixtures let six tracks work in parallel;
+| Strangers run up the OpenAI bill | A daily limit on AI calls for the whole server, hourly limits per visitor; the rules take over after that |
 | A crafted upload attacks the server | Files are decoded in a sandbox that can't reach the server or its secrets, with memory and size limits |
 
 ## Future possibilities

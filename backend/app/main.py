@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from app.api import ai, auth, edits, health, interpret, plans
+from app.api.body_limit import BodyLimit
 from app.api.errors import register_error_handlers
 from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "and natural-language edit interpretation.",
         lifespan=lifespan,
     )
+    app.add_middleware(BodyLimit, upload_bytes=settings.max_upload_bytes)
     if settings.cors_origins:  # same-origin in production (SPA served by the backend), so CORS is dev-only
         app.add_middleware(
             CORSMiddleware,

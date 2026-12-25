@@ -18,7 +18,7 @@ from app.config import Settings
 from app.schemas.building import Building, Point2
 from app.schemas.edits import EditCommand, EditCommandAdapter
 from app.services.geometry import dot, left_normal
-from app.services.llm import completion_options, make_client
+from app.services.llm import LLMUnavailable, checked_prompt, completion_options, make_client
 
 logger = logging.getLogger(__name__)
 
@@ -281,12 +281,13 @@ async def interpret_with_openai(
     else:
         context["cameraForwardDotNormal"] = None
 
+    prompt = checked_prompt(f"Context:\n{json.dumps(context)}\n\nRequest: {text}")
     client = client or make_client(settings)
     completion = await client.chat.completions.parse(
         model=settings.openai_model,
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"Context:\n{json.dumps(context)}\n\nRequest: {text}"},
+            {"role": "user", "content": prompt},
         ],
         response_format=_LLMEdit,
         **completion_options(settings),
@@ -350,9 +351,10 @@ async def interpret_edit(
     if settings.openai_api_key:
         try:
             return await interpret_with_openai(text, selected_id, building, camera_forward, settings)
-        except (OpenAIError, ValidationError, ValueError) as exc:
+        except (LLMUnavailable, OpenAIError, ValidationError, ValueError) as exc:
             logger.warning("OpenAI interpretation failed, falling back to rules: %s", exc)
             result = interpret_with_rules(text, selected_id, building, camera_forward)
-            result.notes.append(f"OpenAI unavailable ({type(exc).__name__}); used the rule-based interpreter.")
+            reason = str(exc) if isinstance(exc, LLMUnavailable) else f"OpenAI unavailable ({type(exc).__name__})."
+            result.notes.append(f"{reason} Used the rule-based interpreter.")
             return result
     return interpret_with_rules(text, selected_id, building, camera_forward)

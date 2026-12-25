@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.deps import CurrentUser, SessionDep, SettingsDep
+from app.api.deps import CurrentUser, SessionDep, SettingsDep, ai_limited
 from app.api.errors import ApiError
 from app.schemas.api import EditPreview, InterpretRequest, InterpretResponse
 from app.services import plan_store
@@ -12,7 +12,7 @@ from app.services.interpreter import interpret_edit
 router = APIRouter(prefix="/api", tags=["interpret"])
 
 
-@router.post("/interpret-edit", response_model=InterpretResponse)
+@router.post("/interpret-edit", response_model=InterpretResponse, dependencies=[ai_limited])
 async def interpret(
     body: InterpretRequest,
     session: SessionDep,

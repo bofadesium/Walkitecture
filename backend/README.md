@@ -250,6 +250,9 @@ docker compose exec backend python scripts/export_fixtures.py --examples /exampl
 - `/api/auth/login` and `/token` (shared bucket) and `/register` are limited per client IP
   (`LOGIN_RATE_LIMIT`=10, `REGISTER_RATE_LIMIT`=5 per minute) and return `429` with `Retry-After`. The image runs
   uvicorn with `--forwarded-allow-ips '*'` (only Traefik can reach it), so these are real client IPs.
+- Anyone can make an account, so what visitors may cost is limited: `LLM_DAILY_CALLS`=300 for the whole server (then
+  rules only until midnight UTC), `AI_RATE_LIMIT`=60 and `UPLOAD_RATE_LIMIT`=20 per hour per client IP, and
+  `MAX_PLANS_PER_USER`=100. Also set a monthly limit in the OpenAI dashboard: the counts start again on a restart.
 - Uploads are decoded in a sandbox (`services/sandbox.py`). Look for "decoded in a sandbox" in the log after a
   deployment; a warning there means that the machine's kernel or Docker is too old for the full protection.
 - `BACKEND_MEMORY_LIMIT` (3g) should be below the machine's memory, so that a bad upload can't take it down.
@@ -278,7 +281,7 @@ app/
     interpreter.py        OpenAI + rule-based natural-language interpretation
     plan_store.py         persistence: pipeline, edit history, undo, ownership, versions
     llm.py, llm_classify.py, reviewer.py   shared OpenAI access, §4.2 classification, §4.3 review
-    rate_limit.py, contracts.py            auth rate limits, OpenAPI + fixture export
+    rate_limit.py, contracts.py            limits per visitor, OpenAPI + fixture export
     auth.py               password hashing + JWT
 scripts/dwg_to_json.py    DWG/DXF -> descriptive JSON (ARCHITECTURE.md test script)
 scripts/export_openapi.py, export_fixtures.py   contracts for the frontend

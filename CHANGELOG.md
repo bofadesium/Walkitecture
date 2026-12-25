@@ -2,6 +2,22 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Limits on what visitors can spend
+
+- **The server makes at most 300 AI calls a day** (`LLM_DAILY_CALLS`, about 100 uploads). After that, uploads and the chat
+  go on with the rules, as without a key. Anyone can make an account, so this is what protects the OpenAI bill. Please
+  also set a monthly limit in the OpenAI dashboard: a restart starts the count again.
+- **Per visitor and hour:** 20 uploads or retries (`UPLOAD_RATE_LIMIT`), 60 chat edits and AI requests (`AI_RATE_LIMIT`).
+  They count per internet address, not per account: new accounts are free, and the demo account is shared. All addresses
+  of one IPv6 network count as one visitor, also for logins.
+- **Per account:** 100 plans (`MAX_PLANS_PER_USER`), as many as the list shows.
+- **Per request:** 2 MB of JSON, and a limit on how much text one AI call gets. A made-up building of any size could be
+  sent to the chat before.
+- **Settings in `.env` reach the app in Docker.** `OPENAI_REASONING_EFFORT`, `LOGIN_RATE_LIMIT` and others from
+  `.env.example` were never passed to the container, so changing them did nothing.
+- **In development the backend listens on this computer only.** Others on the same Wi-Fi could log in with the demo
+  account and use your OpenAI key.
+
 ## 2026-12-25 — Uploaded files are opened in a sandbox
 
 - **A small picture can't take the server down any more.** A PNG of 1.6 MB can hold 20,000 × 20,000 pixels, which needed

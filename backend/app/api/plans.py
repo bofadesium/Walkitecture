@@ -6,13 +6,13 @@ from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Body, File, Query, Response, UploadFile, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.deps import CurrentUser, SessionDep, SettingsDep
+from app.api.deps import CurrentUser, SessionDep, SettingsDep, upload_limited
 from app.api.errors import ApiError
 from app.config import Settings
-from app.models import Plan
+from app.models import Plan, User
 from app.schemas.api import ParseResponse, PlanDetail, PlanSummary, ReplaceSceneRequest, SceneResponse
 from app.schemas.parse import ParseOptions
 from app.services import jobs, plan_store
@@ -23,7 +23,18 @@ from app.services.sample_plan import DEMO_FILENAME, build_demo_dxf
 router = APIRouter(prefix="/api/plans", tags=["plans"])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=PlanDetail)
+async def _check_room(session: AsyncSession, user: User, settings: Settings) -> None:
+    """Refuse a new plan when the account is full: each one keeps its file, drawing and scenes in the database."""
+    limit = settings.max_plans_per_user
+    count = await session.scalar(select(func.count()).select_from(Plan).where(Plan.owner_id == user.id))
+    if limit and count >= limit:
+        raise ApiError(
+            409, "too_many_plans", f"This account has {count} plans, and {limit} is the most it can keep. Delete one "
+            "you no longer need, then try again.",
+        )  # fmt: skip
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=PlanDetail, dependencies=[upload_limited])
 async def upload_plan(
     session: SessionDep,
     settings: SettingsDep,
@@ -38,6 +49,7 @@ async def upload_plan(
     drawing JSON -> AI layer classification -> building model -> automatic checks (AI review + guardrails)
     -> Babylon.js scene. The plan comes back with status "processing"; poll GET /plans/{id} (its `stage`
     shows progress) until it is "parsed" or "failed" (with `error`)."""
+    await _check_room(session, user, settings)
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise ApiError(413, "file_too_large", f"Uploads are limited to {settings.max_upload_mb} MB.")
@@ -72,7 +84,10 @@ async def _process(session: AsyncSession, plan: Plan, settings: Settings) -> Non
         await session.refresh(plan)
 
 
-@router.post("/{plan_id}/process", response_model=PlanDetail, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/{plan_id}/process", response_model=PlanDetail, status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[upload_limited],
+)  # fmt: skip
 async def process_plan(plan_id: uuid.UUID, session: SessionDep, settings: SettingsDep, user: CurrentUser) -> PlanDetail:
     """Process the drawing again from scratch, like a fresh upload (Retry after a failure). Clears edit history."""
     plan = await plan_store.get_plan(session, plan_id, user.id, for_update=True)
@@ -88,6 +103,7 @@ async def process_plan(plan_id: uuid.UUID, session: SessionDep, settings: Settin
 @router.post("/demo", status_code=status.HTTP_201_CREATED, response_model=ParseResponse)
 async def create_demo_plan(session: SessionDep, settings: SettingsDep, user: CurrentUser) -> ParseResponse:
     """Create and parse the built-in two-bedroom sample plan (a known-good DXF)."""
+    await _check_room(session, user, settings)
     data = build_demo_dxf()
     plan = Plan(
         owner_id=user.id, filename=DEMO_FILENAME, source_format="dxf", file_size=len(data), original_file=data,

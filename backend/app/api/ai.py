@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Query
 
-from app.api.deps import CurrentUser, SessionDep, SettingsDep
+from app.api.deps import CurrentUser, SessionDep, SettingsDep, ai_limited
 from app.api.errors import ApiError
 from app.schemas.api import ClassifyRequest, ClassifyResponse, ParseResponse
 from app.services import plan_store
@@ -19,7 +19,7 @@ from app.services.reviewer import ReviewResult, review_plan
 router = APIRouter(prefix="/api/plans/{plan_id}", tags=["ai"])
 
 
-@router.post("/classify", response_model=ClassifyResponse)
+@router.post("/classify", response_model=ClassifyResponse, dependencies=[ai_limited])
 async def classify(
     plan_id: uuid.UUID,
     session: SessionDep,
@@ -47,7 +47,7 @@ async def classify(
     return ClassifyResponse(proposal=proposal, applied=True, result=result)
 
 
-@router.post("/review", response_model=ReviewResult)
+@router.post("/review", response_model=ReviewResult, dependencies=[ai_limited])
 async def review(
     plan_id: uuid.UUID,
     session: SessionDep,

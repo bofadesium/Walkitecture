@@ -37,6 +37,8 @@ def settings() -> Settings:
         database_url=TEST_DATABASE_URL,
         login_rate_limit=0,
         register_rate_limit=0,
+        upload_rate_limit=0,
+        ai_rate_limit=0,
         process_in_background=False,
         detector_model_path=None,
     )

@@ -2,6 +2,17 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — In a headset, both hands have a laser
+
+- **The trigger works at the first pull, with either hand.** Only one controller had a laser, and the other one's first pull
+  was used up moving it over there, so a door or one of story mode's answers seemed not to react. Both controllers have
+  their own laser now.
+- New parts of the browser test for the three modes: `npm run e2e:play -- <url> headset` plays a whole job on the board that
+  hangs in front of you, with real trigger pulls in the emulated headset, and enters demo mode in mid-air and creative mode
+  from above. `npm run e2e:play -- <url> mistakes` answers everything wrong, asks for the way, and checks story mode on a
+  small phone.
+- The emulated headset is set up in one place for both tests that use it (`frontend/e2e/headset.mjs`).
+
 ## 2026-12-25 — Story mode checked against its plans, and a fence that always follows
 
 - **What the story says about the plans is now tested.** `npm test` walks all three jobs on their real plans, at the walking

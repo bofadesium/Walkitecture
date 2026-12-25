@@ -1224,6 +1224,13 @@ html.is-spatial .hud {
   }
 }
 
+@media (max-width: 480px) {
+  /* The modes are right below on the same page. */
+  .site-nav .nav-play {
+    display: none;
+  }
+}
+
 @media (max-width: 420px) {
   .wordmark {
     font-size: 0.82rem;

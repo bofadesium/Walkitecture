@@ -2,6 +2,17 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Pick a door: the page to choose a mode
+
+- **`/play` is a floor plan** with a room for each mode, and you are the yellow dot in the hall. Point at a room and its door
+  opens, its light goes on and you walk over; click and you walk in. Leave a mode and you come out of its door.
+- **Every room shows what is in it:** the three jobs, with a red stamp on those you have done, a piece of the drawing
+  template, and the presets. Each of them opens directly.
+- **On a phone** the hall runs down the side, and scrolling walks you down it. The keyboard works too, and with less motion
+  asked for, the page opens at once.
+- The same plan is on the **front page** under "Pick a door". The site's header, the sample viewer and "Your plans" link to it.
+- New test: `npm run e2e:play -- <url> modes`.
+
 ## 2026-12-25 — Demo mode: presets that walk themselves
 
 - **Demo mode** (`/play/demo`): sit back and watch. Four presets play one after the other: a family house, a country cabin,

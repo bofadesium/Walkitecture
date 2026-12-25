@@ -4,13 +4,15 @@ import { AuthProvider, useAuth } from "./auth/AuthContext";
 import AuthPage from "./auth/AuthPage";
 import LandingPage from "./landing/LandingPage";
 import PlanListPage from "./plans/PlanListPage";
+import ModesPage from "./play/modes/ModesPage";
+import { PAGES } from "./play/pages";
 
 // Babylon.js is large: the 3D pages load only when opened.
 const PlanPage = lazy(() => import("./plans/PlanPage"));
 const FixtureViewer = lazy(() => import("./viewer/FixtureViewer"));
-const StoryPage = lazy(() => import("./play/story/StoryPage"));
-const CreativePage = lazy(() => import("./play/creative/CreativePage"));
-const DemoPage = lazy(() => import("./play/demo/DemoPage"));
+const StoryPage = lazy(PAGES.story);
+const CreativePage = lazy(PAGES.creative);
+const DemoPage = lazy(PAGES.demo);
 
 export default function App() {
   return (
@@ -23,6 +25,7 @@ export default function App() {
             <Route path="/login" element={<AuthPage mode="login" />} />
             <Route path="/register" element={<AuthPage mode="register" />} />
             <Route path="/viewer" element={<FixtureViewer />} />
+            <Route path="/play" element={<ModesPage />} />
             <Route path="/play/story/:job?" element={<StoryPage />} />
             <Route path="/play/creative" element={<CreativePage />} />
             <Route path="/play/demo/:preset?" element={<DemoPage />} />

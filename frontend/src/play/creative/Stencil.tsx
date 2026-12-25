@@ -2,6 +2,7 @@ import { useId } from "react";
 import { HOLES, type Library, PIECES, type SheetId, SHEETS } from "../plans/catalogue";
 import { holeSymbol, pieceSymbol, type Symbol } from "../plans/symbols";
 import type { Units } from "../../viewer/units";
+import "../plastic.css";
 
 /** At 1:100, a meter of the plan is a centimeter of the template: this many CSS pixels. */
 const METER = 96 / 2.54;
@@ -54,7 +55,7 @@ export default function Stencil({ sheet, onSheet, library, units, picked, onPick
   const id = useId();
   const cuts = cutsOf(sheet).flatMap((one) => cut(one, library) ?? []);
   return (
-    <section className="stencil" aria-label="Template">
+    <section className="stencil plastic" aria-label="Template">
       <Ruler units={units} />
       <div className="stencil-tabs" role="tablist" aria-label="Sheets">
         {SHEETS.map(({ id: one, label }) => (

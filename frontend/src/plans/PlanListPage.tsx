@@ -93,6 +93,9 @@ export default function PlanListPage() {
       <header className="topbar">
         <Logo />
         <span className="spacer" />
+        <Link className="button ghost" to="/play">
+          Play
+        </Link>
         <span className="muted user-chip">{user?.username}</span>
         <button onClick={logout}>Log out</button>
       </header>

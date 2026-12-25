@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { ViewControls } from "../viewer/ViewerPage";
 
 interface Props {
@@ -24,9 +24,17 @@ export default function PlayTools({ view, children, leave = "Leave", switches = 
         </button>
       )}
       {view.headset}
-      <Link className="button" to="/play">
-        {leave}
-      </Link>
+      <ToModes>{leave}</ToModes>
     </nav>
+  );
+}
+
+/** Back to the page with the three modes, out of the door of this one. */
+export function ToModes({ children }: { children: ReactNode }) {
+  const from = useLocation().pathname.split("/")[2];
+  return (
+    <Link className="button" to="/play" state={{ from }}>
+      {children}
+    </Link>
   );
 }

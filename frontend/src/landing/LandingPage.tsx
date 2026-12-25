@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { Logo } from "../brand/Logo";
+import SiteHeader from "../brand/SiteHeader";
+import Modes from "../play/modes/Modes";
 import PlanDrawing from "./PlanDrawing";
 
 const SAMPLE_URL = "/viewer?fixture=call-center-offices";
@@ -29,25 +31,11 @@ export default function LandingPage() {
   const { user } = useAuth();
   return (
     <div className="landing">
-      <header className="site-header">
-        <Logo />
-        <nav className="site-nav" aria-label="Account">
-          {user ? (
-            <Link className="button primary" to="/plans">
-              Your plans →
-            </Link>
-          ) : (
-            <>
-              <Link className="button ghost" to="/login">
-                Log in
-              </Link>
-              <Link className="button primary" to="/register">
-                Sign up
-              </Link>
-            </>
-          )}
-        </nav>
-      </header>
+      <SiteHeader>
+        <Link className="button ghost nav-play" to="/play">
+          Play
+        </Link>
+      </SiteHeader>
 
       <main>
         <section className="hero">
@@ -76,6 +64,16 @@ export default function LandingPage() {
               <span>Walker eye height 6′-0″</span>
             </figcaption>
           </figure>
+        </section>
+
+        <section className="pick" aria-labelledby="pick-title">
+          <header className="section-head">
+            <h2 id="pick-title" className="section-title">
+              Pick a door
+            </h2>
+            <p className="lede">Three ways to explore a floor plan, without an account or a drawing of your own.</p>
+          </header>
+          <Modes heading="h3" />
         </section>
 
         <section className="steps" aria-labelledby="steps-title">

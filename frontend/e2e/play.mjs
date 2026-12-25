@@ -11,6 +11,8 @@
 //             things can be built while walking and with a finger.
 //   demo      the walls stand on their drawing, the tour lands and walks through open doors, Space pauses, W takes over,
 //             the tour goes on and the next preset follows; the dollhouse changes; a phone, and less motion.
+//   modes     pointing at a room opens its door and brings the walker there, a click walks in, leaving a mode comes out
+//             of its door, done jobs carry their stamp; on a phone, scrolling walks down the hall.
 import puppeteer from "puppeteer-core";
 
 const [base, only] = process.argv.slice(2);
@@ -473,7 +475,74 @@ async function demoOnPhone() {
   await close();
 }
 
-const PARTS = { story, creative, fingers, demo };
+/** The page to pick a mode: a floor plan with a room for each. */
+async function modes() {
+  log("modes: doors open, and lead to the modes and back");
+  const { page, shot, close } = await open("/play", { width: 1280, height: 800 });
+  /** How far the yellow dot is from a door (px). */
+  const awayFrom = (mode) =>
+    page.evaluate((m) => {
+      const middle = (selector) => {
+        const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect();
+        return [(left + right) / 2, (top + bottom) / 2];
+      };
+      const [[x, y], [dx, dy]] = [middle(".mode-walker .pd-dot"), middle(`[data-to="${m}"] .mode-gap`)];
+      return Math.hypot(dx - x, dy - y);
+    }, mode);
+  try {
+    await page.waitForSelector(".mode-walker");
+    await shot("modes");
+    for (const mode of ["story", "creative", "demo"]) {
+      await page.hover(`[data-mode="${mode}"] .mode-go`);
+      await sleep(600);
+      const open = await page.$$eval("[data-to][data-open]", (doors) => doors.map((door) => door.dataset.to).join());
+      check(open === mode, `modes: pointing at ${mode} opens the doors of "${open}"`);
+      check((await awayFrom(mode)) < 60, `modes: the walker is ${await awayFrom(mode)} px from the door of ${mode}`);
+    }
+    await shot("modes-demo");
+    await page.keyboard.press("Tab");
+    await page.focus('[data-mode="creative"] .mode-go');
+    await sleep(100);
+    check(await page.$('[data-mode="creative"][data-lit]'), "modes: the keyboard doesn't turn the light on");
+    // Anywhere in the room, not only on its button.
+    const room = await (await page.$('[data-mode="story"]')).boundingBox();
+    await page.mouse.click(room.x + room.width / 2, room.y + room.height - 20);
+    await page.waitForFunction(() => location.pathname === "/play/story/the-bigger-bedroom", { timeout: 15000 });
+    await loaded(page);
+    await page.evaluate(() => localStorage.setItem("walkitecture.story", JSON.stringify({ "monday-nine-oclock": { stamp: "returned", corrections: 0 } })));
+    await (await page.waitForSelector('::-p-xpath(//a[.="Back"])', { timeout: 30000 })).evaluate((link) => link.click());
+    await page.waitForSelector(".mode-walker", { timeout: 15000 });
+    check((await awayFrom("story")) < 60, "modes: whoever leaves story mode doesn't come out of its door");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".mode-list .stamp.returned", { timeout: 15000 });
+  } catch (error) {
+    problems.push(`modes: ${error.message}`);
+    await shot("modes-stuck");
+  }
+  await close();
+
+  log("modes: on a phone, walking down the hall by scrolling");
+  const phone = await open("/", { width: 320, height: 640, phone: true });
+  try {
+    await phone.page.waitForSelector(".mode-room");
+    const wide = await phone.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(wide <= 0, `modes: the front page is ${wide} px wider than a small phone`);
+    const lit = [];
+    const { height, top } = await phone.page.evaluate(() => ({ height: document.documentElement.scrollHeight, top: document.querySelector(".modes").getBoundingClientRect().top }));
+    for (let y = top - 640; y < height; y += 160) {
+      await phone.page.evaluate((to) => scrollTo(0, to), y);
+      await sleep(60);
+      const room = await phone.page.evaluate(() => document.querySelector("[data-lit]")?.dataset.mode ?? null);
+      if (room && room !== lit.at(-1)) lit.push(room);
+    }
+    check(lit.join() === "story,creative,demo", `modes: scrolling turns the light on in "${lit}"`);
+  } catch (error) {
+    problems.push(`modes on a phone: ${error.message}`);
+  }
+  await phone.close();
+}
+
+const PARTS = { story, creative, fingers, demo, modes };
 const started = Date.now();
 await Promise.all(Object.entries(PARTS).filter(([name]) => !only || name === only).map(([, part]) => part()));
 await browser.close();

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { formatLength, inUnits, useUnits } from "../../viewer/units";
 import type { Floor } from "../floor";
 import PlanMap from "../PlanMap";
+import { ToModes } from "../PlayTools";
 import type { Track } from "../track";
 import { type Job, JOBS } from "./jobs";
 import { nextJob, useProgress } from "./progress";
@@ -62,9 +63,7 @@ export default function Result({ job, run, floor, track, touch, compact, headset
                   {floor ? "Start walking" : "Putting up the walls…"}
                 </button>
                 {headset}
-                <Link className="button" to="/play">
-                  Back
-                </Link>
+                <ToModes>Back</ToModes>
               </div>
             </>
           ) : (
@@ -101,9 +100,7 @@ export default function Result({ job, run, floor, track, touch, compact, headset
                 <button type="button" onClick={onAgain}>
                   Walk it again
                 </button>
-                <Link className="button" to="/play">
-                  All modes
-                </Link>
+                <ToModes>All modes</ToModes>
               </div>
             </>
           )}

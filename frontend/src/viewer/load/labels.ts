@@ -61,13 +61,14 @@ export class RoomLabels {
     this.observer = scene.onBeforeRenderObservable.add(() => this.layout());
   }
 
-  show(rooms: RoomSize[], units: Units): void {
+  /** `sizes`: false leaves the lines under the names out. */
+  show(rooms: RoomSize[], units: Units, sizes = true): void {
     this.clear();
     for (const room of rooms) {
       if (room.repeated) continue;
       this.labels.push({
         room,
-        full: this.panel(room, "size", [room.name, ...sizeLines(room, units)]),
+        full: this.panel(room, "size", [room.name, ...(sizes ? sizeLines(room, units) : [])]),
         nameOnly: this.panel(room, "name", [room.name]),
       });
     }

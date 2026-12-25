@@ -30,6 +30,7 @@ import type { BabylonSceneSpec, MeshMeta, StartView } from "./types";
 import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
 import type { RoomSize } from "./roomSizes";
 import { WalkSounds } from "./sound";
+import { FloorTrail } from "./trail";
 import { toggleUnits, type Units } from "./units";
 import { type XrHost, XrSession } from "./xr";
 
@@ -59,6 +60,20 @@ export interface DoorFocus {
   id: string;
   open: boolean;
 }
+/** What a plan looks like and what is around it. */
+export interface Look {
+  finishes: Partial<Finishes>;
+  /** A SURROUNDINGS id. */
+  surroundings: string;
+}
+
+/** Where someone stands in the plan (scene x, z) and the way they face (radians, clockwise from +z). */
+export interface Standing {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
 /** Pick targets that are "the building" rather than an editable object. */
 const NOT_SELECTABLE = new Set(["floor", "ceiling"]);
 
@@ -116,7 +131,7 @@ export class Viewer {
   /** Floor, ceiling, roof and floor dividers (see load/shell.ts). */
   readonly shell: Shell;
   /** What the walls, floors and roof look like; remembered. */
-  private look: Finishes = loadFinishes();
+  private look: Finishes;
   private footprint: Footprint | null = null;
   private readonly furniture: FurnitureLibrary;
   private readonly doors: Doors;
@@ -133,8 +148,13 @@ export class Viewer {
   private readonly ghosts = new Set<AbstractMesh>();
   /** Called when the walker's height changes (height setting, H in the headset). */
   onHeightChange: ((height: number | null) => void) | null = null;
+  /** Called when the view changes between walking and from above. */
+  onModeChange: ((mode: ViewMode) => void) | null = null;
   /** Called when the door under the crosshair changes (or opens/closes). */
   onDoorFocus: ((focus: DoorFocus | null) => void) | null = null;
+  /** The dotted line on the floor that shows the way. */
+  readonly trail: FloorTrail;
+  private isDriven = false;
   private readonly highlight: HighlightLayer;
   private readonly selectionMaterial: StandardMaterial;
   private spec: BabylonSceneSpec | null = null;
@@ -144,7 +164,12 @@ export class Viewer {
     this.cameras.frame();
   };
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `fixedLook`: how the plan looks at first, instead of the person's own remembered choices, which stay untouched. */
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly fixedLook: Look | null = null,
+  ) {
+    this.look = { ...loadFinishes(), ...fixedLook?.finishes };
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
     const scene = new Scene(this.engine);
     scene.clearColor = SKY;
@@ -172,12 +197,14 @@ export class Viewer {
     this.furniture = new FurnitureLibrary(scene);
     this.doors = new Doors(scene);
     // Selecting something redraws the scene for its outline: without the neighborhood, which it never needs.
-    this.surroundings = new Surroundings(scene, (meshes) => {
+    const exclude = (meshes: Mesh[]) => {
       for (const mesh of meshes) {
         this.highlight.addExcludedMesh(mesh);
         mesh.onDisposeObservable.addOnce(() => this.highlight.removeExcludedMesh(mesh));
       }
-    });
+    };
+    this.surroundings = new Surroundings(scene, exclude, fixedLook?.surroundings);
+    this.trail = new FloorTrail(scene);
     this.xr = new XrSession(this.xrHost());
     this.xr.onToggleUnits = toggleUnits;
     this.labels = new RoomLabels(scene, () => {
@@ -266,9 +293,9 @@ export class Viewer {
     this.select(this.selectedId);
   }
 
-  /** Names the rooms in the plan, with their length, width and height; call again after an edit or a change of units. */
-  setRooms(rooms: RoomSize[], units: Units): void {
-    this.labels.show(rooms, units);
+  /** Names the rooms in the plan, with (`sizes`) their length, width and height; call again after an edit or a change of units. */
+  setRooms(rooms: RoomSize[], units: Units, sizes = true): void {
+    this.labels.show(rooms, units, sizes);
   }
 
   /** Lays a strip on the floor where rooms meet without a wall; call again after an edit. */
@@ -280,11 +307,11 @@ export class Viewer {
     return this.look;
   }
 
-  /** Changes what the walls, floors or roof look like; remembered for next time. */
+  /** Changes what the walls, floors or roof look like; remembered for next time (unless the look is fixed). */
   setFinishes(change: Partial<Finishes>): void {
     const roof = this.look.roof;
     this.look = { ...this.look, ...change };
-    saveFinishes(this.look);
+    if (!this.fixedLook) saveFinishes(this.look);
     this.materials.setFinishes(this.look);
     if (this.spec && this.footprint && this.look.roof !== roof) this.buildShell(this.spec, this.footprint);
     this.syncMode();
@@ -308,6 +335,40 @@ export class Viewer {
     const meta = hit?.pickedMesh?.metadata as MeshMeta | undefined;
     if (!meta || NOT_SELECTABLE.has(meta.objectId) || NOT_SELECTABLE.has(meta.kind) || SCENERY.has(meta.kind)) return null;
     return meta;
+  }
+
+  /** The spot on the floor under the crosshair or the pointer, as [x, z]; null when that is above the horizon. */
+  floorAt(x?: number, y?: number): [number, number] | null {
+    const canvas = this.engine.getRenderingCanvas()!;
+    const ray = this.scene.createPickingRay(x ?? canvas.clientWidth / 2, y ?? canvas.clientHeight / 2, null, this.scene.activeCamera);
+    if (ray.direction.y > -1e-3) return null;
+    const along = -ray.origin.y / ray.direction.y;
+    return [ray.origin.x + ray.direction.x * along, ray.origin.z + ray.direction.z * along];
+  }
+
+  /** Where the person walks, on the desktop or in a headset; null while they look at the plan from above. */
+  get standing(): Standing | null {
+    if (this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return null;
+    const { position } = this.body;
+    const ahead = this.body.getDirection(Vector3.Forward());
+    return { x: position.x, z: position.z, yaw: Math.atan2(ahead.x, ahead.z) };
+  }
+
+  /** While something else moves the walker (a tour), the keyboard, mouse and touch don't, and nothing is in its way. */
+  get driven(): boolean {
+    return this.isDriven;
+  }
+
+  set driven(on: boolean) {
+    if (on === this.isDriven) return;
+    this.isDriven = on;
+    const { walker } = this.cameras;
+    walker.checkCollisions = walker.applyGravity = !on;
+    walker.cameraDirection.setAll(0);
+    walker.cameraRotation.setAll(0);
+    if (this.cameras.mode !== "first-person") return;
+    if (on) walker.detachControl();
+    else walker.attachControl(this.engine.getRenderingCanvas()!, true);
   }
 
   /** Highlights every mesh of one object (wall, opening, furniture); null clears the selection. */
@@ -434,14 +495,16 @@ export class Viewer {
   }
 
   setMode(mode: ViewMode): void {
+    const changed = mode !== this.cameras.mode;
     this.cameras.setMode(mode);
+    if (this.isDriven) this.cameras.walker.detachControl();
     this.syncMode();
+    if (changed) this.onModeChange?.(mode);
   }
 
   toggleMode(): ViewMode {
-    const mode = this.cameras.toggle();
-    this.syncMode();
-    return mode;
+    this.setMode(this.cameras.mode === "first-person" ? "top-down" : "first-person");
+    return this.cameras.mode;
   }
 
   /**
@@ -552,7 +615,7 @@ export class Viewer {
     for (const mesh of this.ghosts) {
       if (mesh.isDisposed()) this.ghosts.delete(mesh);
     }
-    if (this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return;
+    if (this.cameras.mode !== "first-person" || this.xr.current?.tabletop || this.isDriven) return;
     const walker = this.body;
     const { ellipsoid, ellipsoidOffset, position } = walker;
     const radius = ellipsoid.x;
@@ -609,6 +672,7 @@ export class Viewer {
     this.furniture.dispose();
     this.doors.dispose();
     this.surroundings.dispose();
+    this.trail.dispose();
     this.shell.dispose();
     this.materials.dispose();
     this.highlight.dispose();

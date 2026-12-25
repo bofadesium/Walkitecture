@@ -63,8 +63,11 @@ export class Surroundings {
     private readonly scene: Scene,
     /** Called with every newly built landscape's meshes. */
     private readonly onBuilt: (meshes: Mesh[]) => void,
+    /** Starts with this preset instead of the remembered one, and remembers no change. */
+    private readonly fixed: string | null = null,
   ) {
-    this.current = SURROUNDINGS.find((preset) => preset.id === loadSurroundings()) ?? SURROUNDINGS[0];
+    const id = fixed ?? loadSurroundings();
+    this.current = SURROUNDINGS.find((preset) => preset.id === id) ?? SURROUNDINGS[0];
     this.observer = scene.onBeforeRenderObservable.add(() => {
       const camera = scene.activeCamera;
       if (this.visible && camera) this.landscape?.update(camera, scene.getEngine().getDeltaTime(), performance.now() / 1000);
@@ -93,12 +96,22 @@ export class Surroundings {
     this.rebuild();
   }
 
+  /** The trees in the yard, as squares on the ground: solid, but not in the scene spec. */
+  get trees(): { x: number; z: number; size: number }[] {
+    return (this.landscape?.meshes ?? [])
+      .filter((mesh) => mesh.name === "outdoors:trunk")
+      .map((mesh) => {
+        const { centerWorld, extendSizeWorld } = mesh.getBoundingInfo().boundingBox;
+        return { x: centerWorld.x, z: centerWorld.z, size: 2 * Math.max(extendSizeWorld.x, extendSizeWorld.z) };
+      });
+  }
+
   /** Switches to another preset (remembered for next time). */
   set(id: string): void {
     const preset = SURROUNDINGS.find((p) => p.id === id);
     if (!preset || preset === this.current) return;
     this.current = preset;
-    saveSurroundings(id);
+    if (this.fixed === null) saveSurroundings(id);
     this.rebuild();
   }
 

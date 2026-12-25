@@ -7,6 +7,7 @@ import {
   type Observer,
   PointerEventTypes,
   type PointerInfo,
+  Ray,
   type Scene,
   StandardMaterial,
   Vector3,
@@ -17,6 +18,7 @@ import {
 } from "@babylonjs/core";
 import { eyeHeightOf } from "./height";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
+import { type Board, XrBoard } from "./xrBoard";
 import { ComfortVignette, TabletopStand } from "./xrComfort";
 
 /**
@@ -147,6 +149,12 @@ export class XrSession {
   private readonly onBlur = () => this.keys.clear();
   private readonly vignette: ComfortVignette;
   private readonly stand: TabletopStand;
+  /** The page's words in the headset (`say`): what waits to be shown, once the card with the controls is gone. */
+  private readonly board: XrBoard;
+  private message: Board | null = null;
+  private unread = false;
+  /** Called with the answer picked on the board (its place in `choices`). */
+  onAnswer: ((index: number) => void) | null = null;
   /** H in the headset: the viewer switches to the next height preset. */
   onCycleHeight: (() => void) | null = null;
   /** Right-stick click: the viewer switches between meters and feet. */
@@ -157,6 +165,43 @@ export class XrSession {
   constructor(private readonly host: XrHost) {
     this.vignette = new ComfortVignette(host.scene);
     this.stand = new TabletopStand(host.scene);
+    this.board = new XrBoard(host.scene, (from, direction, reach) => {
+      const hit = host.scene.pickWithRay(new Ray(from, direction, reach), laserTarget);
+      return hit?.hit ? hit.distance : reach;
+    });
+  }
+
+  /**
+   * Shows a text, or a question with its answers, in front of whoever wears the headset, who can't see the page. It
+   * stays the current one until the next call (null: nothing), also for a session that starts later.
+   */
+  say(message: Board | null): void {
+    this.message = message;
+    this.unread = !!message;
+    this.board.hide();
+  }
+
+  /** What the board shows right now, and where its answers are (for tests). */
+  get boardShowing(): { board: Board; targets: Vector3[] } | null {
+    const board = this.board.showing;
+    return board && { board, targets: this.board.targets };
+  }
+
+  /** Shows what there is to say, at life size only: nothing covers the tabletop model. */
+  private updateBoard(seconds: number): void {
+    const { camera, helper } = this;
+    if (!camera || !helper) return;
+    if (this.status?.tabletop) {
+      if (this.board.showing) this.unread = true;
+      this.board.hide();
+      return;
+    }
+    const scale = helper.baseExperience.sessionManager.worldScalingFactor;
+    if (this.unread && this.message && !this.guideShowing) {
+      this.board.show(this.message, camera, scale);
+      this.unread = false;
+    }
+    this.board.update(camera, scale, seconds);
   }
 
   /** How dark the comfort vignette is right now (0: not shown), and whether the tabletop's table shows. */
@@ -300,6 +345,8 @@ export class XrSession {
     this.stand.hide();
     this.status = null;
     this.hideGuide();
+    this.board.hide();
+    this.unread = !!this.message;
     this.host.exitTo(back);
     this.host.sync();
     this.onChange?.(null);
@@ -343,6 +390,7 @@ export class XrSession {
     const camera = this.camera;
     if (camera) this.vignette.update(camera, moving && !this.status?.tabletop, seconds);
     this.updateGuide();
+    this.updateBoard(seconds);
   }
 
   /**
@@ -661,6 +709,11 @@ export class XrSession {
   private onPointer(info: PointerInfo): void {
     if (!this.status || info.type !== PointerEventTypes.POINTERDOWN) return;
     const pick = info.pickInfo;
+    const answer = this.board.answerOf(pick?.pickedMesh);
+    if (answer !== null) {
+      this.onAnswer?.(answer);
+      return;
+    }
     const id = this.host.doorOf(pick?.pickedMesh);
     if (!id) return;
     if (!this.status.tabletop && (pick?.distance ?? Infinity) > DOOR_REACH) return;
@@ -674,6 +727,7 @@ export class XrSession {
     window.removeEventListener("blur", this.onBlur);
     this.vignette.dispose();
     this.stand.dispose();
+    this.board.dispose();
     this.guide?.material?.dispose();
     this.guideTexture?.dispose();
     this.guide?.dispose();

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewMode } from "./cameras";
-import { type DoorFocus, Viewer } from "./engine";
+import { type DoorFocus, type Look, Viewer } from "./engine";
 import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetLabel, presetOf } from "./height";
 import { roomDividers } from "./dividers";
 import { type Finishes, FLOORS, loadFinishes, PATTERNS, ROOFS, WALLS } from "./finishes";
@@ -11,6 +11,20 @@ import type { MeshMeta, SceneResponse, StartView } from "./types";
 import { setUnits, toggleUnits, type Units, useUnits } from "./units";
 import { COMPACT, TOUCH, useMediaQuery } from "./useMediaQuery";
 import { detectXrSupport, type XrMode, type XrStatus, type XrSupport } from "./xr";
+
+/** What a page that puts its own panels over the view (`Props.overlay`) can show and do. */
+export interface ViewControls {
+  mode: ViewMode;
+  /** The view holds the mouse to look around: nothing can be clicked until Esc lets go of it. */
+  locked: boolean;
+  /** A phone: little room for panels. */
+  compact: boolean;
+  touch: boolean;
+  xr: XrStatus | null;
+  toggleMode(): void;
+  /** The buttons that enter or leave the headset views, where there is a headset. */
+  headset: ReactNode;
+}
 
 interface Props {
   /** Scene to show (GET /api/plans/{id}/scene or a fixture); null while loading. Drives the HUD stats. */
@@ -33,6 +47,17 @@ interface Props {
   children?: ReactNode;
   /** Extra HUD lines/links under the stats. */
   hudExtra?: ReactNode;
+  /**
+   * The page's own panels, instead of the viewer's panel. They lie over the whole view; an element marked `data-stage`
+   * fills what they leave free, and the plan seen from above is centered in it.
+   */
+  overlay?: (view: ViewControls) => ReactNode;
+  /** How the plan looks at first, instead of the person's own remembered choices, which stay untouched. */
+  look?: Look;
+  /** Whether the names in the rooms come with the rooms' sizes (default: yes). */
+  roomSizes?: boolean;
+  /** Whether a click on the view takes the mouse to look around (default: yes). */
+  takesMouse?: boolean;
 }
 
 const DRAG_TOLERANCE_PX = 5;
@@ -60,7 +85,9 @@ function Choice<Id extends string>({ label, options, value, onPick }: {
 }
 
 /** Full-screen Babylon canvas + HUD + crosshair; overlays from the parent go on the right. */
-export default function ViewerPage({ scene, loadKey, title, initialMode, startView, onReady, onSelect, children, hudExtra }: Props) {
+export default function ViewerPage({
+  scene, loadKey, title, initialMode, startView, onReady, onSelect, children, hudExtra, overlay, look, roomSizes = true, takesMouse = true,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   const loadedKey = useRef<string | null>(null);
@@ -97,10 +124,11 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
 
   useEffect(() => {
     const canvas = canvasRef.current!;
-    const viewer = new Viewer(canvas);
+    const viewer = new Viewer(canvas, look);
     viewerRef.current = viewer;
     viewer.onDoorFocus = setDoor;
     viewer.onHeightChange = setHeight;
+    viewer.onModeChange = setMode;
     setHeight(viewer.personHeight);
     setCustomHeight(viewer.personHeight !== null && !presetOf(viewer.personHeight));
     setSurroundings(viewer.surroundings.id);
@@ -122,7 +150,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       // In the headset T is the tabletop model (XrSession's own keys), not the top-down view.
-      if (event.code === "KeyT" && !viewer.xr.current) setMode(viewer.toggleMode());
+      if (event.code === "KeyT" && !viewer.xr.current) viewer.toggleMode();
       if (event.code === "KeyE" && !event.repeat) viewer.toggleDoor();
       if (event.code === "KeyM" && !event.repeat) viewer.sounds.muted = !viewer.sounds.muted;
       if (event.code === "KeyU" && !event.repeat) toggleUnits();
@@ -151,7 +179,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only on a new key (see Props.loadKey)
   }, [loadKey, scene === null]);
 
-  useEffect(() => viewerRef.current?.setRooms(rooms, units), [rooms, units]);
+  useEffect(() => viewerRef.current?.setRooms(rooms, units, roomSizes), [rooms, units, roomSizes]);
 
   useEffect(() => viewerRef.current?.setDividers(dividers), [dividers]);
 
@@ -169,8 +197,14 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
   const hasOverlays = !!children && (!compact || sheetOpen);
   useEffect(() => {
     const page = canvasRef.current!;
+    const stage = page.parentElement!.querySelector("[data-stage]");
     const measure = () => {
       const { clientWidth: w, clientHeight: h } = page;
+      if (stage) {
+        const { left, top, width, height } = stage.getBoundingClientRect();
+        viewerRef.current?.setFreeAreas([{ left, top, width, height }]);
+        return;
+      }
       const hud = hudRef.current?.getBoundingClientRect();
       const panels = overlaysRef.current?.getBoundingClientRect();
       const right = !compact && panels ? panels.left : w;
@@ -186,7 +220,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
       viewerRef.current?.setFreeAreas([area(besideX, 0), area(0, belowY)]);
     };
     const observer = new ResizeObserver(measure);
-    for (const element of [page, hudRef.current, overlaysRef.current]) if (element) observer.observe(element);
+    for (const element of [page, stage, hudRef.current, overlaysRef.current]) if (element) observer.observe(element);
     return () => observer.disconnect();
   }, [compact, hasOverlays]);
 
@@ -205,7 +239,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
     const rect = event.currentTarget.getBoundingClientRect();
     const meta = viewerRef.current?.pick(event.clientX - rect.left, event.clientY - rect.top) ?? null;
     onSelect?.(meta);
-    if (meta && compact) openSheet(); // its controls are in the sheet
+    if (meta && compact && children) openSheet(); // its controls are in the sheet
   };
 
   const onClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -216,7 +250,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
     // A finger has no pointer to lock: a tap picks what it touches in both views.
     if (mode === "first-person" && !start?.touch) {
       if (document.pointerLockElement !== canvasRef.current) {
-        void canvasRef.current?.requestPointerLock();
+        if (takesMouse) void canvasRef.current?.requestPointerLock();
         return;
       }
       onSelect?.(viewer.pick());
@@ -225,7 +259,7 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
     }
   };
 
-  const toggle = () => viewerRef.current && setMode(viewerRef.current.toggleMode());
+  const toggle = () => void viewerRef.current?.toggleMode();
 
   const enterXr = (xrMode: XrMode) => {
     setXrError(null);
@@ -259,6 +293,26 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
         : "Click the view to look around · WASD / arrows to walk · Shift to run · E opens doors · T top-down · U units · M mutes sound"
       : "Click selects · drag orbits · right-drag pans · wheel zooms · U units · T first person";
 
+  const headset = (
+    <>
+      {!xr && xrSupport.vr && (
+        <button type="button" onClick={() => enterXr("vr")} title="Walk through it in your headset">
+          Enter VR
+        </button>
+      )}
+      {!xr && xrSupport.mr && (
+        <button type="button" onClick={() => enterXr("mr")} title="See it over your real room (passthrough)">
+          Enter MR
+        </button>
+      )}
+      {xr && (
+        <button type="button" onClick={() => void viewerRef.current?.xr.exit()}>
+          Exit {xr.mode === "vr" ? "VR" : "MR"}
+        </button>
+      )}
+    </>
+  );
+
   const stats = scene
     ? `${scene.model.walls?.length ?? 0} walls · ${scene.model.rooms?.length ?? 0} rooms · ${scene.model.furniture?.length ?? 0} furniture`
     : "Loading…";
@@ -282,140 +336,134 @@ export default function ViewerPage({ scene, loadKey, title, initialMode, startVi
           {touchHelp}
         </p>
       )}
+      {overlay?.({ mode, locked, compact, touch, xr, toggleMode: toggle, headset })}
+      {overlay && xrError && (
+        <p className="xr-error" role="alert">
+          {xrError}
+        </p>
+      )}
       {/* enable-xr: on PICO OS 6 (WebSpatial) the HUD floats in front of the 3D view as its own glass panel. */}
-      <div className="hud" ref={hudRef} enable-xr>
-        <strong>{title ?? "Walkitecture"}</strong>
-        {(!compact || menuOpen) && (
-          <>
-            <div>{stats}</div>
-            <div className="hud-help">{touch ? touchHelp : keyHelp}</div>
-          </>
-        )}
-        <div className="row">
-          <button type="button" onClick={toggle}>
-            {mode === "first-person" ? "Top-down view" : "First person"}
-            {touch ? "" : " (T)"}
-          </button>
-          {compact && (
-            <button type="button" aria-expanded={menuOpen} onClick={toggleMenu}>
-              {menuOpen ? "Close menu" : "Menu"}
-            </button>
+      {!overlay && (
+        <div className="hud" ref={hudRef} enable-xr>
+          <strong>{title ?? "Walkitecture"}</strong>
+          {(!compact || menuOpen) && (
+            <>
+              <div>{stats}</div>
+              <div className="hud-help">{touch ? touchHelp : keyHelp}</div>
+            </>
           )}
-          {!xr && xrSupport.vr && (
-            <button type="button" onClick={() => enterXr("vr")} title="Walk through it in your headset">
-              Enter VR
+          <div className="row">
+            <button type="button" onClick={toggle}>
+              {mode === "first-person" ? "Top-down view" : "First person"}
+              {touch ? "" : " (T)"}
             </button>
-          )}
-          {!xr && xrSupport.mr && (
-            <button type="button" onClick={() => enterXr("mr")} title="See it over your real room (passthrough)">
-              Enter MR
-            </button>
-          )}
-          {xr && (
-            <button type="button" onClick={() => void viewerRef.current?.xr.exit()}>
-              Exit {xr.mode === "vr" ? "VR" : "MR"}
-            </button>
-          )}
-        </div>
-        {(!compact || menuOpen) && (
-          <>
-            <div className="row height-picker">
-              <label>
-                Units
-                <select value={units} onChange={(event) => setUnits(event.target.value as Units)} aria-label="Units">
-                  <option value="metric">Metric (m)</option>
-                  <option value="imperial">Imperial (ft, in)</option>
-                </select>
-              </label>
-              {rooms.length > 0 && (
-                <button type="button" aria-expanded={roomsOpen} onClick={() => setRoomsOpen(!roomsOpen)}>
-                  {roomsOpen ? "Hide room sizes" : "Room sizes"}
-                </button>
-              )}
-            </div>
-            {roomsOpen && rooms.length > 0 && <RoomSizeList rooms={rooms} units={units} />}
-            <div className="row height-picker">
-              <label>
-                Eye level
-                <select value={heightChoice} onChange={(event) => pickHeight(event.target.value)} aria-label="Walker height">
-                  {HEIGHT_PRESETS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {presetLabel(preset, units)}
-                    </option>
-                  ))}
-                  <option value="custom">Custom height…</option>
-                </select>
-              </label>
-              {heightChoice === "custom" && height !== null && (
-                <label>
-                  <input
-                    type="range"
-                    min={MIN_HEIGHT}
-                    max={MAX_HEIGHT}
-                    step={0.01}
-                    value={height}
-                    onChange={(event) => viewerRef.current?.setPersonHeight(clampHeight(Number(event.target.value)))}
-                    aria-label="Custom height"
-                  />{" "}
-                  {formatHeight(height, units)}
-                </label>
-              )}
-            </div>
-            <div className="row height-picker">
-              <Choice label="Walls" options={WALLS} value={finishes.walls} onPick={(walls) => changeFinish({ walls })} />
-              <Choice label="Wall pattern" options={PATTERNS} value={finishes.pattern} onPick={(pattern) => changeFinish({ pattern })} />
-            </div>
-            <div className="row height-picker">
-              <Choice label="Floor" options={FLOORS} value={finishes.floor} onPick={(floor) => changeFinish({ floor })} />
-              <Choice label="Roof" options={ROOFS} value={finishes.roof} onPick={(roof) => changeFinish({ roof })} />
-              {mode === "top-down" && (
-                <label className="tick">
-                  <input
-                    type="checkbox"
-                    checked={finishes.roofFromAbove}
-                    onChange={(event) => changeFinish({ roofFromAbove: event.target.checked })}
-                  />{" "}
-                  Show roof
-                </label>
-              )}
-            </div>
-            <div className="row height-picker">
-              <label>
-                Surroundings
-                <select
-                  value={surroundings}
-                  onChange={(event) => {
-                    viewerRef.current?.setSurroundings(event.target.value);
-                    setSurroundings(event.target.value);
-                  }}
-                  aria-label="Surroundings"
-                >
-                  {SURROUNDINGS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {(xrSupport.vr || xrSupport.mr) && !xr && (
-              <div className="hud-help">
-                Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
-                B / Y exits · click the left stick to turn the comfort vignette off or on, the right stick for meters or feet.
-                Keyboard in the headset (PICO
-                Emulator): WASD walk · Shift runs · ← → turn · E door · T tabletop · V vignette · H height · U units · Esc exits. Mixed
-                reality always uses your real height
-              </div>
+            {compact && (
+              <button type="button" aria-expanded={menuOpen} onClick={toggleMenu}>
+                {menuOpen ? "Close menu" : "Menu"}
+              </button>
             )}
-          </>
-        )}
-        {xrError && (
-          <div className="hud-help" role="alert">
-            {xrError}
+            {headset}
           </div>
-        )}
-        {(!compact || menuOpen) && hudExtra}
-      </div>
+          {(!compact || menuOpen) && (
+            <>
+              <div className="row height-picker">
+                <label>
+                  Units
+                  <select value={units} onChange={(event) => setUnits(event.target.value as Units)} aria-label="Units">
+                    <option value="metric">Metric (m)</option>
+                    <option value="imperial">Imperial (ft, in)</option>
+                  </select>
+                </label>
+                {rooms.length > 0 && (
+                  <button type="button" aria-expanded={roomsOpen} onClick={() => setRoomsOpen(!roomsOpen)}>
+                    {roomsOpen ? "Hide room sizes" : "Room sizes"}
+                  </button>
+                )}
+              </div>
+              {roomsOpen && rooms.length > 0 && <RoomSizeList rooms={rooms} units={units} />}
+              <div className="row height-picker">
+                <label>
+                  Eye level
+                  <select value={heightChoice} onChange={(event) => pickHeight(event.target.value)} aria-label="Walker height">
+                    {HEIGHT_PRESETS.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {presetLabel(preset, units)}
+                      </option>
+                    ))}
+                    <option value="custom">Custom height…</option>
+                  </select>
+                </label>
+                {heightChoice === "custom" && height !== null && (
+                  <label>
+                    <input
+                      type="range"
+                      min={MIN_HEIGHT}
+                      max={MAX_HEIGHT}
+                      step={0.01}
+                      value={height}
+                      onChange={(event) => viewerRef.current?.setPersonHeight(clampHeight(Number(event.target.value)))}
+                      aria-label="Custom height"
+                    />{" "}
+                    {formatHeight(height, units)}
+                  </label>
+                )}
+              </div>
+              <div className="row height-picker">
+                <Choice label="Walls" options={WALLS} value={finishes.walls} onPick={(walls) => changeFinish({ walls })} />
+                <Choice label="Wall pattern" options={PATTERNS} value={finishes.pattern} onPick={(pattern) => changeFinish({ pattern })} />
+              </div>
+              <div className="row height-picker">
+                <Choice label="Floor" options={FLOORS} value={finishes.floor} onPick={(floor) => changeFinish({ floor })} />
+                <Choice label="Roof" options={ROOFS} value={finishes.roof} onPick={(roof) => changeFinish({ roof })} />
+                {mode === "top-down" && (
+                  <label className="tick">
+                    <input
+                      type="checkbox"
+                      checked={finishes.roofFromAbove}
+                      onChange={(event) => changeFinish({ roofFromAbove: event.target.checked })}
+                    />{" "}
+                    Show roof
+                  </label>
+                )}
+              </div>
+              <div className="row height-picker">
+                <label>
+                  Surroundings
+                  <select
+                    value={surroundings}
+                    onChange={(event) => {
+                      viewerRef.current?.setSurroundings(event.target.value);
+                      setSurroundings(event.target.value);
+                    }}
+                    aria-label="Surroundings"
+                  >
+                    {SURROUNDINGS.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {(xrSupport.vr || xrSupport.mr) && !xr && (
+                <div className="hud-help">
+                  Headset: left stick walks · grip runs · right stick turns · trigger opens doors · A / X tabletop model ·
+                  B / Y exits · click the left stick to turn the comfort vignette off or on, the right stick for meters or feet.
+                  Keyboard in the headset (PICO
+                  Emulator): WASD walk · Shift runs · ← → turn · E door · T tabletop · V vignette · H height · U units · Esc exits. Mixed
+                  reality always uses your real height
+                </div>
+              )}
+            </>
+          )}
+          {xrError && (
+            <div className="hud-help" role="alert">
+              {xrError}
+            </div>
+          )}
+          {(!compact || menuOpen) && hudExtra}
+        </div>
+      )}
       {compact && children && !sheetOpen && (
         <button type="button" className="primary sheet-open" onClick={openSheet}>
           Edit this plan

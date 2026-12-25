@@ -187,11 +187,6 @@ export class Cameras {
     this.mode = mode;
   }
 
-  toggle(): ViewMode {
-    this.setMode(this.mode === "first-person" ? "top-down" : "first-person");
-    return this.mode;
-  }
-
   dispose(): void {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);

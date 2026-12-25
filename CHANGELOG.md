@@ -2,6 +2,19 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Story mode: three plans to walk and sign off
+
+- **Story mode** (`/play/story`): you are new at a small architecture studio. Ines draws the plans, you walk them before
+  anybody builds them, and at the end you approve each one or send it back. Three jobs on the sample plans, no account needed:
+  "The bigger bedroom", "Monday, nine o'clock" and "A house for five". You find rooms, count, judge lengths by eye on a ruler,
+  run a fire drill and look for what is wrong with the plan. Wrong answers never block; they become corrections in red.
+- **The map fills in as you walk.** The plan starts in pencil and turns to ink in every room you have been in, with your way as
+  a dotted line. "Show the way" (G) lays the same dots on the floor in 3D, through doors and around furniture.
+- In a headset the same words and questions hang on a board in front of you; the trigger picks an answer.
+- For pages that put their own panels over the view, the viewer now takes `overlay`, `look` (without touching the person's
+  remembered choices) and `roomSizes`. It can also show a trail on the floor and tell where someone stands.
+- New test without a backend: `npm run e2e:play -- <url>` plays all three jobs from start to stamp.
+
 ## 2026-12-24 — Wood or plaster walls, patterns, tile or plank floors, floor dividers and a real roof
 
 - **New menus in the viewer's panel** (in the **Menu** on phones): **Walls** (plaster or wood), **Wall pattern** (none, stripes,

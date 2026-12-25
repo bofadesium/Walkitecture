@@ -95,13 +95,19 @@ export function doorsteps(floor: Floor): Point[] {
 export function useMouse(viewer: Viewer | null, touch: boolean): { take(): void; free(): void } {
   const wanted = useRef(false);
   useEffect(() => {
+    const canvas = viewer?.engine.getRenderingCanvas();
     // The browser gives the mouse a moment after it was asked for: by then it may have to be free again.
     const onChange = () => {
       if (document.pointerLockElement && !wanted.current) document.exitPointerLock();
     };
+    const onPress = () => void (wanted.current = true); // the view may take it on a click
     document.addEventListener("pointerlockchange", onChange);
-    return () => document.removeEventListener("pointerlockchange", onChange);
-  }, []);
+    canvas?.addEventListener("pointerdown", onPress);
+    return () => {
+      document.removeEventListener("pointerlockchange", onChange);
+      canvas?.removeEventListener("pointerdown", onPress);
+    };
+  }, [viewer]);
   const take = useCallback(() => {
     wanted.current = true;
     const canvas = viewer?.engine.getRenderingCanvas();
@@ -126,7 +132,7 @@ export function useKeys(on: Record<string, (() => void) | undefined | false>): v
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      const typing = target?.tagName === "INPUT" && (target as HTMLInputElement).type !== "range";
+      const typing = target?.tagName === "SELECT" || (target?.tagName === "INPUT" && (target as HTMLInputElement).type !== "range");
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || typing || target?.isContentEditable) return;
       const act = latest.current[event.code];
       if (!act) return;

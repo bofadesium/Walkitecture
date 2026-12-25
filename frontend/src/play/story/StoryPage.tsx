@@ -304,7 +304,7 @@ function JobPage({ job }: { job: Job }) {
       loadKey={`${job.id}:${go}`}
       startView={job.start}
       look={job.look}
-      roomSizes={false}
+      roomSizes="none"
       takesMouse={walking}
       onReady={setViewer}
       onSelect={(meta) => {

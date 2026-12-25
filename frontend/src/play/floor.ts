@@ -1,5 +1,8 @@
 import { corners, FloorGrid, measureRooms, type Point, type RoomSize, type Strip, wallStrips } from "../viewer/roomSizes.ts";
 import type { SceneResponse } from "../viewer/types";
+import { footprint } from "./plans/build.ts";
+import { pieceOf } from "./plans/catalogue.ts";
+import { pieceSymbol, type Symbol } from "./plans/symbols.ts";
 
 const CELL = 0.05; // m
 /** A room its walls don't close in still counts as entered this close to its name (m). */
@@ -16,6 +19,15 @@ export interface PlanOpening {
   leaf: { hinge: Point; closed: Point; open: Point; clockwise: boolean } | null;
 }
 
+/** A piece of furniture as a plan shows it, in the map's coordinates. */
+export interface PlanPiece {
+  id: string;
+  symbol: Symbol;
+  at: Point;
+  /** Turned clockwise, from its front being down. */
+  degrees: number;
+}
+
 /** Which room every spot of the floor belongs to, and the plan as line work, for the map that fills in as you walk. */
 export class Floor {
   /** Rooms with a name of their own (a name written twice in one space counts once). */
@@ -25,12 +37,14 @@ export class Floor {
   readonly bounds: { x0: number; z0: number; x1: number; z1: number };
   readonly walls: Point[][];
   readonly openings: PlanOpening[];
-  readonly furniture: Point[][];
+  readonly furniture: PlanPiece[];
   private readonly grid: FloorGrid;
   /** Per cell: the space's place in `spaces` plus one, or 0. */
   private readonly owner: Uint8Array;
   /** Per cell: 1 where the open ground around the building reaches. */
   private readonly outdoors: Uint8Array;
+  /** Per cell: 1 where furniture stands. */
+  private readonly covered: Uint8Array;
   private readonly shapes = new Map<string, string>();
 
   constructor({ model, babylon: spec }: SceneResponse, rooms = measureRooms({ model, babylon: spec } as SceneResponse)) {
@@ -41,6 +55,7 @@ export class Floor {
     this.owner = this.share(spec, model);
     this.outdoors = new Uint8Array(this.owner.length);
     this.findHallways();
+    this.covered = new FloorGrid(spec.furniture.map(footprint), spec.bounds, CELL).solid;
     this.bounds = { x0: spec.bounds.min[0], z0: spec.bounds.min[2], x1: spec.bounds.max[0], z1: spec.bounds.max[2] };
     this.walls = strips.slice(0, strips.length - spec.openings.length).map(ring);
     this.openings = spec.openings.map((opening, i) => ({
@@ -49,10 +64,11 @@ export class Floor {
       strip: strips[strips.length - spec.openings.length + i],
       leaf: opening.leaf ? leafOf(opening.leaf) : null,
     }));
-    this.furniture = spec.furniture.map(({ footprintCenter: [x, , z], footprint: [length, thickness], facing }) =>
-      // `facing` points along the depth; the width runs across it.
-      ring({ x, z, length, thickness, angle: Math.atan2(facing[1], facing[0]) - Math.PI / 2 }),
-    );
+    this.furniture = spec.furniture.map(({ id, model, footprintCenter: [x, , z], footprint: [width, depth], facing }) => {
+      const piece = pieceOf({ model });
+      const front = piece?.corner ? [-facing[0], -facing[1]] : facing;
+      return { id, symbol: pieceSymbol(piece?.id, width, depth), at: toMap([x, z]), degrees: (Math.atan2(-front[0], -front[1]) * 180) / Math.PI };
+    });
   }
 
   /** Gives every cell to the room whose name you reach first from there without passing a wall, a door or a window. */
@@ -120,6 +136,20 @@ export class Floor {
     const { grid } = this;
     const [c, r] = [Math.floor((x - grid.x0) / grid.cell), Math.floor((z - grid.z0) / grid.cell)];
     return c >= 0 && r >= 0 && c < grid.columns && r < grid.rows ? r * grid.columns + c : null;
+  }
+
+  /** The middle of the largest patch of free floor in a room, and its size: a name there doesn't cover any furniture. */
+  clearing(room: RoomSize): Pick<RoomSize, "spot" | "space"> {
+    const wanted = this.spaces.indexOf(room.id) + 1;
+    const free: number[] = [];
+    if (wanted) this.owner.forEach((owner, cell) => owner === wanted && !this.covered[cell] && free.push(cell));
+    return free.length ? this.grid.clearing(free, room.spot, Infinity) : room;
+  }
+
+  /** Some spot inside a space, or null when its walls don't close it in. */
+  somewhereIn(space: string): Point | null {
+    const cell = this.owner.indexOf(this.spaces.indexOf(space) + 1);
+    return cell < 0 ? null : this.grid.at(cell);
   }
 
   /** The space (its id) at a spot of the scene, or null outdoors and in doorways. */

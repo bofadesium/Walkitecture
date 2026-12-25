@@ -1,0 +1,234 @@
+// Creative mode's rules: where things go, what rooms are called, and what undo brings back. Run with `npm test`.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { changedIds, usualThickness, without, withFurniture, withOpening, withWall, withWallMoved } from "../src/play/creative/edit.ts";
+import { fitFurniture, fitOpening, freeWall, gripOf, wallEnd, wallStart, wallTrouble } from "../src/play/creative/fit.ts";
+import { pickUp, placementOf, shownWhile, take, thingAt, turned } from "../src/play/creative/hands.ts";
+import * as history from "../src/play/creative/history.ts";
+import { footprint, lengthOfWall, planOf, sceneOf, wallBox } from "../src/play/plans/build.ts";
+import { HOLES, libraryOf, PIECES } from "../src/play/plans/catalogue.ts";
+import { cabin, emptyRoom } from "../src/play/plans/drawn.ts";
+import { put } from "../src/play/plans/furnish.ts";
+import { overlap } from "../src/play/plans/geometry.ts";
+import { kindOf, nameRooms } from "../src/play/plans/rooms.ts";
+
+const sample = (name) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/${name}.scene.json`, import.meta.url)));
+const library = libraryOf(sample("furniture-library"));
+const flat = { turned: 0 };
+const close = (a, b, within = 1e-6) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= within), `${a} instead of ${b}`);
+const add = (plan, id, at, grip = { turned: 0 }) => {
+  const { item, trouble } = fitFurniture({ ...library.get(id), id: `${id}_${plan.furniture.length}` }, at, grip, plan);
+  assert.equal(trouble, null, id);
+  return withFurniture(plan, item);
+};
+const names = (plan) => nameRooms(sceneOf(plan)).rooms.map((room) => room.name);
+
+test("every piece of furniture has a place on the template, and a model", () => {
+  assert.equal(library.size, sample("furniture-library").babylon.furniture.length);
+  assert.deepEqual(PIECES.filter(({ id }) => !library.has(id)), []);
+});
+
+test("a piece moves and turns in one: going round in a circle brings it back", () => {
+  for (const item of library.values()) {
+    const there = put(put(put(item, [1, 2], [1, 0]), [-3, 7], [-0.6, 0.8]), [item.footprintCenter[0], item.footprintCenter[2]], item.facing);
+    close(there.position, item.position);
+    close([Math.sin(there.rotationY), Math.cos(there.rotationY)], [Math.sin(item.rotationY), Math.cos(item.rotationY)]);
+  }
+});
+
+test("furniture stands with its back to the wall nearest to the pointer, not in it", () => {
+  const plan = emptyRoom(); // 6 × 5 m, walls 0.2 m
+  const sofa = library.get("couch_medium");
+  for (const [at, facing, center] of [
+    [[3, 4.4], [0, -1], [3, 4.9 - 0.02 - 0.45]],
+    [[5.3, 2.5], [-1, 0], [5.9 - 0.02 - 0.45, 2.5]],
+    [[0.4, 2.5], [1, 0], [0.1 + 0.02 + 0.45, 2.5]],
+  ]) {
+    const { item, trouble } = fitFurniture(sofa, at, flat, plan);
+    assert.equal(trouble, null);
+    close(item.facing, facing);
+    close([item.footprintCenter[0], item.footprintCenter[2]], center);
+  }
+  // Into a corner, against both walls.
+  const { item } = fitFurniture(sofa, [5.0, 4.5], flat, plan);
+  close([item.footprintCenter[0], item.footprintCenter[2]], [5.9 - 0.02 - 1, 4.9 - 0.02 - 0.45]);
+  // In the middle of the room it stays where it is put.
+  close([fitFurniture(sofa, [3, 2.4], flat, plan).item.footprintCenter[0]], [3]);
+});
+
+test("an L-shaped sofa goes into a corner with both its backs to the walls", () => {
+  const plan = emptyRoom();
+  for (const [corner, backs] of [[[1.2, 3.8], [[0, 1], [-1, 0]]], [[4.8, 3.8], [[0, 1], [1, 0]]]]) {
+    const { item, trouble } = fitFurniture(library.get("lounge_sofa_corner"), corner, flat, plan);
+    assert.equal(trouble, null);
+    // The model's backs are the way it faces and to the right of that.
+    const [fx, fz] = item.facing;
+    for (const [bx, bz] of [[fx, fz], [fz, -fx]]) assert.ok(backs.some(([x, z]) => Math.hypot(x - bx, z - bz) < 1e-6), `${corner}: ${bx},${bz}`);
+  }
+});
+
+test("a piece that is picked up keeps the way it stands", () => {
+  const plan = cabin(library);
+  for (const item of plan.furniture) {
+    const { item: again } = fitFurniture(item, [item.footprintCenter[0], item.footprintCenter[2]], gripOf(item, plan), plan);
+    close(again.facing, item.facing, 1e-6);
+    close(again.footprintCenter, item.footprintCenter, 0.16);
+  }
+});
+
+test("cupboards line up, chairs go to their table, and doors stay free", () => {
+  let plan = add(emptyRoom(), "kitchen_cabinet", [5.8, 3]);
+  const first = plan.furniture[0];
+  plan = add(plan, "kitchen_sink", [5.7, 3.72]);
+  assert.ok(Math.abs(plan.furniture[1].footprintCenter[2] - first.footprintCenter[2] - 0.6) < 1e-6);
+  assert.match(fitFurniture(library.get("kitchen_sink"), [5.7, 3.1], flat, plan).trouble ?? "", /already/);
+  plan = add(plan, "table_by_kenney", [2.5, 3]);
+  const chair = fitFurniture(library.get("chair"), [2.3, 2.2], flat, plan);
+  assert.equal(chair.trouble, null);
+  close(chair.item.facing, [0, 1]);
+  assert.ok(overlap(footprint(chair.item), footprint(plan.furniture[2])) > 0.1); // drawn up under the table
+  assert.match(fitFurniture(library.get("closet"), [1.4, 0.4], flat, plan).trouble, /door/);
+});
+
+test("doors and windows keep clear of each other, of corners and of walls that end there", () => {
+  let plan = emptyRoom();
+  const [door, , window] = HOLES;
+  const { wall, opening } = fitOpening({ ...door, id: "new" }, [1.2, 0.3], plan);
+  assert.equal(wall.id, "wall_1");
+  assert.ok(opening.offset >= 1.9 + 0.06 - 1e-9 && opening.offset + 0.9 <= 3.4, `at ${opening.offset}`);
+  assert.equal(fitOpening({ ...door, id: "new" }, [3, 2.5], plan), null);
+  plan = withWall(plan, [6, 2.5], [3, 2.5]);
+  const east = plan.walls[1];
+  assert.equal(freeWall(east, plan).length, 2);
+  const beside = fitOpening({ ...window, id: "new" }, [5.9, 2.6], plan);
+  assert.ok(beside.opening.offset > 2.5 + 0.1 || beside.opening.offset + 1.2 < 2.5 - 0.1);
+  plan = withOpening(plan, east.id, beside.opening);
+  assert.equal(plan.walls[1].openings.length, 1);
+  // Moved to another wall, it leaves the first.
+  plan = withOpening(plan, "wall_4", beside.opening);
+  assert.deepEqual([plan.walls[1].openings.length, plan.walls[3].openings.length], [0, 1]);
+});
+
+test("walls start and end on other walls, straight, on the grid, and in line with other corners", () => {
+  const plan = emptyRoom();
+  close(wallStart([0.2, 4.8], plan, 0.25), [0, 5]); // a corner
+  close(wallStart([3.1, 0.2], plan, 0.25), [3, 0]); // a wall's middle line
+  close(wallEnd([3, 0], [3.2, 4.8], plan, 0.25), [3, 5]); // straight across, onto the wall opposite
+  close(wallEnd([8, 1], [8.1, 3.07], plan, 0.25), [8, 3]);
+  close(wallEnd([8, 1], [8.1, 4.93], plan, 0.25), [8, 5]); // in line with the north wall
+  close(wallEnd([8, 1], [9.1, 2.0], plan, 0.25), [8 + Math.SQRT1_2 * 1.5, 1 + Math.SQRT1_2 * 1.5]);
+  assert.equal(wallTrouble([3, 0], [3, 5], plan, 0.2), "That would wall up a door or a window."); // the wide window
+  assert.equal(wallTrouble([2.5, 0], [2.5, 1], plan, 0.2), null);
+  assert.match(wallTrouble([0, 0], [3, 0], plan, 0.2), /already/);
+  assert.equal(usualThickness(plan), 0.2);
+});
+
+test("moving a wall takes the walls that end on it and the furniture in its way along", () => {
+  let plan = add(emptyRoom(), "couch_medium", [3, 4.6]);
+  const before = plan.furniture[0].footprintCenter[2];
+  const { plan: smaller, trouble } = withWallMoved(plan, "wall_3", 1); // to its left: into the room
+  assert.equal(trouble, null);
+  close(smaller.walls[2].start, [6, 4]);
+  close(smaller.walls[1].end, [6, 4]);
+  close(smaller.walls[3].start, [0, 4]);
+  assert.ok(Math.abs(before - smaller.furniture[0].footprintCenter[2] - 1) < 0.03);
+  const { rooms } = nameRooms(sceneOf(smaller));
+  assert.ok(Math.abs(rooms[0].width - 3.8) < 1e-3 && Math.abs(rooms[0].length - 5.8) < 1e-3);
+  // Doors in the walls that stretch stay where they are.
+  const wider = withWallMoved(plan, "wall_4", 1.5).plan; // west wall, outwards or inwards
+  const [door, moved] = [plan, wider].map(({ walls: [south] }) => south.start[0] + south.openings[0].offset);
+  assert.ok(Math.abs(door - moved) < 1e-9);
+  assert.notEqual(withWallMoved(plan, "wall_3", 4.8).trouble, null);
+  plan = withWall(plan, [2.5, 0], [2.5, 5]);
+  assert.match(withWallMoved(plan, "wall_4", -2.5).trouble ?? withWallMoved(plan, "wall_4", 2.5).trouble, /door|wall/);
+});
+
+test("rooms are called what they are used for", () => {
+  let plan = emptyRoom();
+  assert.deepEqual(names(plan), ["Room 1"]);
+  plan = add(plan, "bed_king", [4.5, 4]);
+  assert.deepEqual(names(plan), ["Bedroom"]);
+  assert.deepEqual(names(without(plan, plan.furniture[0].id)), ["Room 1"]);
+  plan = add(plan, "kitchen_sink", [0.4, 2]);
+  assert.deepEqual(names(plan), ["Studio"]);
+  assert.equal(kindOf(["desk_by_kenney.glb", "desk_by_kenney.glb"]), "Office");
+  assert.equal(kindOf(["couch_medium.glb", "table_round.glb", "bookcase_wide.glb"]), "Living room");
+  assert.equal(kindOf([]), null);
+  // The drawing's own names stay, until the furniture says otherwise.
+  const drawn = planOf(sample("demo-apartment"));
+  assert.deepEqual(names(drawn), ["Living Room", "Bedroom 1", "Bedroom 2"]);
+  assert.deepEqual(names(add(drawn, "toilet", [9.5, 2])), ["Living Room", "Bathroom", "Bedroom 2"]);
+  assert.deepEqual(names(add(drawn, "bed_single", [3, 1])), ["Bedroom 3", "Bedroom 1", "Bedroom 2"]);
+});
+
+test("the cabin is finished: every room has its name, and nothing stands in the way", () => {
+  const plan = cabin(library);
+  assert.deepEqual(names(plan).sort(), ["Bathroom", "Bedroom", "Living room and kitchen"]);
+  for (const item of plan.furniture) {
+    const { trouble } = fitFurniture(item, [item.footprintCenter[0], item.footprintCenter[2]], gripOf(item, plan), plan);
+    assert.ok(trouble === null, `${item.id} ${item.model}: ${trouble}`);
+    for (const wall of plan.walls) assert.ok(overlap(footprint(item), wallBox(wall)) < 1e-3, `${item.id} ${item.model} is in ${wall.id}`);
+  }
+  for (const { id, leaf, type } of sceneOf(plan).babylon.openings) assert.equal(!!leaf, type === "door", id);
+});
+
+test("only what changed is drawn again, and undo goes back step by step", () => {
+  const plan = cabin(library);
+  const less = without(plan, "cabin_7");
+  assert.deepEqual(changedIds(sceneOf(plan), sceneOf(less)), ["cabin_7"]);
+  assert.deepEqual(changedIds(sceneOf(plan), sceneOf(plan)), []);
+  const wider = withWallMoved(plan, "wall_6", 0.25).plan;
+  assert.ok(changedIds(sceneOf(plan), sceneOf(wider)).includes("wall_6"));
+  let steps = history.change(history.change(history.begin(1), 2), 3);
+  steps = history.undo(history.undo(history.undo(steps)));
+  assert.equal(steps.now, 1);
+  assert.equal(history.redo(steps).now, 2);
+  assert.deepEqual(history.change(history.redo(steps), 9).future, []);
+  assert.ok(lengthOfWall(plan.walls[0]) === 9);
+});
+
+test("walls are drawn one after the other until one closes the room", () => {
+  let plan = { ...emptyRoom() };
+  let held = take("wall", plan, library);
+  const click = (x, z) => {
+    const placement = placementOf(held, { spot: [x, z], onWalls: [x, z] }, plan, 0.25);
+    assert.equal(placement.trouble, null, `${x}, ${z}`);
+    plan = placement.plan ?? plan;
+    held = placement.next;
+    return placement;
+  };
+  click(5.9, 1); // on the east wall
+  assert.deepEqual(held.start, [6, 1]);
+  assert.ok(Math.abs(click(9.1, 1.1).meters - 3) < 1e-9);
+  click(9, 4);
+  click(6.1, 4.1); // back on the east wall
+  assert.equal(held.start, null);
+  assert.equal(plan.walls.length, 7);
+  assert.equal(names(plan).length, 2);
+  assert.deepEqual(plan.walls[6].end, [6, 4]);
+});
+
+test("a piece that is picked up is out of the plan until it is put down, and turns by eighths", () => {
+  const plan = cabin(library);
+  const sofa = plan.furniture.find(({ model }) => model.startsWith("couch_medium"));
+  const [x, , z] = sofa.footprintCenter;
+  let held = pickUp(sofa.id, { spot: [x + 0.2, z], onWalls: [x, z] }, plan);
+  const rest = shownWhile(held, plan);
+  assert.equal(rest.furniture.length, plan.furniture.length - 1);
+  // Held where it is, it stays there.
+  close(placementOf(held, { spot: [x + 0.2, z], onWalls: [x, z] }, rest, 0.25).preview.item.footprintCenter, sofa.footprintCenter, 1e-6);
+  held = turned(turned(held));
+  close(placementOf(held, { spot: [x, z], onWalls: [x, z] }, rest, 0.25).preview.item.facing, [0, 1], 1e-6); // from west to north
+});
+
+test("doors, doorways and windows can be pointed at from above", () => {
+  const plan = cabin(library);
+  const door = plan.walls[0].openings[1];
+  assert.equal(thingAt({ spot: [4.3, 0.4], onWalls: [4.3, 0.05] }, null, plan), door.id);
+  assert.equal(thingAt({ spot: [3, 3], onWalls: [3, 3] }, null, plan), null);
+  const held = pickUp(door.id, { spot: [4.3, 0], onWalls: [4.3, 0] }, plan);
+  assert.equal(held.name, "Door");
+  assert.equal(shownWhile(held, plan).walls[0].openings.length, 2);
+  assert.equal(placementOf(held, { spot: [2, 3], onWalls: [2, 3] }, shownWhile(held, plan), 0.25), null);
+});

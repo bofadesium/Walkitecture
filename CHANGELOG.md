@@ -2,6 +2,27 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Creative mode: build a plan and walk through it
+
+- **Creative mode** (`/play/creative`): begin with an empty room, an empty flat, a cabin, a family house or an office, then
+  put up walls, hang doors and windows and furnish the rooms. No account needed. The plan is kept in this browser, and
+  undo goes all the way back.
+- **Everything comes off a drawing template:** a sheet of green plastic with plan symbols cut out of it, all at a true
+  1:100, sorted by room. Click a symbol and then the plan, or drag it there. What is in the plan already can be dragged
+  too, walls included: the rooms on both sides follow, and furniture in the way is pushed along.
+- **Things go where they belong.** Beds, sofas and cupboards turn their backs to the nearest wall, chairs face the
+  table, doors slide along the wall to where there is room. What can't be built says why: a wall across a window, a
+  sofa in front of a door.
+- **Rooms are named by what is in them.** Put a bed in a room and it is the bedroom. The sizes follow every change.
+- **Build while you walk.** T walks through the plan, Q gets the template, the crosshair puts things down. R turns, Del
+  removes, 1 to 9 pick from the template, Shift-click puts down several. On phones: tap the symbol, tap the place.
+- **For every plan in the viewer:** the names in the rooms get smaller as you come close, so the first one no longer
+  fills the view. Changes to furniture no longer rebuild the roof and the garden (100 ms less per change).
+- How it works: `frontend/src/play/plans/build.ts` makes the 3D scene in the browser; a test checks that it comes out the
+  same as the backend's for all six sample plans. The rules for where things go are in `play/creative/fit.ts`.
+- New tests: `npm test` covers building, fitting, moving walls and naming rooms; `npm run e2e:play -- <url> creative`
+  builds a room with the mouse, while walking and with a finger.
+
 ## 2026-12-25 — Story mode: three plans to walk and sign off
 
 - **Story mode** (`/play/story`): you are new at a small architecture studio. Ines draws the plans, you walk them before

@@ -1102,7 +1102,7 @@ html.is-spatial .hud {
 .touch-hint {
   position: absolute;
   left: 50%;
-  bottom: 84px;
+  bottom: var(--hint-bottom, 84px);
   transform: translateX(-50%);
   width: max-content;
   max-width: min(320px, calc(100% - 32px));

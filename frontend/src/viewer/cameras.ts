@@ -29,6 +29,7 @@ export class Cameras {
   /** Walker height chosen in the viewer (m), or null: the plan's own body height. */
   personHeight: number | null = null;
   private sprinting = false;
+  private heldStill = false;
   /** Uncovered parts of the canvas (setFreeAreas); empty: all of it. */
   private freeAreas: Rect[] = [];
   /** The building's width, depth and height (m), for framing it from above. */
@@ -174,6 +175,15 @@ export class Cameras {
     if (on === this.sprinting) return;
     this.sprinting = on;
     this.walker.speed = on ? WALK_SPEED * SPRINT_FACTOR : WALK_SPEED;
+  }
+
+  /** Seen from above, a drag turns the plan, unless something in the plan is dragged (`still`). */
+  holdStill(still: boolean): void {
+    const { pointers } = this.overhead.inputs.attached;
+    if (still === this.heldStill || !pointers || (still && this.mode !== "top-down")) return;
+    this.heldStill = still;
+    if (still) pointers.detachControl();
+    else if (this.mode === "top-down") this.overhead.inputs.attachInput(pointers); // setMode does it for the other view
   }
 
   setMode(mode: ViewMode): void {

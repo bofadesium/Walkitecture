@@ -44,7 +44,11 @@ export default function PlanMap({ floor, track, width, height, goal = null, fini
 
   const drawing = useMemo(() => <Drawing floor={floor} px={1 / scale} />, [floor, scale]);
   const names = useMemo(
-    () => floor.rooms.map((room) => ({ id: room.id, at: toMap(room.spot), rows: fit(room.name, room.length ? (room.space?.x ?? 0) * scale : 0) })),
+    () =>
+      floor.rooms.map((room) => {
+        const { spot, space } = floor.clearing(room);
+        return { id: room.id, at: toMap(spot), rows: fit(room.name, room.length ? (space?.x ?? 0) * scale : 0) };
+      }),
     [floor, scale],
   );
 
@@ -133,7 +137,9 @@ function Drawing({ floor, px }: { floor: Floor; px: number }) {
     <>
       <path className="pm-wall" d={floor.walls.map((ring) => mapPath(ring, true)).join("")} strokeWidth={px * 0.6} />
       <g className="pm-thin" strokeWidth={px}>
-        <path d={floor.furniture.map((ring) => mapPath(ring, true)).join("")} opacity={0.55} />
+        {floor.furniture.map(({ id, symbol, at: [x, y], degrees }) => (
+          <path key={id} d={symbol.hole + symbol.lines} transform={`translate(${x} ${y}) rotate(${degrees})`} opacity={0.6} />
+        ))}
         {floor.openings.map(({ id, type, strip, leaf }) => {
           if (type === "window") {
             const [dx, dz] = [(Math.cos(strip.angle) * strip.length) / 2, (Math.sin(strip.angle) * strip.length) / 2];

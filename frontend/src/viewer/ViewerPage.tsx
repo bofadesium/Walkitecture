@@ -1,11 +1,13 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewMode } from "./cameras";
+import Choice from "./Choice";
 import { type DoorFocus, type Look, Viewer } from "./engine";
 import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetLabel, presetOf } from "./height";
 import { roomDividers } from "./dividers";
 import { type Finishes, FLOORS, loadFinishes, PATTERNS, ROOFS, WALLS } from "./finishes";
+import type { ShownSizes } from "./load/labels";
 import RoomSizeList from "./RoomSizeList";
-import { measureRooms } from "./roomSizes";
+import { measureRooms, type RoomSize } from "./roomSizes";
 import { SURROUNDINGS } from "./surroundings";
 import type { MeshMeta, SceneResponse, StartView } from "./types";
 import { setUnits, toggleUnits, type Units, useUnits } from "./units";
@@ -54,8 +56,10 @@ interface Props {
   overlay?: (view: ViewControls) => ReactNode;
   /** How the plan looks at first, instead of the person's own remembered choices, which stay untouched. */
   look?: Look;
-  /** Whether the names in the rooms come with the rooms' sizes (default: yes). */
-  roomSizes?: boolean;
+  /** Which of the rooms' sizes are written under their names (default: all). */
+  roomSizes?: ShownSizes;
+  /** The scene's rooms, when the page has already measured them (roomSizes.ts). */
+  measured?: RoomSize[];
   /** Whether a click on the view takes the mouse to look around (default: yes). */
   takesMouse?: boolean;
 }
@@ -63,30 +67,10 @@ interface Props {
 const DRAG_TOLERANCE_PX = 5;
 const PLAN_GAP_PX = 12; // kept free around the plan seen from above, to the panels and the screen's edges
 
-/** A labeled menu for one of the finishes. */
-function Choice<Id extends string>({ label, options, value, onPick }: {
-  label: string;
-  options: readonly { id: Id; label: string }[];
-  value: Id;
-  onPick: (id: Id) => void;
-}) {
-  return (
-    <label>
-      {label}{" "}
-      <select value={value} onChange={(event) => onPick(event.target.value as Id)} aria-label={label}>
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 /** Full-screen Babylon canvas + HUD + crosshair; overlays from the parent go on the right. */
 export default function ViewerPage({
-  scene, loadKey, title, initialMode, startView, onReady, onSelect, children, hudExtra, overlay, look, roomSizes = true, takesMouse = true,
+  scene, loadKey, title, initialMode, startView, onReady, onSelect, children, hudExtra, overlay, look, roomSizes = "all", measured,
+  takesMouse = true,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
@@ -113,7 +97,7 @@ export default function ViewerPage({
   /** What is around the plan (SURROUNDINGS id). */
   const [surroundings, setSurroundings] = useState(SURROUNDINGS[0].id);
   const units = useUnits();
-  const rooms = useMemo(() => (scene ? measureRooms(scene) : []), [scene]);
+  const rooms = useMemo(() => measured ?? (scene ? measureRooms(scene) : []), [scene, measured]);
   const dividers = useMemo(() => (scene ? roomDividers(scene) : []), [scene]);
   const [finishes, setFinishes] = useState<Finishes>(loadFinishes);
   const changeFinish = (change: Partial<Finishes>) => {
@@ -203,6 +187,7 @@ export default function ViewerPage({
       if (stage) {
         const { left, top, width, height } = stage.getBoundingClientRect();
         viewerRef.current?.setFreeAreas([{ left, top, width, height }]);
+        page.parentElement!.style.setProperty("--hint-bottom", `${h - top - height + PLAN_GAP_PX}px`); // above their panels
         return;
       }
       const hud = hudRef.current?.getBoundingClientRect();

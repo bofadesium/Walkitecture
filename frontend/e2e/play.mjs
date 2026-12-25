@@ -3,13 +3,17 @@
 //   npm run e2e:play -- <baseUrl> [part]         e.g. npm run e2e:play -- http://localhost:5173 story
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
-// Checks: story: every job can be played from the start to the stamp, right answers leave no corrections and wrong ones
-// do, the plan fills in with the rooms walked, "Show the way" lays dots on the floor, and progress is remembered.
+// Checks:
+//   story     every job can be played from the start to the stamp, right answers leave no corrections and wrong ones do,
+//             "Show the way" lays dots on the floor, and what was signed off is remembered.
+//   creative  walls are drawn, moved and refused where a door is, doors go into them, furniture is dragged off the
+//             template, turned and removed, rooms get their names, undo and redo, the plan is there after a reload, and
+//             things can be built while walking and with a finger.
 import puppeteer from "puppeteer-core";
 
 const [base, only] = process.argv.slice(2);
 if (!base) {
-  console.error("usage: npm run e2e:play -- <baseUrl> [story|creative|demo|modes|phone]");
+  console.error("usage: npm run e2e:play -- <baseUrl> [story|creative|fingers|demo|modes]");
   process.exit(2);
 }
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -158,7 +162,160 @@ async function story() {
   );
 }
 
-const PARTS = { story };
+/** Where a spot of the plan (scene x, z, m above the floor) is in the view (CSS px). */
+const pixel = (page, [x, z], y = 0) =>
+  page.evaluate(
+    ([x, y, z]) => {
+      const { scene, engine } = window.__viewer;
+      const [Vector3, Matrix] = [scene.activeCamera.position.constructor, scene.getTransformMatrix().constructor];
+      const viewport = scene.activeCamera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+      const at = Vector3.Project(new Vector3(x, y, z), Matrix.Identity(), scene.getTransformMatrix(), viewport);
+      const scale = engine.getRenderingCanvas().clientWidth / engine.getRenderWidth();
+      return [at.x * scale, at.y * scale];
+    },
+    [x, y, z],
+  );
+
+/** The plan as it is remembered, once it is what `wanted` (a function in the page) asks for. */
+async function plan(page, wanted, what) {
+  try {
+    await page.waitForFunction(
+      (test) => {
+        const saved = JSON.parse(localStorage.getItem("walkitecture.build") ?? "null");
+        return saved && new Function("plan", `return ${test}`)(saved.plan);
+      },
+      { timeout: 8000 },
+      wanted,
+    );
+  } catch {
+    problems.push(`creative: ${what}`);
+  }
+  return page.evaluate(() => JSON.parse(localStorage.getItem("walkitecture.build")).plan);
+}
+
+async function creative() {
+  log("creative: a room gets a wall, a door and a bed");
+  const { page, shot, close } = await open("/play/creative", { width: 1000, height: 700 });
+  const press = (key) => page.keyboard.press(key);
+  const point = async (spot, height) => {
+    const [x, y] = await pixel(page, spot, height);
+    await page.mouse.move(x, y, { steps: 3 });
+    await sleep(150);
+    return [x, y];
+  };
+  const click = async (spot, height) => {
+    const [x, y] = await point(spot, height);
+    await page.mouse.click(x, y);
+    await sleep(100);
+  };
+  const drag = async (from, to, height) => {
+    await point(from, height);
+    await page.mouse.down();
+    await point(to, height);
+    await page.mouse.up();
+    await sleep(100);
+  };
+  const tag = () => page.evaluate(() => document.querySelector(".creative-tag")?.innerText ?? "");
+  try {
+    await page.waitForFunction(() => document.querySelectorAll(".start:not(:disabled)").length === 5, { timeout: 30000 });
+    await shot("creative-starts");
+    await page.click(".start"); // the empty room, 6 x 5 m
+    await loaded(page);
+    await page.waitForSelector(".cut");
+    await sleep(500);
+
+    await page.click('.cut[data-symbol="wall"]');
+    await point([1.4, 0], 3);
+    check((await tag()).includes("door"), `creative: a wall may begin in a door ("${await tag()}")`);
+    await click([0, 3], 3);
+    await click([6, 3], 3);
+    let now = await plan(page, "plan.walls.length === 5", "the wall across the room wasn't built");
+    await drag([4.5, 3], [4.5, 5], 3); // in one stroke
+    now = await plan(page, "plan.walls.length === 6", "the wall drawn in one stroke wasn't built");
+    await press("Escape");
+    check(!(await page.$(".in-hand")), "creative: Esc doesn't put the pencil away");
+
+    await press("2"); // a door
+    await click([2, 3], 3);
+    now = await plan(page, "plan.walls[4].openings.length === 1", "the door isn't in the wall");
+    await waitFor(page, ".stencil-scale", "1:", "creative: template");
+    await (await page.waitForSelector('::-p-xpath(//button[@role="tab"][.="Bedroom"])')).click();
+    const bed = await (await page.$('.cut[data-symbol^="bed"]')).boundingBox();
+    await page.mouse.move(bed.x + 20, bed.y + 20);
+    await page.mouse.down();
+    await point([4.9, 1.2]);
+    await page.mouse.up();
+    now = await plan(page, "plan.furniture.length === 1", "the bed dragged off the template isn't there");
+    await waitFor(page, ".creative-bench", "is the bedroom now", "creative: room name");
+    await shot("creative-room");
+
+    const facing = JSON.stringify(now.furniture[0].facing);
+    await point([4.9, 1.2]);
+    await press("r");
+    now = await plan(page, `JSON.stringify(plan.furniture[0].facing) !== ${JSON.stringify(facing)}`, "R doesn't turn the bed");
+    await press("Delete");
+    now = await plan(page, "plan.furniture.length === 0", "Delete doesn't remove the bed");
+    await drag([5.5, 3], [5.5, 2.5], 3);
+    now = await plan(page, "Math.abs(plan.walls[4].start[1] - 2.5) < 0.01 && Math.abs(plan.walls[5].start[1] - 2.5) < 0.01", "a moved wall doesn't take the one on it along");
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.down("Control");
+      await press("z");
+      await page.keyboard.up("Control");
+    }
+    now = await plan(page, `plan.walls[4].start[1] === 3 && JSON.stringify(plan.furniture[0]?.facing) === ${JSON.stringify(facing)}`, "undo doesn't bring it all back");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await loaded(page);
+    check(!(await page.$(".starts")), "creative: a reload asks again what to build on");
+    check((await page.evaluate(() => window.__viewer.spec.furniture.length)) === 1, "creative: the bed is gone after a reload");
+
+    log("creative: building while walking");
+    await press("t");
+    await page.waitForSelector(".template-out", { timeout: 15000 });
+    check(!(await page.$(".stencil")), "creative: the template is in the way while walking");
+    await stand(page, [1, 2.4], [4, 1]);
+    await press("q");
+    await page.waitForSelector(".stencil");
+    await (await page.waitForSelector('::-p-xpath(//button[@role="tab"][.="Living room"])')).click();
+    await press("3"); // an armchair
+    await page.waitForFunction(() => !document.querySelector(".stencil") && document.querySelector(".in-hand"), { timeout: 8000 });
+    await page.evaluate(() => (window.__viewer.cameras.walker.rotation.x = 0.7)); // down to the floor
+    await sleep(700);
+    await shot("creative-walking");
+    await page.mouse.click(500, 350);
+    now = await plan(page, "plan.furniture.length === 2", "nothing is put down while walking");
+  } catch (error) {
+    problems.push(`creative: ${error.message}`);
+    await shot("creative-stuck");
+  }
+  await close();
+}
+
+/** The same with a finger, on a phone. */
+async function fingers() {
+  log("creative: with a finger");
+  const { page, shot, close } = await open("/play/creative?from=cabin", { width: 390, height: 780, phone: true });
+  const tap = async (spot) => page.touchscreen.tap(...(await pixel(page, spot)));
+  try {
+    await loaded(page);
+    await page.waitForSelector(".cut");
+    await sleep(600);
+    const before = await plan(page, "plan.furniture.length > 20", "the cabin isn't furnished");
+    const armchair = await page.waitForSelector('::-p-xpath(//button[contains(@class,"cut")][contains(.,"Armchair")])');
+    await armchair.tap();
+    await sleep(300);
+    await shot("creative-phone");
+    await tap([2.9, 0.9]);
+    await plan(page, `plan.furniture.length === ${before.furniture.length + 1}`, "a tap doesn't put it down");
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(wide <= 0, `creative: the page is ${wide} px wider than a phone`);
+  } catch (error) {
+    problems.push(`creative with a finger: ${error.message}`);
+    await shot("creative-phone-stuck");
+  }
+  await close();
+}
+
+const PARTS = { story, creative, fingers };
 const started = Date.now();
 await Promise.all(Object.entries(PARTS).filter(([name]) => !only || name === only).map(([, part]) => part()));
 await browser.close();

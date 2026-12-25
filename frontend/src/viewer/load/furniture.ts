@@ -40,30 +40,37 @@ export class FurnitureLibrary {
     collider.metadata = meta;
     registry.add(item.id, collider);
 
+    const root = await this.instance(item, item.id);
+    if (!root) return;
+    if (collider.isDisposed()) return root.dispose(); // the scene was reloaded while the GLB was loading
+    root.metadata = meta;
+    for (const mesh of root.getChildMeshes()) {
+      mesh.metadata = meta;
+      mesh.isPickable = true;
+    }
+    registry.add(item.id, root);
+  }
+
+  /** The item's model where it stands, under a node called `name`; null when it doesn't load. */
+  async instance(item: FurnitureSpec, name: string): Promise<TransformNode | null> {
     let container: AssetContainer;
     try {
       container = await this.container(item.url);
     } catch (error) {
       console.warn(`Furniture model ${item.url} failed to load`, error);
-      return;
+      return null;
     }
-    if (collider.isDisposed()) return; // the scene was reloaded while the GLB was loading
-
+    if (this.scene.isDisposed) return null;
     // Parent the glTF __root__ to a node carrying the spec's transform (the spec already
     // compensates for the loader's handedness conversion and the model's native size).
-    const root = new TransformNode(item.id, this.scene);
+    const root = new TransformNode(name, this.scene);
     root.position.set(item.position[0], item.position[1], item.position[2]);
     root.rotation.y = item.rotationY;
     root.scaling.set(item.scaling[0], item.scaling[1], item.scaling[2]);
-    root.metadata = meta;
-    const entries = container.instantiateModelsToScene((name) => `${item.id}:${name}`, false);
+    const entries = container.instantiateModelsToScene((part) => `${name}:${part}`, false);
     for (const node of entries.rootNodes) node.parent = root;
-    for (const mesh of root.getChildMeshes()) {
-      mesh.metadata = meta;
-      mesh.isPickable = true;
-      mesh.checkCollisions = false;
-    }
-    registry.add(item.id, root);
+    for (const mesh of root.getChildMeshes()) mesh.checkCollisions = false;
+    return root;
   }
 
   dispose(): void {

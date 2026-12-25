@@ -1,0 +1,372 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import type { Viewer } from "../../viewer/engine";
+import type { RoomSize } from "../../viewer/roomSizes";
+import type { SceneResponse } from "../../viewer/types";
+import { formatLength, type Units, useUnits } from "../../viewer/units";
+import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
+import ViewerPage, { type ViewControls } from "../../viewer/ViewerPage";
+import { type Plan, sceneOf } from "../plans/build";
+import { type Library, type SheetId } from "../plans/catalogue";
+import { nameRooms } from "../plans/rooms";
+import { loadLibrary, type Start, startById } from "../plans/starts";
+import "../play.css";
+import PlayTools from "../PlayTools";
+import { useKeys, useMouse } from "../usePlay";
+import "./creative.css";
+import { changedIds, withCeiling } from "./edit";
+import { begin, change, type History, redo, undo } from "./history";
+import Materials from "./Materials";
+import { type Build, loadBuild, saveBuild } from "./saved";
+import Starts from "./Starts";
+import Stencil, { cutsOf } from "./Stencil";
+import { type Hands, useHands } from "./useHands";
+
+const STEP = { metric: 0.25, imperial: 0.3048 }; // m: the grid for walls, 25 cm or a foot
+const LENS = 0.36; // radians: from above through a long lens, walls hide less of what stands beside them
+const NAMES_AFTER = 60; // ms: naming the rooms takes a moment, so it waits until something is put down
+const SAVE_AFTER = 400; // ms
+const NEWS = 6000; // ms that a room's new name is announced
+
+/** A plan the view shows, with its rooms measured and named. */
+interface Named {
+  key: number;
+  plan: Plan;
+  scene: SceneResponse;
+  rooms: RoomSize[];
+}
+
+/** `/play/creative`; with `?from=<start>`, that plan to begin with. */
+export default function CreativePage() {
+  const [query, setQuery] = useSearchParams();
+  const from = startById(query.get("from"));
+  const [builds, setBuilds] = useState<History<Build> | null>(() => {
+    const saved = loadBuild();
+    return saved && begin(saved);
+  });
+  const [choosing, setChoosing] = useState(false);
+  const [library, setLibrary] = useState<Library | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [sheet, setSheet] = useState<SheetId>("building");
+  const [materials, setMaterials] = useState(false);
+  const [{ walking, inHeadset }, setSeen] = useState<Seen>({ walking: false, inHeadset: false });
+  /** While walking, the template is put away until someone wants something from it. */
+  const [templateOut, setTemplateOut] = useState(false);
+  const units = useUnits();
+  const touch = useMediaQuery(TOUCH);
+  const mouse = useMouse(viewer, touch);
+  const now = builds?.now ?? null;
+
+  const start = (one: Start, plan: Plan) => {
+    setBuilds((history) => {
+      const next = { key: Date.now(), plan, look: one.look };
+      return history ? change(history, next) : begin(next); // undo goes back to the plan before
+    });
+    setChoosing(false);
+    setSheet(plan.furniture.length ? "living" : "building");
+  };
+
+  useEffect(() => {
+    let alive = true;
+    loadLibrary().then(
+      (loaded) => alive && setLibrary(loaded),
+      () => alive && setError("The furniture didn't load. Check your connection and open this page again."),
+    );
+    return () => void (alive = false);
+  }, []);
+
+  // A link from somewhere else says what to build on. Taken off the address, so that a reload goes on with the plan.
+  useEffect(() => {
+    if (!from) return;
+    let alive = true;
+    from.load().then(
+      (plan) => {
+        if (!alive) return;
+        start(from, plan);
+        setQuery({}, { replace: true });
+      },
+      () => alive && setError("That plan didn't load. Check your connection and open this page again."),
+    );
+    return () => void (alive = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
+  }, [from]);
+
+  useEffect(() => {
+    if (!now) return;
+    const timer = window.setTimeout(() => saveBuild(now), SAVE_AFTER);
+    return () => window.clearTimeout(timer);
+  }, [now]);
+
+  const commit = (plan: Plan) => setBuilds((history) => history && change(history, { ...history.now, plan }));
+  const sheetOpen = choosing || (!now && !from);
+  const hands = useHands({ viewer, plan: now?.plan ?? null, library, step: STEP[units], touch, off: sheetOpen || inHeadset, commit });
+  const { held, shown } = hands;
+
+  // The view follows at once; the rooms' names and sizes a moment later.
+  const [named, setNamed] = useState<Named | null>(null);
+  const [news, setNews] = useState<string | null>(null);
+  useEffect(() => {
+    if (!now || named?.plan === now.plan) return;
+    const same = named?.key === now.key;
+    const timer = window.setTimeout(
+      () => {
+        const next = { key: now.key, plan: now.plan, ...nameRooms(sceneOf(now.plan)) };
+        if (same) setNews((last) => renamed(named.rooms, next.rooms) ?? last);
+        setNamed(next);
+      },
+      same ? NAMES_AFTER : 0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [now, named]);
+  useEffect(() => {
+    if (!news) return;
+    const timer = window.setTimeout(() => setNews(null), NEWS);
+    return () => window.clearTimeout(timer);
+  }, [news]);
+
+  /** What the view has drawn. It loads a new key by itself. */
+  const drawn = useRef<{ key: number; scene: SceneResponse } | null>(null);
+  useEffect(() => {
+    if (!viewer || !named || !shown || now?.key !== named.key) return;
+    if (drawn.current?.key !== named.key) drawn.current = { key: named.key, scene: named.scene };
+    const next = sceneOf(shown);
+    const changed = changedIds(drawn.current.scene, next);
+    if (!changed.length) return;
+    viewer.applyUpdate(next.babylon, changed);
+    drawn.current = { key: named.key, scene: next };
+  }, [viewer, named, shown, now]);
+
+  const look = now?.look;
+  useEffect(() => {
+    if (!viewer || !look) return;
+    viewer.setFinishes(look.finishes);
+    if (viewer.surroundings.id !== look.surroundings) viewer.setSurroundings(look.surroundings);
+  }, [viewer, look]);
+
+  const step = (way: typeof undo) => {
+    hands.cancel();
+    setBuilds((history) => history && way(history));
+  };
+  // Whoever clicks into the view wants to go on walking.
+  useEffect(() => {
+    const canvas = viewer?.engine.getRenderingCanvas();
+    const putAway = () => setTemplateOut(false);
+    canvas?.addEventListener("pointerdown", putAway);
+    return () => canvas?.removeEventListener("pointerdown", putAway);
+  }, [viewer]);
+  const pick = (id: string) => {
+    hands.pick(id);
+    if (!walking) return;
+    setTemplateOut(false);
+    mouse.take(); // back to walking, with it in hand
+  };
+  const toggleTemplate = () => {
+    if (templateOut) mouse.take();
+    else mouse.free();
+    setTemplateOut(!templateOut);
+  };
+  const cuts = cutsOf(sheet);
+  const digit = (i: number) => !sheetOpen && (!walking || templateOut) && cuts[i] && (() => pick(cuts[i].id));
+  useKeys({
+    KeyQ: !sheetOpen && walking && toggleTemplate,
+    KeyR: () => hands.turn(),
+    Delete: () => hands.remove(),
+    Backspace: () => hands.remove(),
+    Escape: !!held && (() => hands.cancel()),
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`Digit${i + 1}`, digit(i)])),
+  });
+  const history = useRef(step);
+  useEffect(() => void (history.current = step));
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || (event.code !== "KeyZ" && event.code !== "KeyY")) return;
+      event.preventDefault();
+      history.current(event.code === "KeyY" || event.shiftKey ? redo : undo);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const built = !!builds && (builds.past.length > 0 || builds.future.length > 0);
+  const overlay = (view: ViewControls) => (
+    <div className={`play creative${view.compact ? " compact" : ""}`}>
+      <Watch view={view} onChange={setSeen} />
+      {!sheetOpen && now && (
+        <div className="creative-tools">
+          <h1 className="unseen-title">Creative mode</h1>
+          <div className="row">
+            <button type="button" onClick={() => setChoosing(true)}>
+              New plan
+            </button>
+            <button type="button" disabled={!builds?.past.length} onClick={() => step(undo)}>
+              Undo
+            </button>
+            <button type="button" disabled={!builds?.future.length} onClick={() => step(redo)}>
+              Redo
+            </button>
+            <button type="button" aria-expanded={materials} onClick={() => setMaterials(!materials)}>
+              Materials
+            </button>
+          </div>
+          {materials && (
+            <Materials
+              look={now.look}
+              ceiling={now.plan.ceiling}
+              units={units}
+              onLook={(next) => setBuilds((history) => history && change(history, { ...history.now, look: next }))}
+              onCeiling={(ceiling) => commit(withCeiling(now.plan, ceiling))}
+            />
+          )}
+        </div>
+      )}
+      {!sheetOpen && <PlayTools view={view} />}
+      <div className="play-stage" data-stage />
+      {!sheetOpen && now && !view.xr && (
+        <div className="creative-bench">
+          <div className="bench-line">
+            <InHand hands={hands} touch={view.touch} units={units} news={news} hint={hint(now.plan, built, walking, view.touch)} />
+            {walking && !templateOut && !held && (
+              <button type="button" className="template-out" onClick={toggleTemplate}>
+                Get the template {!view.touch && <kbd>Q</kbd>}
+              </button>
+            )}
+          </div>
+          {library && (!walking || templateOut) && (
+            <Stencil
+              sheet={sheet}
+              onSheet={setSheet}
+              library={library}
+              units={units}
+              picked={hands.symbol}
+              onPick={pick}
+              onDrag={hands.drag}
+              keys={!view.touch}
+            />
+          )}
+        </div>
+      )}
+      {error && (
+        <p className="xr-error" role="alert">
+          {error}
+        </p>
+      )}
+      {!view.touch && (
+        <div className="creative-tag" ref={hands.tagRef} aria-hidden>
+          {hands.tag.meters !== null && <strong>{formatLength(hands.tag.meters, units)}</strong>}
+          {hands.tag.text && <span>{hands.tag.text}</span>}
+          {hands.tag.trouble && <span className="trouble">{hands.tag.trouble}</span>}
+        </div>
+      )}
+      {sheetOpen && <Starts compact={view.compact} onPick={start} onBack={now ? () => setChoosing(false) : undefined} />}
+    </div>
+  );
+
+  // The first look is the plan's own; later ones are changed through the viewer.
+  const firstLook = useMemo(() => look, [viewer === null, !look]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <ViewerPage
+      scene={named?.scene ?? null}
+      measured={named?.rooms}
+      roomSizes="sides"
+      loadKey={String(named?.key ?? "")}
+      initialMode="top-down"
+      look={firstLook ?? NEUTRAL}
+      takesMouse={!held}
+      onReady={(ready) => {
+        ready.cutWalls = true;
+        ready.cameras.overhead.fov = LENS;
+        setViewer(ready);
+      }}
+      overlay={overlay}
+    />
+  );
+}
+
+const NEUTRAL = { finishes: { roofFromAbove: false }, surroundings: "suburban" };
+
+/** What to do next, for someone who hasn't done anything yet. */
+function hint(plan: Plan, built: boolean, walking: boolean, touch: boolean): string | null {
+  if (!plan.walls.length && !walking) return "Nothing here yet. Take the wall from the template and draw the first one.";
+  if (built || walking) return null;
+  return touch
+    ? "Tap something on the template, then tap where it goes. Tap a piece in the plan to move it."
+    : "Pick something from the template, or drag what's already in the plan. Walls move too.";
+}
+
+/** What is in hand and what can be done with it; otherwise what just happened. */
+function InHand({ hands, touch, units, news, hint }: { hands: Hands; touch: boolean; units: Units; news: string | null; hint: string | null }) {
+  const { held } = hands;
+  if (!held) {
+    const text = news ?? hint;
+    return text ? (
+      <p className="play-line said" role="status">
+        {text}
+      </p>
+    ) : null;
+  }
+  const drawing = held.kind === "pencil";
+  const say = {
+    piece: held.from ? `Moving: ${held.name}` : held.name,
+    hole: held.from ? `Moving: ${held.name}` : `${held.name}: point at a wall`,
+    pencil: drawing && held.start ? "Now where the wall ends" : "Point where the wall starts",
+    wall: "Moving a wall. The rooms on both sides follow.",
+  }[held.kind];
+  const { meters, text, trouble } = hands.tag;
+  return (
+    <div className="in-hand" role="status">
+      <strong>{say}</strong>
+      {/* A finger hides what stands next to it. */}
+      {touch && (meters || text || trouble) && (
+        <span className={trouble ? "trouble" : undefined}>{trouble ?? text ?? formatLength(meters!, units)}</span>
+      )}
+      {held.kind === "piece" && (
+        <button type="button" onClick={hands.turn}>
+          Turn {!touch && <kbd>R</kbd>}
+        </button>
+      )}
+      {held.from && (
+        <button type="button" onClick={hands.remove}>
+          Remove {!touch && <kbd>Del</kbd>}
+        </button>
+      )}
+      {touch && !drawing && (
+        <button type="button" className="play-go" onClick={() => hands.putDown()}>
+          Put here
+        </button>
+      )}
+      <button type="button" onClick={hands.cancel}>
+        {drawing ? "Stop" : "Put back"} {!touch && <kbd>Esc</kbd>}
+      </button>
+    </div>
+  );
+}
+
+/** How the plan is looked at. */
+interface Seen {
+  walking: boolean;
+  inHeadset: boolean;
+}
+
+/** Tells the page how the plan is looked at: the view decides that. */
+function Watch({ view, onChange }: { view: ViewControls; onChange(seen: Seen): void }) {
+  const walking = view.mode === "first-person";
+  const inHeadset = !!view.xr;
+  useEffect(() => onChange({ walking, inHeadset }), [walking, inHeadset, onChange]);
+  return null;
+}
+
+/** Says so when a room got another name because of what is in it now. */
+function renamed(before: RoomSize[], after: RoomSize[]): string | null {
+  const known = new Set(before.map(({ name }) => name));
+  for (const room of after) {
+    if (known.has(room.name) || /^(Room|Hallway)/.test(room.name)) continue;
+    const [x, z] = room.spot;
+    const was = before.reduce<RoomSize | null>((best, one) => {
+      const away = Math.hypot(one.spot[0] - x, one.spot[1] - z);
+      return away < 2.5 && (!best || away < Math.hypot(best.spot[0] - x, best.spot[1] - z)) ? one : best;
+    }, null);
+    return was ? `${was.name} is the ${room.name.toLowerCase()} now.` : `There's a ${room.name.toLowerCase()} now.`;
+  }
+  return null;
+}

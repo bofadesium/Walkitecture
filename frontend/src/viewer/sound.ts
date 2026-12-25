@@ -101,6 +101,18 @@ export class WalkSounds {
     this.burst(0.005, 900, 1.2, 0.07, 0.4);
   }
 
+  /** Something is put down on a wooden floor. */
+  putDown(): void {
+    this.burst(0, 170, 1.2, 0.13, 0.5, "lowpass");
+    this.burst(0.004, 1100, 1.5, 0.045, 0.16);
+  }
+
+  /** It can't go there. */
+  refuse(): void {
+    this.tone(0, 196, 0.09, 0.07, "triangle");
+    this.tone(0.1, 165, 0.12, 0.07, "triangle");
+  }
+
   /** One pulse of a fire alarm: call again for as long as it rings. */
   alarm(): void {
     this.tone(0, 880, 0.22, 0.09, "triangle");

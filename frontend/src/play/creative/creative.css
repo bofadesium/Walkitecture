@@ -1,0 +1,446 @@
+/* Creative mode. Its one loud thing is the drawing template at the bottom: green plastic with plan symbols cut out of
+   it. That green is used for nothing else, anywhere. */
+
+.creative {
+  --plastic: rgba(64, 176, 124, 0.9);
+  --print: #03261a;
+}
+
+.creative-tools {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 1 / 2 / 3;
+  justify-self: start;
+  align-self: start;
+}
+
+.creative-tools .row {
+  gap: 8px;
+}
+
+.unseen-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Over the plan instead of beside it: the plan doesn't shrink while one tries things out on it. */
+.materials {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  gap: 8px;
+  width: 316px;
+  max-width: calc(100vw - 20px);
+  padding: 14px 16px 16px;
+  background: rgba(11, 50, 96, 0.96);
+  border: 1px solid var(--line-faint);
+}
+
+.materials label {
+  display: grid;
+  grid-template-columns: 1fr 172px;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.materials select {
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  font-size: 0.94rem;
+}
+
+.materials option {
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.materials .room-height output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.materials input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* ---- The bench: what is in hand, and the template ------------------------------------------- */
+
+.play > .creative-bench {
+  grid-area: 3 / 1 / 4 / -1;
+  align-self: end;
+  justify-self: center;
+  display: grid;
+  gap: 12px;
+  width: min(860px, 100%);
+  pointer-events: none;
+}
+
+.creative-bench .stencil,
+.bench-line > * {
+  pointer-events: auto;
+}
+
+/* Always the same height, so that the plan stays where it is when a line comes or goes; longer lines grow upward. */
+.bench-line {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 54px;
+}
+
+.bench-line > * {
+  flex: none;
+}
+
+.in-hand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 16px;
+  background: rgba(9, 38, 72, 0.92);
+}
+
+.in-hand strong {
+  margin-right: 8px;
+  font-weight: 500;
+}
+
+.creative-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: grid;
+  width: max-content;
+  max-width: 220px;
+  background: rgba(9, 38, 72, 0.92);
+  pointer-events: none;
+}
+
+.creative-tag:empty {
+  display: none;
+}
+
+.creative-tag > * {
+  padding: 3px 9px 4px;
+}
+
+.creative-tag > * + * {
+  padding-top: 0;
+}
+
+.creative-tag strong {
+  font-size: 1.14rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.creative .trouble {
+  color: var(--redline);
+}
+
+/* The sheet of plastic: tinted, a bright edge on top where the light catches it, and its shadow on the paper. */
+.stencil {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--plastic);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 1px 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(3, 38, 26, 0.45),
+    0 10px 26px rgba(3, 16, 34, 0.42);
+  color: var(--print);
+}
+
+.stencil-ruler {
+  display: block;
+}
+
+.stencil-ruler path {
+  fill: none;
+  stroke: var(--print);
+  stroke-width: 1;
+}
+
+.stencil-tabs {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.play .stencil button,
+.play .stencil button:hover {
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--print);
+}
+
+.play .stencil .stencil-tabs button {
+  flex: none;
+  padding: 7px 10px 6px;
+  border-bottom: 2px solid transparent;
+  font-size: 0.94rem;
+}
+
+.play .stencil .stencil-tabs button:hover {
+  border-bottom-color: rgba(3, 38, 26, 0.4);
+}
+
+.play .stencil .stencil-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--print);
+  font-weight: 700;
+}
+
+.stencil-scale {
+  margin-left: auto;
+  padding-left: 24px;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stencil-cuts {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 128px;
+  padding: 4px 12px 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(3, 38, 26, 0.5) transparent;
+}
+
+.play .stencil .cut {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 5px;
+  min-width: 62px;
+  padding: 6px 5px 2px;
+  font-size: 0.86rem;
+  line-height: 1.25;
+  cursor: grab;
+  touch-action: pan-x;
+}
+
+.cut svg {
+  display: block;
+  overflow: visible;
+}
+
+.play .cut kbd {
+  margin-right: 5px;
+  border-color: rgba(3, 38, 26, 0.5);
+  color: var(--print);
+}
+
+.cut path {
+  vector-effect: non-scaling-stroke;
+}
+
+.cut-hole {
+  fill: #0a2f5b;
+  stroke: var(--print);
+  stroke-width: 1;
+  transition: fill 0.12s;
+}
+
+/* The lower edge of the cut, where the plastic is thick enough to shine. */
+.cut-edge {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 1.4;
+}
+
+.cut-lines {
+  fill: none;
+  stroke: #b9d2ef;
+  stroke-width: 0.9;
+}
+
+.play .stencil .cut:hover .cut-hole {
+  fill: #17589f;
+}
+
+.play .stencil .cut[aria-pressed="true"] .cut-hole {
+  fill: var(--ink);
+}
+
+.play .stencil .cut[aria-pressed="true"] .cut-lines {
+  stroke: var(--blueprint);
+}
+
+.play .stencil .cut[aria-pressed="true"] span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.play .stencil button:focus-visible {
+  outline: 2px solid var(--print);
+  outline-offset: -2px;
+}
+
+/* ---- What to build on ------------------------------------------------------------------------ */
+
+.starts {
+  width: min(1120px, 100%);
+  max-height: 100%;
+  padding: 30px 36px 32px;
+  overflow-y: auto;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+}
+
+.starts h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.starts > p {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+}
+
+.starts-plans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 22px 18px;
+  margin: 22px 0 0 -14px;
+}
+
+.play .start {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  padding: 12px 14px 12px;
+  background: none;
+  border-color: transparent;
+  text-align: left;
+}
+
+.play .start:hover:not(:disabled) {
+  background: var(--blueprint);
+  border-color: var(--line-faint);
+}
+
+.play .start:disabled {
+  opacity: 1;
+}
+
+.start strong {
+  margin: 8px 0 0 10px;
+  font-size: 1.1rem;
+}
+
+.start > span:last-child {
+  max-width: 34ch;
+  min-height: 2.7em; /* two lines, so that the plans stand in a row */
+  margin-left: 10px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+
+.start .pm-floor {
+  fill: transparent;
+  transition: fill 0.2s;
+}
+
+.start:hover .pm-floor,
+.start:focus-visible .pm-floor {
+  fill: #1a5596;
+}
+
+.start-blank {
+  display: block;
+}
+
+/* ---- Phones ------------------------------------------------------------------------------- */
+
+.play.compact .creative-tools {
+  grid-area: 2 / 1 / 3 / -1;
+}
+
+
+.play.compact > .creative-bench {
+  grid-area: 4 / 1 / 5 / -1;
+  justify-self: stretch;
+  gap: 8px;
+  width: auto;
+  margin: 0 -10px -10px;
+}
+
+.play.compact .stencil {
+  min-width: 0;
+  border-radius: 0;
+}
+
+.play.compact .stencil-cuts {
+  min-height: 112px;
+}
+
+.play.compact .in-hand {
+  gap: 6px;
+  margin: 0 10px;
+  padding-left: 12px;
+}
+
+.play.compact .in-hand > span {
+  flex-basis: 100%;
+  order: -1;
+  padding-top: 2px;
+}
+
+.play.compact .in-hand button {
+  padding-inline: 11px;
+}
+
+/* The button to get the template keeps clear of the edge that the template itself touches. */
+.play.compact .template-out {
+  margin-bottom: 10px;
+}
+
+.play.compact .bench-line {
+  height: 58px;
+}
+
+.play.compact .play-line.said {
+  margin: 0 10px;
+}
+
+.play.compact .starts {
+  padding: 18px 16px 20px;
+}
+
+.play.compact .starts-plans {
+  gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cut-hole,
+  .start .pm-floor {
+    transition: none;
+  }
+}

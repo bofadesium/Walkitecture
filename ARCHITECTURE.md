@@ -34,6 +34,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D12 | Upload latency | **Background job** (`services/jobs.py`): the upload returns `status=processing` at once, the plan page shows the pipeline stage, and the job ends in `parsed` or `failed` (Retry: `POST /plans/{id}/process`). No DB transaction stays open during LLM calls; CPU-heavy steps run in worker processes | With three LLM calls at high reasoning effort a fresh drawing takes 1–4 minutes | Holding the upload request open for minutes; a separate queue service (overkill for one container) |
 | D13 | The map's end | The scene spec closes the world: open **ground** to `MAP_MARGIN` (6 m) around the building, four solid **boundary** walls and a **sky** lid on top. The viewer keeps them invisible (the ground and walls still stop the walker) and, in first person, shows the plan on a fenced lot, on a suburban street or in the countryside (`viewer/surroundings.ts` and `viewer/outdoors/`, picked under **Surroundings**). The fence stands exactly on the map's end. All of it is 3D, with real blades of grass near the walker; only the sky and the horizon are a photo. A plan has no property lines, so the lot is an assumption: the open ground around the building, with the street on the side of the widest outside door. The viewer also respawns a walker who falls or leaves the map | Walking out of a door must never mean falling out of the world or seeing a void | Infinite ground plane (still a void at the horizon); skybox only (no collision); a landscape photo on the boundary walls with a sky box (the first version: up close it looked like a painted wall); a 360° photo projected onto the ground (the second: sharp, but the grass stayed a flat picture) |
 | D14 | Finishes and the roof | The scene spec stays plain boxes with one floor and one ceiling rectangle; how the building looks is the viewer's choice, remembered in the browser (`viewer/finishes.ts`). The viewer works out the real outline (`viewer/footprint.ts`: every cell that can't be reached from outside, closing gaps up to 4 m if it has to) and gives it a floor, a ceiling and a roof (`viewer/roof.ts`: gables over the largest rectangles, each wing running into the roof before it). Dividers (`viewer/dividers.ts`) go between rooms in one space: along drawn outlines, else on the shortest cut between the two names, which is a guess. None of it is solid; the spec's boxes still stop the walker | Drawings carry no materials, roof or, mostly, room outlines, and edits must keep working without the server knowing about looks | Finishes stored per plan (needs a database change; can be added later); a hip roof over the bounding rectangle (covers the notch of an L) |
+| D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on the contract fixtures and on plans drawn in code, without an account or the backend. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
 
 ## 3. System overview
 
@@ -268,9 +269,10 @@ the imported glTF `__root__` to a `TransformNode` and applies `position`, `rotat
 
 ## 7. Frontend
 
-React 19 + TypeScript 5 + Vite, React Router, `@babylonjs/core` + `@babylonjs/loaders` (glTF). The frontend does **no
-geometry reasoning**: it loads the backend's scene spec, builds meshes, handles input, and sends allowlisted edit
-commands. The 3D pages are lazy-loaded so Babylon.js (~1.3 MB gzip) is not in the login/plan-list bundle.
+React 19 + TypeScript 5 + Vite, React Router, `@babylonjs/core` + `@babylonjs/loaders` (glTF). For uploaded plans the
+frontend does **no geometry reasoning**: it loads the backend's scene spec, builds meshes, handles input, and sends
+allowlisted edit commands. Creative mode is the exception (D15): its plans never leave the browser. The 3D pages are
+lazy-loaded so Babylon.js (~1.3 MB gzip) is not in the login/plan-list bundle.
 
 ```
 frontend/
@@ -278,10 +280,12 @@ frontend/
   public/furniture/         23 furniture GLBs + the door leaf → served at /furniture/*.glb
   public/outdoors/          skies and materials of the neighborhood (CC0, see CREDITS.md) (D13), made from the original
                             photos by scripts/make_outdoor_images.py
-  e2e/smoke.mjs             browser smoke test (puppeteer-core + local Chrome), see §12; e2e/layout.mjs, outdoors.mjs and
-                            xr.mjs need no backend
+  e2e/smoke.mjs             browser smoke test (puppeteer-core + local Chrome), see §12; layout.mjs, outdoors.mjs,
+                            finishes.mjs, play.mjs and xr.mjs need no backend; headset.mjs is their emulated headset
+  test/                     unit tests of the modules that need no browser (`npm test`)
   src/
-    App.tsx                 routes: /login /register /plans /plans/:id /viewer; RequireAuth
+    App.tsx                 routes: /login /register /plans /plans/:id /viewer /play /play/story/:job? /play/creative
+                            /play/demo/:preset?; RequireAuth
     api/client.ts           fetch wrapper: JWT header, ApiError {status, code, message, problems}, 401 → logout
     api/endpoints.ts        one typed function per route used; api/schema.ts aliases over api/types.ts
     api/types.ts            generated from contracts/openapi.json (`npm run gen:types`)
@@ -310,6 +314,20 @@ frontend/
       load/labels.ts        billboard room names
       cameras.ts            first-person UniversalCamera (WASD/arrows, pointer lock, gravity) ⇄ top-down ArcRotate
       fixtures.ts           contracts/fixtures/*.scene.json as lazy chunks for /viewer?fixture=<name>[&view=top]
+      trail.ts, ghost.ts    dots on the floor that show the way; the thing someone is about to put down
+      xrBoard.ts            a page's words and questions in the headset, answered with the trigger
+    play/                   story, creative and demo mode (D15)
+      modes/                /play: the modes as a floor plan to walk into, also on the landing page
+      story/                jobs.ts (the jobs, as data), run.ts (plays them), board.ts (the same moment for a headset),
+                            progress.ts (what is signed off, in localStorage), StoryPage, Result
+      creative/             fit.ts (where a held thing goes, or why it can't), edit.ts and history.ts (changes and undo),
+                            hands.ts and useHands.ts (holding things with mouse, crosshair or finger), Stencil.tsx (the
+                            drawing template), saved.ts (the plan in localStorage)
+      demo/                 presets.ts, tour.ts (works out a tour through any plan), turntable.ts (the dollhouse)
+      plans/                build.ts (plan ⇄ scene spec), drawn.ts (plans drawn in code), catalogue.ts and symbols.ts
+                            (furniture, and how a plan draws it), rooms.ts (names rooms by what is in them)
+      floor.ts              which room every spot belongs to; PlanMap.tsx draws it, track.ts notes where someone walked
+      paths.ts              ways through doors and around furniture, for tours and "Show the way"
 ```
 
 Behaviour:
@@ -575,6 +593,13 @@ characters or with the default seed password; login/register are rate-limited pe
   stages, walk it, check the map end and the respawn guard → plan list → logout → public sample viewer → the
   `furniture-library` fixture loads and places every GLB. Fails on any step, 5xx, or page error. Needs a
   dev build (`npm run dev`) or a production URL; against production it registers a throwaway `e2e_*` account.
+- **Unit tests:** `cd frontend && npm test` (node's own runner, no browser): room sizes, outlines, roofs and dividers;
+  creative mode builds the same scene as the backend for every contract fixture, and its rules for where things go; demo
+  tours walk through open doors and no walls; story mode's jobs can be walked to the end on their plans, and what is said
+  about the plans is true.
+- **Play test:** `npm run e2e:play -- <baseUrl> [part]` plays all three modes with the mouse, the keyboard and a finger, and
+  in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger. No backend needed. The parts are
+  listed at the top of `e2e/play.mjs`.
 - **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
   fence on all four sides, grass in the yard but not in the house or on paths, clear doors, how much there is to draw,
   how the grass follows the device's speed, and that the fence and trees stop the walker. No backend needed.

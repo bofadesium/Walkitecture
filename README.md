@@ -105,6 +105,26 @@ The goal is **spatial understanding and rapid design iteration**, not photoreali
 
 </details>
 
+## Three ways to play
+
+![The page to choose a mode: a floor plan with a room each for story, creative and demo mode around one hall](examples/play-modes.jpg)
+
+`/play` is a floor plan with a room for each mode. Point at a room and its door opens; click and you walk in. There is
+nothing to upload, and you don't need an account.
+
+- **Story mode:** You are new at a small architecture studio. Ines draws the plans, and you walk them before anybody builds
+  them. Find the rooms, count the seats, judge a length by eye, get everybody out in a fire drill, then approve the plan or
+  send it back. There are three jobs, on the sample plans. A wrong answer never stops you; it ends up on the plan in red.
+- **Creative mode:** Build a plan of your own, from an empty room or from a cabin, a family house or an office. Walls, doors,
+  windows and furniture come off a drawing template. Furniture turns its back to the wall, and a room with a bed in it
+  becomes the bedroom. Press T to walk through what you have so far. The plan stays in your browser.
+- **Demo mode:** Sit back and watch. A house, a cabin and an office rise from their drawings and show you around, and a
+  dollhouse turns while its walls and roof change. What you are building in creative mode is a preset too. Press W at any
+  moment to walk on by yourself.
+
+All three work with a mouse and keyboard and on phones. In a headset you can walk through all of them, and story mode's
+questions hang in front of you: point at an answer and pull the trigger. Building needs a screen.
+
 ## What makes Walkitecture different?
 
 - **Experience-first:** A plan becomes a first-person, game-like space instead of only an orbitable 3D model.
@@ -217,10 +237,11 @@ Live deployment: **https://walkitecture.severyn.xyz** (API docs at `/docs`; a sa
 docker compose up --build          # app + Postgres: http://localhost:8000 (login demo / walkitecture-demo)
 cd frontend && npm install && npm run dev   # SPA with hot reload: http://localhost:5173 (proxies /api)
 cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs Google Chrome)
-cd frontend && npm test                                     # room sizes and units (no browser needed)
+cd frontend && npm test                                     # room sizes, roofs, the rules of the three modes (no browser needed)
 cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
 cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
 cd frontend && npm run e2e:finishes -- http://localhost:5173  # wall, floor and roof choices, floor dividers (no backend needed)
+cd frontend && npm run e2e:play -- http://localhost:5173    # story, creative and demo mode (no backend needed)
 ```
 
 **Controls:** click the view to look around, WASD / arrows to walk, hold Shift to run, T for top-down, click an object to select it

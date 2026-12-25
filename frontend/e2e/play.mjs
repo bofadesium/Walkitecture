@@ -18,7 +18,7 @@
 //   headset   (emulated) a whole job is played on the board that hangs in front of you, answered with the trigger;
 //             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk.
 import puppeteer from "puppeteer-core";
-import { modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
+import { frames, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
 
 const [base, only] = process.argv.slice(2);
 if (!base) {
@@ -67,8 +67,8 @@ const press = async (page, label) => {
   const handle = await page.waitForSelector(`::-p-xpath(//button[starts-with(normalize-space(.),"${label}")])`, { timeout: 15000 });
   await handle.evaluate((button) => button.click());
 };
-const stand = (page, [x, z], [tx, tz] = [x, z + 1]) =>
-  page.evaluate(
+const stand = async (page, [x, z], [tx, tz] = [x, z + 1]) => {
+  await page.evaluate(
     ([x, z, tx, tz]) => {
       const { walker } = window.__viewer.cameras;
       walker.position.x = x;
@@ -77,6 +77,8 @@ const stand = (page, [x, z], [tx, tz] = [x, z + 1]) =>
     },
     [x, z, tx, tz],
   );
+  await frames(page, 3);
+};
 const waitFor = async (page, selector, wanted, what) => {
   try {
     await page.waitForFunction((s, w) => document.querySelector(s)?.textContent.includes(w), { timeout: 15000 }, selector, wanted);
@@ -90,11 +92,7 @@ async function playJob(page, moves) {
   for (const move of moves) {
     if (move.goal) await waitFor(page, ".play-now", move.goal, "goal");
     if (move.at) await stand(page, move.at, move.look);
-    if (move.also) {
-      await sleep(500);
-      await stand(page, move.also);
-      await sleep(500);
-    }
+    if (move.also) await stand(page, move.also);
     if (move.press) await press(page, move.press);
     if (move.key) {
       await page.waitForSelector(".play-answers", { timeout: 15000 });
@@ -517,7 +515,7 @@ async function tour() {
     await press(page, "Go on with the tour");
     await onTour(page);
     check((await passUntil(page, 'location.pathname.endsWith("/office")', 60)) !== null, "demo: after the cabin, the office doesn't come");
-    check((await caption(page)).startsWith("Office"), `demo: the next drawing is called "${await caption(page)}"`);
+    await waitFor(page, ".demo-caption", "Office", "demo: the next drawing");
   } catch (error) {
     problems.push(`demo: ${error.message}`);
     await shot("demo-stuck");

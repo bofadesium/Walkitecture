@@ -20,6 +20,7 @@ interface Props {
 export const MARGIN = 0.7; // m of paper around the building
 const NAME = 11.5; // px
 const LETTER = 0.48; // of the type size: an average letter's width
+const ROW = 1.15; // of the type size: from one row of a name to the next
 const BLEED = 0.55; // m: ink reaches this far around a room, so that its walls get it too
 const ROOM_DELAY = 0.16; // s between rooms when a finished map inks itself in
 
@@ -47,7 +48,7 @@ export default function PlanMap({ floor, track, width, height, goal = null, fini
     () =>
       floor.rooms.map((room) => {
         const { spot, space } = floor.clearing(room);
-        return { id: room.id, at: toMap(spot), rows: fit(room.name, room.length ? (space?.x ?? 0) * scale : 0) };
+        return { id: room.id, at: toMap(spot), rows: space && room.length ? fit(room.name, space.x * scale, space.z * scale) : [] };
       }),
     [floor, scale],
   );
@@ -107,7 +108,7 @@ export default function PlanMap({ floor, track, width, height, goal = null, fini
             fontSize={NAME / scale}
           >
             {rows.map((row, i) => (
-              <tspan key={i} x={x} y={y + ((i - (rows.length - 1) / 2) * 1.15 + 0.35) * (NAME / scale)}>
+              <tspan key={i} x={x} y={y + ((i - (rows.length - 1) / 2) * ROW + 0.35) * (NAME / scale)}>
                 {row}
               </tspan>
             ))}
@@ -159,16 +160,18 @@ function Drawing({ floor, px }: { floor: Floor; px: number }) {
   );
 }
 
-/** A name in one or two rows that fit in `room` px, or nothing when it doesn't. */
-function fit(name: string, room: number): string[] {
+/** A name in one or two rows that fit in a space (px), or nothing when it doesn't. */
+function fit(name: string, width: number, height: number): string[] {
   const wide = (text: string) => text.length * NAME * LETTER;
-  if (wide(name) <= room) return [name];
+  if (height < NAME) return [];
+  if (wide(name) <= width) return [name];
+  if (height < NAME * (1 + ROW)) return [];
   const words = name.split(" ");
   let best: string[] = [];
   for (let i = 1; i < words.length; i++) {
     const rows = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
     const widest = (candidate: string[]) => Math.max(...candidate.map(wide));
-    if (widest(rows) <= room && (!best.length || widest(rows) < widest(best))) best = rows;
+    if (widest(rows) <= width && (!best.length || widest(rows) < widest(best))) best = rows;
   }
   return best;
 }

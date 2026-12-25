@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — The three modes, written up
+
+- **README:** "Three ways to play" says what story, creative and demo mode are, with a picture of the page to pick one.
+  ARCHITECTURE.md explains how they are built (D15), where everything is and what tests it.
+- **On phones, room names no longer cover the small map.** A name is only written where it fits its room in height too, not
+  just in width.
+- Tested: 70 unit tests, type check and build pass. So do all seven parts of `npm run e2e:play`, the layout, outdoors and
+  finishes tests, and the headset test in a 740 × 300 window. The smoke test was not run (it needs the backend and
+  database). Not tried on a real graphics card, phone or headset yet.
+
 ## 2026-12-25 — In a headset, both hands have a laser
 
 - **The trigger works at the first pull, with either hand.** Only one controller had a laser, and the other one's first pull

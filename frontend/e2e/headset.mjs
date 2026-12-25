@@ -56,8 +56,8 @@ export async function pullTrigger(page, spot) {
   await frames(page, 2);
 }
 
-/** Lets the view draw some frames. */
-const frames = (page, count) =>
+/** Waits until the view has drawn some frames: only then does the page know that someone moved. */
+export const frames = (page, count) =>
   page.evaluate(
     (count) =>
       new Promise((done) => {

@@ -1,5 +1,4 @@
-// Headset test (PICO / WebXR) on an emulated headset: Meta's Immersive Web Emulation Runtime (iwer) stands in for
-// the PICO Browser's WebXR, so VR and MR can be checked without a headset. No backend needed (public fixture).
+// Headset test (PICO / WebXR) on an emulated headset (headset.mjs). No backend needed (public fixture).
 //
 //   npm run e2e:xr -- <baseUrl>                  e.g. npm run e2e:xr -- http://localhost:5173
 //
@@ -13,9 +12,8 @@
 // presets (average woman / man) on the desktop and in VR, H cycles them in the headset, MR keeps your real height.
 // Room sizes are readable in VR and on the tabletop model, and a right-stick click switches meters and feet.
 // The onboarding card shows in front of you on entering and goes away once you walk.
-import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
-import { build } from "vite";
+import { modelMissing, wearHeadset } from "./headset.mjs";
 
 const [base] = process.argv.slice(2);
 if (!base) {
@@ -31,17 +29,6 @@ const check = (ok, message) => {
   if (!ok) problems.push(message);
 };
 
-// iwer as one script for the page, bundled with the project's own Vite.
-const bundled = await build({
-  configFile: false,
-  logLevel: "silent",
-  build: {
-    write: false,
-    lib: { entry: fileURLToPath(import.meta.resolve("iwer")), formats: ["iife"], name: "IWER", fileName: "iwer" },
-  },
-});
-const iwer = [bundled].flat()[0].output[0].code;
-
 const browser = await puppeteer.launch({
   executablePath: CHROME,
   headless: true,
@@ -56,16 +43,11 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 page.on("pageerror", (e) => {
   const message = e?.message ?? String(e);
-  // Controller 3D models come from Babylon's CDN; without internet the controllers still work (gamepad input).
-  if (!/controllers\.babylonjs\.com|webxr-input-profiles|LoadFileError/.test(message)) problems.push(`pageerror: ${message}`);
+  if (!modelMissing(message)) problems.push(`pageerror: ${message}`);
 });
 const shot = (name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve());
-await page.evaluateOnNewDocument(
-  `${iwer};
-  try { localStorage.setItem("walkitecture.e2e", "1"); } catch {}
-  window.__xrDevice = new IWER.XRDevice(IWER.metaQuest3);
-  window.__xrDevice.installRuntime({ forceInstall: true });`,
-);
+await page.evaluateOnNewDocument(() => localStorage.setItem("walkitecture.e2e", "1"));
+await wearHeadset(page);
 
 async function clickButton(label) {
   const handle = await page.waitForSelector(`::-p-xpath(//button[normalize-space(.)="${label}"])`, { timeout: 30000 });

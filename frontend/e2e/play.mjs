@@ -4,8 +4,10 @@
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
 // Checks:
-//   story     every job can be played from the start to the stamp, right answers leave no corrections and wrong ones do,
-//             "Show the way" lays dots on the floor, and what was signed off is remembered.
+//   story     every job can be played from the start to the stamp without a correction, and what was signed off is
+//             remembered.
+//   mistakes  wrong answers never block and leave their corrections, the best go counts, "Show the way" lays dots to the
+//             right room; on a phone the questions fit and the answers are large enough for a finger.
 //   creative  walls are drawn, moved and refused where a door is, doors go into them, furniture is dragged off the
 //             template, turned and removed, rooms get their names, undo and redo, the plan is there after a reload, and
 //             things can be built while walking and with a finger.
@@ -13,11 +15,14 @@
 //             the tour goes on and the next preset follows; the dollhouse changes; a phone, and less motion.
 //   modes     pointing at a room opens its door and brings the walker there, a click walks in, leaving a mode comes out
 //             of its door, done jobs carry their stamp; on a phone, scrolling walks down the hall.
+//   headset   (emulated) a whole job is played on the board that hangs in front of you, answered with the trigger;
+//             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk.
 import puppeteer from "puppeteer-core";
+import { frames, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
 
 const [base, only] = process.argv.slice(2);
 if (!base) {
-  console.error("usage: npm run e2e:play -- <baseUrl> [story|creative|fingers|demo|modes]");
+  console.error("usage: npm run e2e:play -- <baseUrl> [story|mistakes|creative|fingers|demo|modes|headset]");
   process.exit(2);
 }
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -36,12 +41,13 @@ const browser = await puppeteer.launch({
 });
 
 /** Each page gets a browser profile of its own: a second tab of the same one would be in the background and not draw. */
-async function open(path, { width = 900, height = 560, phone = false, calm = false } = {}) {
+async function open(path, { width = 900, height = 560, phone = false, calm = false, headset = false } = {}) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setViewport({ width, height, isMobile: phone, hasTouch: phone });
   if (calm) await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
-  page.on("pageerror", (e) => problems.push(`${path}: ${e.message}`));
+  if (headset) await wearHeadset(page);
+  page.on("pageerror", (e) => !(headset && modelMissing(e.message)) && problems.push(`${path}: ${e.message}`));
   await page.evaluateOnNewDocument(() => {
     localStorage.setItem("walkitecture.e2e", "1");
     localStorage.setItem("walkitecture.units", "metric");
@@ -61,8 +67,8 @@ const press = async (page, label) => {
   const handle = await page.waitForSelector(`::-p-xpath(//button[starts-with(normalize-space(.),"${label}")])`, { timeout: 15000 });
   await handle.evaluate((button) => button.click());
 };
-const stand = (page, [x, z], [tx, tz] = [x, z + 1]) =>
-  page.evaluate(
+const stand = async (page, [x, z], [tx, tz] = [x, z + 1]) => {
+  await page.evaluate(
     ([x, z, tx, tz]) => {
       const { walker } = window.__viewer.cameras;
       walker.position.x = x;
@@ -71,6 +77,8 @@ const stand = (page, [x, z], [tx, tz] = [x, z + 1]) =>
     },
     [x, z, tx, tz],
   );
+  await frames(page, 3);
+};
 const waitFor = async (page, selector, wanted, what) => {
   try {
     await page.waitForFunction((s, w) => document.querySelector(s)?.textContent.includes(w), { timeout: 15000 }, selector, wanted);
@@ -84,11 +92,7 @@ async function playJob(page, moves) {
   for (const move of moves) {
     if (move.goal) await waitFor(page, ".play-now", move.goal, "goal");
     if (move.at) await stand(page, move.at, move.look);
-    if (move.also) {
-      await sleep(500);
-      await stand(page, move.also);
-      await sleep(500);
-    }
+    if (move.also) await stand(page, move.also);
     if (move.press) await press(page, move.press);
     if (move.key) {
       await page.waitForSelector(".play-answers", { timeout: 15000 });
@@ -165,6 +169,107 @@ async function story() {
       await close();
     }),
   );
+}
+
+async function mistakes() {
+  await Promise.all([wrong(), storyOnPhone()]);
+}
+
+async function wrong() {
+  log("story: the way to a room, and a job with everything wrong");
+  const { page, shot, close } = await open("/play/story/the-bigger-bedroom");
+  /** Where the dots on the floor lead to, and how many there are; null without any. */
+  const way = () =>
+    page.evaluate(() => {
+      const { trail, scene } = window.__viewer;
+      const { x, z } = scene.getMeshByName("trail:end").position;
+      return trail.visible ? { x, z, dots: scene.getMeshByName("trail:dots").thinInstanceCount } : null;
+    });
+  try {
+    await loaded(page);
+    await press(page, "Start walking");
+    await waitFor(page, ".play-now", "Bedroom 1", "goal");
+    check(!(await way()), "story: the way shows before anybody asks");
+    await press(page, "Show the way");
+    await page.waitForFunction(() => window.__viewer.trail.visible, { timeout: 5000 });
+    const there = await way();
+    check(Math.hypot(there.x - 8, there.z - 2) < 0.6 && there.dots > 8, `story: the way to Bedroom 1 is ${JSON.stringify(there)}`);
+    await shot("story-way");
+    await page.keyboard.press("g");
+    await sleep(300);
+    check(!(await way()), "story: G doesn't hide the way");
+    await playJob(page, [
+      { goal: "Bedroom 1", at: [8, 2] },
+      { goal: "Bedroom 2", at: [8, 6] },
+      { key: "1", reply: "I had them measured" },
+      { goal: "living room", at: [3, 2.7] },
+      { guess: 11, reply: "It's 7.85 m." },
+      { key: "1", reply: "Planks." },
+      { press: "Approve it" },
+    ]);
+    await page.waitForSelector(".stamp.approved", { timeout: 15000 });
+    const corrections = await page.$$eval(".job-corrections li", (items) => items.map((item) => item.textContent));
+    const wanted = ["The bedrooms are the same size, 3.85 × 3.85 m each.", "The living room is 7.85 m long, not 11.00 m.", "There's no bathroom and no kitchen."];
+    check(corrections.join() === wanted.join(), `story: wrong answers leave these corrections: ${corrections.join(" / ")}`);
+    await sleep(2500);
+    await shot("story-corrections");
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("walkitecture.story"))["the-bigger-bedroom"].corrections);
+    check((await saved()) === 3, `story: ${await saved()} corrections are remembered, not 3`);
+
+    await press(page, "Walk it again");
+    await loaded(page);
+    await press(page, "Start walking");
+    await playJob(page, PLAYS["the-bigger-bedroom"]);
+    await page.waitForSelector(".job-perfect", { timeout: 15000 });
+    check((await saved()) === 0, "story: a better go doesn't count");
+  } catch (error) {
+    problems.push(`story, wrong answers: ${error.message}`);
+    await shot("story-wrong-stuck");
+  }
+  await close();
+}
+
+async function storyOnPhone() {
+  log("story: on a phone");
+  const { page, shot, close } = await open("/play/story/monday-nine-oclock", { width: 360, height: 640, phone: true });
+  /** What doesn't fit: a page wider than the phone, and buttons off the screen or too small for a finger. */
+  const misfits = (when) =>
+    page
+      .evaluate(() => {
+        const wide = document.documentElement.scrollWidth - innerWidth;
+        const buttons = [...document.querySelectorAll(".play button, .play a.button")].filter((button) => button.offsetParent);
+        const bad = buttons.filter((button) => {
+          const { left, right, top, bottom } = button.getBoundingClientRect();
+          return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight || bottom - top < 43.5;
+        });
+        return [...(wide > 0 ? [`${wide} px too wide`] : []), ...bad.map((button) => `"${button.textContent.trim()}"`)];
+      })
+      .then((found) => check(!found.length, `story on a phone, ${when}: ${found.join(", ")} doesn't fit`));
+  try {
+    await loaded(page);
+    await misfits("the job");
+    await shot("story-phone-brief");
+    await press(page, "Start walking");
+    await waitFor(page, ".play-now", "Count the seats", "goal");
+    await misfits("walking");
+    await shot("story-phone-walk");
+    await press(page, "I counted them");
+    await page.waitForSelector(".play-answers");
+    await misfits("a question");
+    await shot("story-phone-question");
+    await press(page, "Four");
+    await waitFor(page, ".play-reply", "there are five", "reply");
+    await misfits("the reply");
+    await press(page, "Go on");
+    await stand(page, [14.1, 8.9]);
+    await page.waitForSelector(".ruler input", { timeout: 15000 });
+    await misfits("the ruler");
+    await shot("story-phone-ruler");
+  } catch (error) {
+    problems.push(`story on a phone: ${error.message}`);
+    await shot("story-phone-stuck");
+  }
+  await close();
 }
 
 /** Where a spot of the plan (scene x, z, m above the floor) is in the view (CSS px). */
@@ -410,7 +515,7 @@ async function tour() {
     await press(page, "Go on with the tour");
     await onTour(page);
     check((await passUntil(page, 'location.pathname.endsWith("/office")', 60)) !== null, "demo: after the cabin, the office doesn't come");
-    check((await caption(page)).startsWith("Office"), `demo: the next drawing is called "${await caption(page)}"`);
+    await waitFor(page, ".demo-caption", "Office", "demo: the next drawing");
   } catch (error) {
     problems.push(`demo: ${error.message}`);
     await shot("demo-stuck");
@@ -542,7 +647,126 @@ async function modes() {
   await phone.close();
 }
 
-const PARTS = { story, creative, fingers, demo, modes };
+async function headset() {
+  await Promise.all([storyInHeadset(), othersInHeadset()]);
+}
+
+const WORN = { width: 760, height: 420, headset: true };
+/** Presses the button and waits for the headset's view. The emulator's own picture covers the page after that. */
+const enterVr = async (page) => {
+  await press(page, "Enter VR");
+  await page.waitForFunction(() => !!window.__viewer.xr.current, { timeout: 30000 });
+};
+/** Walks with the left stick for a moment, which also puts the card with the controls away. */
+const walkInVr = async (page, seconds) => {
+  const push = (value) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), value);
+  await push(-1);
+  await sleep(seconds * 1000);
+  await push(0);
+};
+
+async function storyInHeadset() {
+  log("headset: a job played on the board");
+  const { page, shot, close } = await open("/play/story/the-bigger-bedroom", WORN);
+  const board = () =>
+    page.evaluate(() => {
+      const showing = window.__viewer.xr.boardShowing;
+      return showing && { ...showing.board, targets: showing.targets.map((target) => target.asArray()) };
+    });
+  const says = async (title) => {
+    try {
+      await page.waitForFunction((title) => window.__viewer.xr.boardShowing?.board.title.includes(title), { timeout: 15000 }, title);
+    } catch {
+      throw new Error(`the board says "${(await board())?.title}", not "${title}"`);
+    }
+    return board();
+  };
+  /** Points at an answer and pulls the trigger. */
+  const pick = async (title, answer) => {
+    const { choices, targets } = await says(title);
+    const place = choices.findIndex((choice) => choice.startsWith(answer));
+    if (place < 0) throw new Error(`the board offers "${choices}", not "${answer}"`);
+    await pullTrigger(page, targets[place]);
+  };
+  const standInVr = (x, z) =>
+    page.evaluate(
+      (x, z) => {
+        const { position } = window.__viewer.xr.camera;
+        [position.x, position.z] = [x, z];
+      },
+      x,
+      z,
+    );
+  try {
+    await loaded(page);
+    await enterVr(page);
+    await sleep(500);
+    check(!(await board()), "headset: the job covers the card with the controls");
+    await walkInVr(page, 1.2);
+    await says("The bigger bedroom");
+    await shot("headset-story-brief");
+    await pick("The bigger bedroom", "Start walking");
+    check(!(await says("Walk into Bedroom 1")).choices, "headset: a walk has answers");
+    await page.waitForFunction(() => window.__viewer.trail.visible, { timeout: 5000 }).catch(() => problems.push("headset: no dots on the floor, although there is no map"));
+    await standInVr(8, 2);
+    await says("Walk into Bedroom 2");
+    await standInVr(8, 6);
+    await says("Who got the bigger bedroom?");
+    await shot("headset-story-question");
+    await pick("Who got the bigger bedroom?", "Kit did");
+    await pick("Ines", "Go on");
+    await says("Walk into the living room");
+    await standInVr(3, 2.7);
+    await pick("How long is the living room?", "7.85 m");
+    await pick("Ines", "Go on");
+    await pick("What goes on the floor?", "Tiles");
+    check((await page.evaluate(() => window.__viewer.finishes.floor)) === "tiles", "headset: the floor they pick doesn't show");
+    await pick("Ines", "Go on");
+    await pick("Does this plan go to the builder?", "Send it back");
+    await pick("What's wrong with it?", "There's no bathroom");
+    await says("Sent back");
+    await page.evaluate(() => window.__viewer.xr.exit());
+    await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
+    const corrections = await page.$$eval(".job-corrections li", (items) => items.map((item) => item.textContent));
+    check(corrections.length === 1 && corrections[0].startsWith("The bedrooms are the same size"), `headset: the plan has these corrections: ${corrections.join(" / ")}`);
+  } catch (error) {
+    problems.push(`story in a headset: ${error.message}`);
+    await shot("headset-story-stuck");
+  }
+  await close();
+}
+
+async function othersInHeadset() {
+  for (const [name, path, ready, picture] of [
+    ["a tour in mid-air", "/play/demo/cabin", '.demo[data-phase="tour"]', "headset-demo"],
+    ["a plan seen from above", "/play/creative?from=cabin", ".cut", "headset-creative"],
+  ]) {
+    log(`headset: entered from ${name}`);
+    const { page, shot, close } = await open(path, WORN);
+    const head = () => page.evaluate(() => window.__viewer.xr.camera.position.asArray());
+    try {
+      await loaded(page);
+      await page.waitForSelector(ready, { timeout: 45000 });
+      await sleep(2000);
+      await enterVr(page);
+      await sleep(1500);
+      const before = await head();
+      check(before[1] > 1.3 && before[1] < 1.9, `headset, entered from ${name}: the head is at ${before[1]} m`);
+      await walkInVr(page, 2);
+      const after = await head();
+      check(Math.hypot(after[0] - before[0], after[2] - before[2]) > 0.5, `headset, entered from ${name}: the stick doesn't walk (${before} to ${after})`);
+      await shot(picture);
+      await page.evaluate(() => window.__viewer.xr.exit());
+      await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
+    } catch (error) {
+      problems.push(`headset, entered from ${name}: ${error.message}`);
+      await shot("headset-stuck");
+    }
+    await close();
+  }
+}
+
+const PARTS = { story, mistakes, creative, fingers, demo, modes, headset };
 const started = Date.now();
 await Promise.all(Object.entries(PARTS).filter(([name]) => !only || name === only).map(([, part]) => part()));
 await browser.close();

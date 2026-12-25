@@ -237,7 +237,8 @@ export class XrSession {
       disableHandTracking: false,
       disableNearInteraction: true,
       optionalFeatures: false,
-      pointerSelectionOptions: { maxPointerDistance: 50 },
+      // A laser for each hand. With one for both, the other hand's first pull of the trigger only moves it over there.
+      pointerSelectionOptions: { maxPointerDistance: 50, enablePointerSelectionOnAllControllers: true },
     });
     this.helper = helper;
     // Controllers are read straight from their gamepads (standard layout), so walking works even before or

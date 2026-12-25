@@ -56,6 +56,7 @@ for (const [name, plan] of Object.entries(PLANS)) {
       const under = x > facade.min[0] - 0.7 && x < facade.max[0] + 0.7 && z > facade.min[2] - 0.7 && z < facade.max[2] + 0.7;
       assert.ok(!under || roof > y + 0.5, `at ${t.toFixed(1)} s the roof comes down on the camera`);
       assert.ok(y > EYE - 0.01);
+      assert.equal(tour.openDoors(t).size, 0, `at ${t.toFixed(1)} s a door opens by itself, below the camera`);
     }
 
     const doors = floor.openings.filter(({ type, leaf }) => type === "door" && leaf);

@@ -28,8 +28,11 @@ export class Track {
   private last: Point | null = null;
   private shown: Position | null = null;
   private readonly listeners = new Set<() => void>();
+  readonly floor: Floor;
 
-  constructor(readonly floor: Floor) {}
+  constructor(floor: Floor) {
+    this.floor = floor;
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);

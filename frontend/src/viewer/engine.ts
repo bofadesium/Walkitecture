@@ -284,9 +284,11 @@ export class Viewer {
       return;
     }
     const affected = new Set(affectedIds);
+    // An outer wall moved: the floor, the ceiling, the ends of the map and all that is around it move with it.
+    const grown = JSON.stringify(spec.mapBounds) !== JSON.stringify(this.spec.mapBounds);
     // Furniture alone leaves the building as it is.
     const pieces = new Set([...spec.furniture, ...this.spec.furniture].map(({ id }) => id));
-    const building = affectedIds.some((id) => !pieces.has(id));
+    const building = grown || affectedIds.some((id) => !pieces.has(id));
     const footprint = building ? new Footprint(spec) : this.footprint!;
     if (building && !sameOutline(footprint, this.footprint!)) {
       // The building got another shape: which wall faces are indoors, the floor and the roof all follow.
@@ -297,8 +299,7 @@ export class Viewer {
     for (const opening of [...spec.openings, ...this.spec.openings]) {
       if (affected.has(opening.id)) affected.add(opening.wallId);
     }
-    // An outer wall moved: the floor, the ceiling and the ends of the map move with it.
-    if (JSON.stringify(spec.mapBounds) !== JSON.stringify(this.spec.mapBounds)) affected.add("building");
+    if (grown) affected.add("building");
     for (const id of affected) this.registry.dispose(id);
     this.spec = spec;
     if (building) this.buildShell(spec, footprint);

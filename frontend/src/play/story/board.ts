@@ -1,6 +1,6 @@
-import { formatLength, inUnits, type Units } from "../../viewer/units";
+import { formatLength, inUnits, type Units } from "../../viewer/units.ts";
 import type { Board } from "../../viewer/xrBoard";
-import { type Event, hasLooked, type Run, stepOf } from "./run";
+import { type Event, hasLooked, type Run, stepOf } from "./run.ts";
 
 /** What the board in front of someone in a headset says, and what each of its answers does. */
 export interface Asking {

@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Every pull request is checked automatically
+
+- **New: `.github/workflows/ci.yml`.** On every pull request and on `main`: all backend tests with a real PostgreSQL,
+  ruff, the migrations against the models, ESLint, the frontend's unit tests, type check and build, and whether the API
+  types match the contract. A third job builds the Docker image, starts it as `docker-compose.yml` does and checks that
+  the example drawings were converted. In CI, a missing database is an error; before, its tests were silently skipped.
+- **New: `npm run lint`** (ESLint). It finds effects that miss a dependency and hooks in the wrong place, which
+  TypeScript can't see. There were none; two unused names in the browser tests are gone.
+- The smoke test no longer looks at an uploaded plan before it is loaded, which made it fail now and then.
+- Tested: every command of the first two jobs was run by hand and passes. The Docker job could not be run here, so
+  watch it on the first pull request.
+
 ## 2026-12-25 — The README says that the furniture detector is not for commercial use
 
 - **The detector has its own license.** The README said MIT for all code, but the detector for picture and PDF plans was

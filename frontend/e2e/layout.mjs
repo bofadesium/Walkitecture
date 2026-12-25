@@ -241,7 +241,7 @@ async function phoneEditor(width, height) {
 
   // Tap a window: it is selected, and the sheet opens with its controls
   const target = await page.evaluate(() => {
-    const { scene, engine } = window.__viewer;
+    const { engine } = window.__viewer;
     const canvas = engine.getRenderingCanvas();
     for (let y = 0; y < canvas.clientHeight; y += 3)
       for (let x = 0; x < canvas.clientWidth; x += 3) {

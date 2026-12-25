@@ -43,7 +43,8 @@ async function clickButton(label) {
   const handle = await page.waitForSelector(`::-p-xpath(//button[normalize-space(.)="${label}"] | //a[normalize-space(.)="${label}"])`);
   await handle.click();
 }
-const waitForScene = () => page.waitForFunction(() => !!window.__viewer?.scene?.meshes?.length, { timeout: 60000 });
+// The viewer is there, with a sky, before the plan is: `spec` says that the plan is in it.
+const waitForScene = () => page.waitForFunction(() => !!window.__viewer?.spec && !!window.__viewer.scene?.meshes?.length, { timeout: 60000 });
 
 /** Screen position of the first window (sill or glass) in the current camera. */
 const windowOnScreen = () =>
@@ -217,7 +218,7 @@ try {
     const started = Date.now();
     for (;;) {
       const state = await page.evaluate(() => ({
-        scene: !!window.__viewer?.scene?.meshes?.length,
+        scene: !!window.__viewer?.spec && !!window.__viewer.scene?.meshes?.length,
         error: document.querySelector(".error")?.textContent ?? null,
         stage: document.querySelector(".stages li.active")?.textContent ?? null,
       }));

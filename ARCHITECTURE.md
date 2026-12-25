@@ -625,6 +625,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
   `contracts/fixtures/*.scene.json` against `SceneResponse`, and checks the orientation fixture's semantics (plan
   y → z, glTF +z front, chair faces table); the frontend type-checks against the generated types.
 - **Frontend:** `npm run build` type-checks against the generated contract types.
+- **On every pull request** (`.github/workflows/ci.yml`): all of the above and the unit tests, ruff, ESLint
+  (`npm run lint`), the migrations against the models, and the Docker image: built, started and converting `/examples`.
 - **Browser smoke test:** `cd frontend && npm run e2e -- <baseUrl> [dwgFile]` (puppeteer-core driving the local
   Chrome): login redirect → register → sample plan → click a window in 3D → +50% → undo → look at a door, its hint
   appears, E opens and closes it → chat ceiling edit → AI panel hidden → (optional) upload a DWG, follow the processing

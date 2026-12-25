@@ -74,6 +74,8 @@ uv run pytest            # API tests need the compose database (skipped if it is
 uv run ruff check . && uv run ruff format --check .
 ```
 
+All of it runs on every pull request, with a database (`.github/workflows/ci.yml`).
+
 ## Typical flow
 
 ```bash

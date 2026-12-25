@@ -238,6 +238,7 @@ docker compose up --build          # app + Postgres: http://localhost:8000 (logi
 cd frontend && npm install && npm run dev   # SPA with hot reload: http://localhost:5173 (proxies /api)
 cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs Google Chrome)
 cd frontend && npm test                                     # room sizes, roofs, the rules of the three modes (no browser needed)
+cd frontend && npm run lint                                 # ESLint, with the rules for React hooks
 cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
 cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
 cd frontend && npm run e2e:finishes -- http://localhost:5173  # wall, floor and roof choices, floor dividers (no backend needed)

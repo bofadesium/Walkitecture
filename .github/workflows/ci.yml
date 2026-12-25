@@ -1,0 +1,90 @@
+# Every check from "Testing" in ARCHITECTURE.md that needs no graphics card, on every pull request and on main.
+#
+#   backend    lint, migrations and all tests, with a real PostgreSQL
+#   frontend   lint, unit tests, type check and build, and that the API types match the contract
+#   image      builds the Docker image, starts it like docker-compose.yml does and converts the example drawings
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency: # a new push to a branch replaces its running checks
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: walkitecture
+          POSTGRES_PASSWORD: walkitecture
+          POSTGRES_DB: walkitecture
+        ports: ["5433:5432"] # as in docker-compose.yml, so the defaults in config.py and conftest.py fit
+        options: >-
+          --health-cmd "pg_isready -U walkitecture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen
+      - run: uv run --frozen ruff check .
+      - run: uv run --frozen ruff format --check .
+      - name: Migrations apply, and match the models
+        run: uv run --frozen alembic upgrade head && uv run --frozen alembic check
+      - run: uv run --frozen pytest -rs
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # as in the Dockerfile
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: API types match contracts/openapi.json
+        run: npm run gen:types && git diff --exit-code src/api/types.ts
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the image (LibreDWG takes a few minutes the first time, then comes from the cache)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: walkitecture-backend # the name in docker-compose.yml
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start it and wait until it is healthy
+        run: docker compose up --detach --no-build --wait --wait-timeout 300
+      - name: The example drawings were converted, and uploads run in the sandbox
+        run: |
+          docker compose logs --no-log-prefix backend > backend.log
+          grep "created plans.*call-center-offices.dwg.*floor-plan-darkmode.png" backend.log
+          grep "decoded in a sandbox" backend.log
+      - name: What the containers said
+        if: failure()
+        run: docker compose logs

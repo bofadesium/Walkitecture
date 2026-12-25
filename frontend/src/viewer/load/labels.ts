@@ -39,12 +39,12 @@ interface Label {
   nameOnly: Panel;
 }
 
-/** Which of a room's sizes are written under its name. */
-export type ShownSizes = "all" | "sides" | "none";
+/** Which of a room's sizes are written under its name; `hidden`: not even the name. */
+export type ShownSizes = "all" | "sides" | "none" | "hidden";
 
 /** The lines under a room's name. */
 export function sizeLines(room: RoomSize, units: Units, shown: ShownSizes = "all"): string[] {
-  if (shown === "none") return [];
+  if (shown === "none" || shown === "hidden") return [];
   const height = shown === "all" ? [`Height ${formatLength(room.height, units)}${room.heightAssumed ? " (assumed)" : ""}`] : [];
   if (room.length === null || room.width === null) return height;
   const sides = formatSides(room.length, room.width, units);
@@ -70,6 +70,7 @@ export class RoomLabels {
 
   show(rooms: RoomSize[], units: Units, sizes: ShownSizes = "all"): void {
     this.clear();
+    if (sizes === "hidden") return;
     for (const room of rooms) {
       if (room.repeated) continue;
       this.labels.push({

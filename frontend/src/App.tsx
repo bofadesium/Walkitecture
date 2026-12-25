@@ -10,6 +10,7 @@ const PlanPage = lazy(() => import("./plans/PlanPage"));
 const FixtureViewer = lazy(() => import("./viewer/FixtureViewer"));
 const StoryPage = lazy(() => import("./play/story/StoryPage"));
 const CreativePage = lazy(() => import("./play/creative/CreativePage"));
+const DemoPage = lazy(() => import("./play/demo/DemoPage"));
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="/viewer" element={<FixtureViewer />} />
             <Route path="/play/story/:job?" element={<StoryPage />} />
             <Route path="/play/creative" element={<CreativePage />} />
+            <Route path="/play/demo/:preset?" element={<DemoPage />} />
             <Route path="/plans" element={<RequireAuth><PlanListPage /></RequireAuth>} />
             <Route path="/plans/:id" element={<RequireAuth><PlanPage /></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />

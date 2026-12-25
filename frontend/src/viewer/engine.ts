@@ -404,6 +404,18 @@ export class Viewer {
     else walker.attachControl(this.engine.getRenderingCanvas()!, true);
   }
 
+  /** Loads the pictures of all walls and floors, so that changing them shows at once. */
+  loadFinishes(): void {
+    this.materials.loadAll();
+  }
+
+  /** Puts the walker somewhere, looking somewhere: for whatever drives it (`driven`). */
+  pose({ x, y, z, yaw, pitch }: { x: number; y: number; z: number; yaw: number; pitch: number }): void {
+    const { walker } = this.cameras;
+    walker.position.set(x, y, z);
+    walker.rotation.set(pitch, yaw, 0);
+  }
+
   /** Highlights every mesh of one object (wall, opening, furniture); null clears the selection. */
   select(objectId: string | null): void {
     this.selectedId = objectId;
@@ -498,7 +510,7 @@ export class Viewer {
   /** First person: the nearest thing under the crosshair; a door within reach gets the "Press E" hint. */
   private updateDoorFocus(): void {
     let focus: DoorFocus | null = null;
-    if (this.cameras.mode === "first-person" && this.spec) {
+    if (this.cameras.mode === "first-person" && this.spec && !this.isDriven) {
       const camera = this.body;
       const ray = new Ray(camera.position.clone(), camera.getDirection(Vector3.Forward()), DOOR_REACH);
       const target = (mesh: AbstractMesh) => {
@@ -593,7 +605,8 @@ export class Viewer {
   private footsteps(): void {
     const walking = this.cameras.mode === "first-person" && !this.xr.current?.tabletop;
     const here = walking ? this.body.position : null;
-    if (here && this.lastStep) this.sounds.walked(Math.hypot(here.x - this.lastStep.x, here.z - this.lastStep.z));
+    // Whoever goes up or down is falling or flying.
+    if (here && this.lastStep && Math.abs(here.y - this.lastStep.y) < 0.01) this.sounds.walked(Math.hypot(here.x - this.lastStep.x, here.z - this.lastStep.z));
     this.lastStep = here ? here.clone() : null;
   }
 
@@ -677,7 +690,7 @@ export class Viewer {
   /** Guardrail: whatever happens (a gap in a collider, a glitch), the walker never leaves the map. */
   private keepOnTheMap(): void {
     const spec = this.spec;
-    if (!spec || this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return;
+    if (!spec || this.cameras.mode !== "first-person" || this.xr.current?.tabletop || this.isDriven) return;
     const body = this.body;
     const { position } = body;
     const [x0, , z0] = spec.mapBounds.min;

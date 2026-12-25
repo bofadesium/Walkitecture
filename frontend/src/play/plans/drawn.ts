@@ -7,15 +7,20 @@ import { furnish, type Placed } from "./furnish.ts";
 
 const CEILING = 3.048;
 
-function wall(id: string, start: Point, end: Point, thickness: number, openings: [hole: string, offset: number, change?: Partial<Opening>][] = []): Wall {
-  return {
-    id, start, end, thickness, height: CEILING,
-    openings: openings.map(([hole, offset, change], i) => {
-      const { type, width, height, sillHeight } = HOLES.find((one) => one.id === hole)!;
-      return { id: `${id}_${type}_${i + 1}`, type, offset, width, height, sillHeight, ...change };
-    }),
-  };
+/** A door or window of the template (HOLES), and how far from the start of its wall it begins (m). */
+export type Cut = [hole: string, offset: number, change?: Partial<Opening>];
+
+/** Cuts doors and windows into a wall. */
+export function cutInto(wall: Wall, cuts: Cut[]): Wall {
+  const openings = cuts.map(([hole, offset, change], i) => {
+    const { type, width, height, sillHeight } = HOLES.find((one) => one.id === hole)!;
+    return { id: `${wall.id}_${type}_${wall.openings.length + i + 1}`, type, offset, width, height, sillHeight, ...change };
+  });
+  return { ...wall, openings: [...wall.openings, ...openings] };
 }
+
+const wall = (id: string, start: Point, end: Point, thickness: number, cuts: Cut[] = []): Wall =>
+  cutInto({ id, start, end, thickness, height: CEILING, openings: [] }, cuts);
 
 const plan = (walls: Wall[], start: Point): Plan => ({ ceiling: CEILING, walls, rooms: [], furniture: [], leaves: {}, start });
 

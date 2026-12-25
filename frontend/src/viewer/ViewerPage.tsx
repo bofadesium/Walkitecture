@@ -60,7 +60,7 @@ interface Props {
   roomSizes?: ShownSizes;
   /** The scene's rooms, when the page has already measured them (roomSizes.ts). */
   measured?: RoomSize[];
-  /** Whether a click on the view takes the mouse to look around (default: yes). */
+  /** Whether a click on the view takes the mouse to look around, and touch screens say how to walk (default: yes). */
   takesMouse?: boolean;
 }
 
@@ -134,7 +134,7 @@ export default function ViewerPage({
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       // In the headset T is the tabletop model (XrSession's own keys), not the top-down view.
-      if (event.code === "KeyT" && !viewer.xr.current) viewer.toggleMode();
+      if (event.code === "KeyT" && !viewer.xr.current && !viewer.driven) viewer.toggleMode();
       if (event.code === "KeyE" && !event.repeat) viewer.toggleDoor();
       if (event.code === "KeyM" && !event.repeat) viewer.sounds.muted = !viewer.sounds.muted;
       if (event.code === "KeyU" && !event.repeat) toggleUnits();
@@ -316,7 +316,7 @@ export default function ViewerPage({
           Press <kbd>E</kbd> to {door.open ? "close" : "open"} the door
         </div>
       )}
-      {touch && scene && !xr && !dragged[mode] && !hasOverlays && !menuOpen && (
+      {touch && scene && takesMouse && !xr && !dragged[mode] && !hasOverlays && !menuOpen && (
         <p className="touch-hint" role="status">
           {touchHelp}
         </p>

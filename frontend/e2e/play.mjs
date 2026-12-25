@@ -9,6 +9,8 @@
 //   creative  walls are drawn, moved and refused where a door is, doors go into them, furniture is dragged off the
 //             template, turned and removed, rooms get their names, undo and redo, the plan is there after a reload, and
 //             things can be built while walking and with a finger.
+//   demo      the walls stand on their drawing, the tour lands and walks through open doors, Space pauses, W takes over,
+//             the tour goes on and the next preset follows; the dollhouse changes; a phone, and less motion.
 import puppeteer from "puppeteer-core";
 
 const [base, only] = process.argv.slice(2);
@@ -32,10 +34,11 @@ const browser = await puppeteer.launch({
 });
 
 /** Each page gets a browser profile of its own: a second tab of the same one would be in the background and not draw. */
-async function open(path, { width = 900, height = 560, phone = false } = {}) {
+async function open(path, { width = 900, height = 560, phone = false, calm = false } = {}) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setViewport({ width, height, isMobile: phone, hasTouch: phone });
+  if (calm) await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   page.on("pageerror", (e) => problems.push(`${path}: ${e.message}`));
   await page.evaluateOnNewDocument(() => {
     localStorage.setItem("walkitecture.e2e", "1");
@@ -315,7 +318,162 @@ async function fingers() {
   await close();
 }
 
-const PARTS = { story, creative, fingers };
+/** Takes the clock of a page in hand: a tour of a minute is then drawn in some seconds, in steps of a tenth of a second. */
+const holdClock = (page) =>
+  page.evaluate(() => {
+    const { engine, scene } = window.__viewer;
+    engine.stopRenderLoop();
+    engine.setHardwareScalingLevel(6);
+    let now = performance.now();
+    performance.now = () => now;
+    window.__pass = async (seconds, look = () => {}) => {
+      for (let i = 0; i < Math.round(seconds * 10); i++) {
+        now += 100;
+        scene.render();
+        look();
+        if (i % 5 === 4) await new Promise((done) => setTimeout(done, 0));
+      }
+    };
+  });
+const pass = (page, seconds) => page.evaluate((s) => window.__pass(s), seconds);
+const caption = (page) => text(page, ".demo-caption");
+/** Lets the tour go on until `wanted` (a function in the page) is true, at most for so many seconds of it. */
+const passUntil = (page, wanted, most) =>
+  page.evaluate(
+    async (test, most) => {
+      const done = new Function(`return ${test}`);
+      for (let s = 0; s < most; s += 0.5) {
+        if (done()) return s;
+        await window.__pass(0.5);
+      }
+      return null;
+    },
+    wanted,
+    most,
+  );
+const onTour = (page) => page.waitForSelector('.demo[data-phase="tour"]', { timeout: 45000 });
+
+async function demo() {
+  await Promise.all([tour(), dollhouse(), demoOnPhone()]);
+}
+
+async function tour() {
+  log("demo: a tour of the cabin");
+  const { page, shot, close } = await open("/play/demo/cabin", { width: 1000, height: 700 });
+  const where = () => page.evaluate(() => window.__viewer.cameras.walker.position.asArray());
+  try {
+    await page.waitForSelector(".demo-stage .plan-map", { timeout: 30000 });
+    check((await caption(page)).startsWith("Country cabin"), `demo: the drawing is called "${await caption(page)}"`);
+    await onTour(page);
+    await holdClock(page);
+    const paper = await page.evaluate(() => {
+      const { left, top, right, bottom } = document.querySelector(".demo-stage .pm-wall").getBoundingClientRect();
+      return [left, top, right, bottom];
+    });
+    const { min, max, wallHeight } = await page.evaluate(() => ({ ...window.__viewer.spec.bounds, wallHeight: window.__viewer.spec.wallHeight }));
+    const walls = [...(await pixel(page, [min[0], max[2]], wallHeight)), ...(await pixel(page, [max[0], min[2]], wallHeight))];
+    check(walls.every((at, i) => Math.abs(at - paper[i]) < 3), `demo: the walls don't lie on their drawing (${walls.map(Math.round)} on ${paper.map(Math.round)})`);
+
+    await pass(page, 7);
+    const eye = await page.evaluate(() => window.__viewer.cameras.eyeHeight(window.__viewer.spec));
+    check(Math.abs((await where())[1] - eye) < 0.02, `demo: the walk begins at ${(await where())[1]} m`);
+    await shot("demo-garden");
+    const shut = await page.evaluate(async () => {
+      const { spec, cameras } = window.__viewer;
+      const doors = spec.openings.filter(({ type, leaf }) => type === "door" && leaf);
+      const shut = [];
+      const look = () => {
+        const { x, z } = cameras.walker.position;
+        for (const { id, position } of doors) if (Math.hypot(position[0] - x, position[2] - z) < 0.45 && !window.__viewer.isDoorOpen(id)) shut.push(id);
+      };
+      await window.__pass(9, look);
+      return shut;
+    });
+    check(!shut.length, `demo: it walks through closed doors (${[...new Set(shut)]})`);
+    check(/\d m/.test(await caption(page)), `demo: indoors it says "${await caption(page)}"`);
+    await shot("demo-indoors");
+
+    await page.keyboard.press("Space");
+    const held = await where();
+    await pass(page, 2);
+    check(JSON.stringify(await where()) === JSON.stringify(held), "demo: Space doesn't pause it");
+    await page.keyboard.press("Space");
+    await pass(page, 6);
+    check(JSON.stringify(await where()) !== JSON.stringify(held), "demo: Space doesn't let it go on");
+
+    log("demo: walking on by oneself, and back to the tour");
+    await page.keyboard.press("w");
+    await page.waitForSelector('.demo[data-phase="own"]', { timeout: 5000 });
+    check(!(await page.evaluate(() => window.__viewer.driven)), "demo: W doesn't take over");
+    await press(page, "Go on with the tour");
+    await onTour(page);
+    check((await passUntil(page, 'location.pathname.endsWith("/office")', 60)) !== null, "demo: after the cabin, the office doesn't come");
+    check((await caption(page)).startsWith("Office"), `demo: the next drawing is called "${await caption(page)}"`);
+  } catch (error) {
+    problems.push(`demo: ${error.message}`);
+    await shot("demo-stuck");
+  }
+  await close();
+}
+
+async function dollhouse() {
+  log("demo: the dollhouse, and presets by hand");
+  const { page, shot, close } = await open("/play/demo/dollhouse", { width: 1000, height: 700 });
+  try {
+    await onTour(page);
+    await holdClock(page);
+    const { said, last } = await page.evaluate(async () => {
+      const said = [];
+      for (let s = 0; s < 30; s += 0.5) {
+        await window.__pass(0.5);
+        const name = document.querySelector(".demo-caption strong").textContent;
+        if (name !== said.at(-1)) said.push(name);
+      }
+      return { said, last: window.__viewer.finishes };
+    });
+    check(said.join() === "Dollhouse,Plaster walls,Stripes,Leaves,Tiles on the floor,Flat roof,Triangle roof,Wooden walls", `demo: the dollhouse shows ${said}`);
+    check(last.walls === "wood" && last.roof === "gabled", `demo: the dollhouse ends with ${JSON.stringify(last)}`);
+    await page.evaluate(() => window.__viewer.engine.setHardwareScalingLevel(1));
+    await pass(page, 0.1);
+    await shot("demo-dollhouse");
+    await press(page, "Country cabin");
+    await page.waitForFunction(() => location.pathname.endsWith("/cabin") && document.querySelector(".demo-caption strong").textContent === "Country cabin", { timeout: 5000 });
+  } catch (error) {
+    problems.push(`demo, dollhouse: ${error.message}`);
+    await shot("demo-dollhouse-stuck");
+  }
+  await close();
+}
+
+async function demoOnPhone() {
+  log("demo: on a phone, for someone who wants less motion");
+  const { page, shot, close } = await open("/play/demo/family-house", { width: 390, height: 780, phone: true, calm: true });
+  try {
+    await page.waitForSelector(".demo-stage .plan-map", { timeout: 30000 });
+    await sleep(400);
+    await shot("demo-phone-paper");
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check((await wide()) <= 0, `demo: the page is ${await wide()} px wider than a phone`);
+    await onTour(page);
+    await holdClock(page);
+    await pass(page, 1);
+    const height = await page.evaluate(() => window.__viewer.cameras.walker.position.y);
+    check(height < 2.1, `demo: with less motion it still flies (${height} m)`);
+    check((await text(page, ".demo-controls button"))?.startsWith("Play"), "demo: with less motion it doesn't wait for Play");
+    await press(page, "Play");
+    await pass(page, 9);
+    await page.evaluate(() => window.__viewer.engine.setHardwareScalingLevel(1));
+    await pass(page, 0.1);
+    await shot("demo-phone");
+    check((await wide()) <= 0, `demo: the page is ${await wide()} px wider than a phone during the tour`);
+  } catch (error) {
+    problems.push(`demo on a phone: ${error.message}`);
+    await shot("demo-phone-stuck");
+  }
+  await close();
+}
+
+const PARTS = { story, creative, fingers, demo };
 const started = Date.now();
 await Promise.all(Object.entries(PARTS).filter(([name]) => !only || name === only).map(([, part]) => part()));
 await browser.close();

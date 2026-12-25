@@ -17,7 +17,7 @@ interface Props {
   label: string;
 }
 
-const MARGIN = 0.7; // m of paper around the building
+export const MARGIN = 0.7; // m of paper around the building
 const NAME = 11.5; // px
 const LETTER = 0.48; // of the type size: an average letter's width
 const BLEED = 0.55; // m: ink reaches this far around a room, so that its walls get it too

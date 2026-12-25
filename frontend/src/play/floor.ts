@@ -9,6 +9,7 @@ const CELL = 0.05; // m
 const NEAR_NAME = 1.5;
 /** A closed-in piece of floor without a name counts as a space (a hallway) from this size (m²). */
 const LEAST_SPACE = 0.5;
+const SPOTS_EVERY = 0.25; // m
 
 /** A door or a window as a plan shows it. */
 export interface PlanOpening {
@@ -144,6 +145,28 @@ export class Floor {
     const free: number[] = [];
     if (wanted) this.owner.forEach((owner, cell) => owner === wanted && !this.covered[cell] && free.push(cell));
     return free.length ? this.grid.clearing(free, room.spot, Infinity) : room;
+  }
+
+  /** Spots all over a space, SPOTS_EVERY apart. */
+  spotsIn(space: string): Point[] {
+    const { grid, owner } = this;
+    const wanted = this.spaces.indexOf(space) + 1;
+    const every = Math.round(SPOTS_EVERY / CELL);
+    const spots: Point[] = [];
+    for (let r = 0; wanted && r < grid.rows; r += every) {
+      for (let c = 0; c < grid.columns; c += every) if (owner[r * grid.columns + c] === wanted) spots.push(grid.at(r * grid.columns + c));
+    }
+    return spots;
+  }
+
+  /** Whether there is no wall, door or window between two spots. */
+  sees([x, z]: Point, [tx, tz]: Point): boolean {
+    const steps = Math.ceil(Math.hypot(tx - x, tz - z) / CELL);
+    for (let i = 1; i < steps; i++) {
+      const cell = this.cellAt(x + ((tx - x) * i) / steps, z + ((tz - z) * i) / steps);
+      if (cell === null || this.grid.solid[cell]) return false;
+    }
+    return true;
   }
 
   /** Some spot inside a space, or null when its walls don't close it in. */

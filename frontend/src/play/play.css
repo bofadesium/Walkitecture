@@ -533,6 +533,7 @@
 .play.compact > .plan-map {
   grid-area: 2 / 2 / 3 / 3;
   align-self: start;
+  justify-self: end;
 }
 
 .play.compact .play-talk {

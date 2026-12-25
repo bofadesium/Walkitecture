@@ -92,6 +92,16 @@ export class Shell {
     for (const mesh of this.roof) mesh.isVisible = visible;
   }
 
+  /** Lifts the roof, and the ceiling with it, off the walls (m). */
+  lift(by: number): void {
+    const ceiling = this.parts.filter(({ metadata }) => (metadata as MeshMeta).kind === "ceiling");
+    for (const mesh of [...ceiling, ...this.roof]) {
+      if (mesh.position.y === by) continue;
+      mesh.position.y = by;
+      mesh.freezeWorldMatrix();
+    }
+  }
+
   private add(list: Mesh[], faces: Faces, name: string, kind: string, material: Material): void {
     if (faces.empty) return;
     const mesh = faces.build(name, this.scene);

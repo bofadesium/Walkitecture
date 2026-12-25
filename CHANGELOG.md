@@ -2,6 +2,24 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Demo mode: presets that walk themselves
+
+- **Demo mode** (`/play/demo`): sit back and watch. Four presets play one after the other: a family house, a country cabin,
+  an office and a dollhouse. What you are building in creative mode is a fifth one, "Your plan". No account needed.
+- **From drawing to building.** Every tour begins with the plan on blue paper. The walls stand up exactly where they are
+  drawn, the view flies down to the front garden while the roof comes on, and then it walks in and looks around the best
+  rooms, with each room's name and size at the bottom and the map filling in as in story mode.
+- **The dollhouse** is the cabin as a model that turns while its walls, patterns, floor and roof change.
+- **Yours at any moment:** Space pauses, W (or any walking key) and "Walk it yourself" take over where the tour is, "Go on
+  with the tour" shows the rooms you haven't seen, and "Open in creative mode" opens the plan for building. Entering a
+  headset takes over too. When a device asks for less motion, nothing flies and the tour waits for you to press Play.
+- **Tours are worked out, not recorded**, so they work for any plan: they pick the rooms worth seeing, the shortest way
+  through them and where to stand to see the most of each. See `frontend/src/play/demo/tour.ts`.
+- The family house got windows to the street, and the office desks, chairs, wide windows and a glass front, here and in
+  creative mode. Story mode keeps the drawings as they are, because its jobs are about them.
+- New tests: `npm test` checks for four plans that tours walk through open doors and no walls, at walking speed, and end in
+  every room they show; `npm run e2e:play -- <url> demo` checks pausing, taking over, going on and the phone layout.
+
 ## 2026-12-25 — Creative mode: build a plan and walk through it
 
 - **Creative mode** (`/play/creative`): begin with an empty room, an empty flat, a cabin, a family house or an office, then

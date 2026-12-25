@@ -54,6 +54,11 @@ export class Materials {
     return texture;
   }
 
+  /** Loads the pictures of all walls and floors. */
+  loadAll(): void {
+    for (const picture of [...Object.values(WALL_PICTURES), ...Object.values(FLOOR_PICTURES)]) this.picture(picture);
+  }
+
   private make(name: string, color: string): StandardMaterial {
     const material = new StandardMaterial(`mat:${name}`, this.scene);
     material.diffuseColor = Color3.FromHexString(color);

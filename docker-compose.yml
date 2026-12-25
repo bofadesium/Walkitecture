@@ -36,6 +36,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
       # Set JWT_SECRET (e.g. `openssl rand -hex 32`) in a top-level .env; without it tokens reset on restart.
       JWT_SECRET: ${JWT_SECRET:-}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
       OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT-high}
@@ -53,7 +54,6 @@ services:
       PARSE_TIMEOUT_S: ${PARSE_TIMEOUT_S:-300}
       DECODER_MEMORY_MB: ${DECODER_MEMORY_MB:-1536}
       SEED_SAMPLE_PLANS: ${SEED_SAMPLE_PLANS:-true}
-      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
       # Dev login seeded on every start (idempotent). Set SEED_USERNAME= (empty) to disable.
       SEED_USERNAME: ${SEED_USERNAME-demo}
       SEED_PASSWORD: ${SEED_PASSWORD-walkitecture-demo}

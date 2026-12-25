@@ -2,6 +2,14 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Logging out ends the login on the server too
+
+- **Logging out makes the token useless**, also for someone who has a copy of it. Before, only the browser forgot it, and
+  a copy went on working for up to seven days. Only this login ends: the demo account is shared, so others stay in.
+- **A login lasts one day** instead of seven (`JWT_EXPIRE_MINUTES`).
+- **After this update everyone has to log in once more**, because older tokens can't be ended one by one.
+- New table `revoked_tokens` (migration `0004_revoked_tokens`, applied when the container starts).
+
 ## 2026-12-25 — Limits on what visitors can spend
 
 - **The server makes at most 300 AI calls a day** (`LLM_DAILY_CALLS`, about 100 uploads). After that, uploads and the chat

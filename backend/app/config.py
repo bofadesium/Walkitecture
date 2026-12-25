@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     # --- Auth (JWT) ---------------------------------------------------------------------
     jwt_secret: str | None = None  # unset -> random per process (tokens die on restart)
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60 * 24 * 7
+    jwt_expire_minutes: int = 60 * 24  # a stolen token works until it expires, or its owner logs out
     # Attempts per minute per client IP (0 disables); behind Traefik set FORWARDED_ALLOW_IPS so the IP is real
     login_rate_limit: int = 10
     register_rate_limit: int = 5

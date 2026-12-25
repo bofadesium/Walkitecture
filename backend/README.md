@@ -97,6 +97,7 @@ All `/api/plans*` and `/api/interpret-edit` routes require `Authorization: Beare
 | --- | --- |
 | `POST /api/auth/register` · `POST /api/auth/login` | Create account / log in (JSON) → `{accessToken, user}` |
 | `POST /api/auth/token` · `GET /api/auth/me` | OAuth2 form login (Swagger "Authorize") · current user |
+| `POST /api/auth/logout` | End this login on the server (the account's other logins go on) |
 | `GET /api/health` | DB status, `dwg2dxf` availability, active interpreter (public) |
 | `POST /api/plans` | Upload `.dwg`/`.dxf` and run the whole pipeline (`?parse=false` to only store it) |
 | `POST /api/plans/demo` | Create the built-in sample apartment |
@@ -242,6 +243,7 @@ docker compose exec backend python scripts/export_fixtures.py --examples /exampl
 
 ## Production
 
+- Tokens last a day (`JWT_EXPIRE_MINUTES`) and end when their user logs out.
 - `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`: no published ports, Traefik
   labels for `APP_DOMAIN`, seed off, and `APP_ENV=production`. `JWT_SECRET` and `POSTGRES_PASSWORD` are
   required (see the root `.env.example`).

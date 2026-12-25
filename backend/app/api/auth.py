@@ -1,15 +1,17 @@
-"""Accounts: register, login (JSON or OAuth2 form for Swagger's Authorize button), me."""
+"""Accounts: register, login (JSON or OAuth2 form for Swagger's Authorize button), logout, me."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import CurrentUser, SessionDep, SettingsDep, rate_limited
+from app.api.deps import CurrentToken, CurrentUser, SessionDep, SettingsDep, rate_limited
 from app.api.errors import ApiError
-from app.models import User
+from app.models import RevokedToken, User
 from app.schemas.api import Credentials, TokenResponse, UserOut
 from app.services.auth import create_access_token, hash_password, verify_password
 
@@ -58,6 +60,16 @@ async def token(
 ) -> TokenResponse:
     """OAuth2 password flow (form-encoded); used by the Swagger UI 'Authorize' button."""
     return _token_response(await _authenticate(session, form.username, form.password), settings)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(token: CurrentToken, session: SessionDep) -> None:
+    """End this login: its token stops working at once, on every copy of it. The account's other logins go on (the
+    demo account is shared)."""
+    await session.execute(delete(RevokedToken).where(RevokedToken.expires_at < datetime.now(UTC)))
+    revoked = insert(RevokedToken).values(id=token.id, expires_at=token.expires_at)
+    await session.execute(revoked.on_conflict_do_nothing())
+    await session.commit()
 
 
 @router.get("/me", response_model=UserOut)

@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import ApiError
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.models import User
-from app.services.auth import InvalidToken, decode_access_token
+from app.models import RevokedToken, User
+from app.services.auth import AccessToken, InvalidToken, decode_access_token
 from app.services.rate_limit import HOUR_S, WINDOW_S, limiter, visitor
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
@@ -20,16 +20,26 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
-async def get_current_user(
+async def get_token(
     session: SessionDep, settings: SettingsDep, token: Annotated[str | None, Depends(oauth2_scheme)]
-) -> User:
+) -> AccessToken:
+    """The request's access token: signed by us, not expired and not logged out."""
     if not token:
         raise ApiError(401, "not_authenticated", "Log in and send 'Authorization: Bearer <token>'.")
     try:
-        user_id = decode_access_token(token, settings)
+        access = decode_access_token(token, settings)
     except InvalidToken as exc:
         raise ApiError(401, "invalid_token", "The access token is invalid or expired.") from exc
-    user = await session.get(User, user_id)
+    if await session.get(RevokedToken, access.id) is not None:
+        raise ApiError(401, "invalid_token", "This login has ended. Log in again.")
+    return access
+
+
+CurrentToken = Annotated[AccessToken, Depends(get_token)]
+
+
+async def get_current_user(session: SessionDep, token: CurrentToken) -> User:
+    user = await session.get(User, token.user_id)
     if user is None:
         raise ApiError(401, "invalid_token", "The account for this token no longer exists.")
     return user

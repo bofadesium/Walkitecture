@@ -26,7 +26,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D4 | LLM in ingestion | Rules first, LLM only for what rules cannot decide, and LLM output is always data validated by code. **Runs automatically on every upload, before the 3D model is built:** (1) classify layers/blocks from the drawing JSON inventory into parse options (§4.2); (2) category of unidentified furniture blocks; (3) one review pass: allowlisted patches for suspects + a decision per guardrail finding (§4.3, §4.4) | Raw drawings have thousands of entities — too big and noisy for an LLM to fix geometry directly. Names, counts, and sizes are small and are where an LLM adds most | LLM rewriting raw entity JSON; LLM placing geometry |
 | D5 | Units & heights | **Meters.** All walls 10 ft = **3.048 m**; doors 0 → 7 ft (**2.134 m**); windows 2.5 → 6.5 ft (**0.762 → 1.981 m**) | Existing schema is metric; the UI can display feet | Storing feet |
 | D6 | Furniture placement | **Rule-based:** match block → GLB by name (then footprint), size it from the drawing, align it to the INSERT's own axes, and turn its **back to the wall it stands against**; free-standing items face away from the nearest wall; **chairs near a table/desk face it**. LLM only names unknown blocks | DWG blocks have no shared "front" convention, so the wall rule is more reliable than trusting block rotation alone; rotation still gives the axes | Trusting the INSERT rotation as the facing; LLM placing furniture |
-| D7 | Auth | **Username + password** (argon2id), **JWT bearer** tokens (HS256, 7 days, `JWT_SECRET`), `plans.owner_id` FK; every plan route scoped to the caller | Simple for a SPA; implemented | Session cookies (needs CSRF) |
+| D7 | Auth | **Username + password** (argon2id), **JWT bearer** tokens (HS256, one day, ended by logging out, `JWT_SECRET`), `plans.owner_id` FK; every plan route scoped to the caller | Simple for a SPA; implemented | Session cookies (needs CSRF) |
 | D8 | Hosting | **One app container** (FastAPI serves `/api/*` *and* the built SPA) + one PostgreSQL container, behind the VPS's existing **Traefik** on `walkitecture.severyn.xyz` | Same origin ⇒ no CORS, one image, one Traefik router | Separate frontend container (Nginx/Vite) |
 | D9 | LLM provider | **OpenAI** (`OPENAI_MODEL`, default `gpt-5-mini`), structured outputs, rule-based fallback when no key | Implemented in `interpreter.py` and `furniture_llm.py` | Switching providers mid-hackathon |
 | D10 | Where edits execute | **Server-authoritative.** Frontend sends an allowlisted edit command; backend validates, applies, stores an undo snapshot, and returns `{model, babylon, affectedIds, version}` | One validation path for sliders, chat, and LLM review; persistent undo | Client-side edits |
@@ -373,7 +373,7 @@ backend/app/
   config.py               settings: DB, JWT, seed, LibreDWG, OpenAI, layer patterns, height defaults
   db.py, models.py        async engine; users, plans, plan_edits
   api/
-    auth.py               register, login, token (Swagger form), me
+    auth.py               register, login, token (Swagger form), logout, me
     deps.py               SessionDep, SettingsDep, CurrentUser, the limits per visitor
     body_limit.py         refuses oversized requests before they are read
     plans.py              upload, demo, list/get/delete, parse, drawing, scene, file
@@ -415,6 +415,7 @@ another user is treated as not found.
 | --- | --- | --- |
 | `POST /api/auth/register` · `POST /api/auth/login` | `{username, password}` → `{accessToken, tokenType, expiresIn, user}` | done |
 | `POST /api/auth/token` · `GET /api/auth/me` | OAuth2 form login (Swagger "Authorize") · current user | done |
+| `POST /api/auth/logout` | End this login on the server; the account's other logins go on | done |
 | `GET /api/health` | DB status, `dwg2dxf` availability, active interpreter (public) | done |
 | `POST /api/plans` | Upload `.dwg` (or `.dxf`); returns `status=processing` and processes it in the background (`?parse=false` to only store) | done |
 | `POST /api/plans/{id}/process` | Process again from scratch like an upload (Retry); `409 plan_processing` while running | done |
@@ -439,7 +440,9 @@ furniture rule (§4.4) is enforced on its result. Edit responses include `affect
 
 - Usernames 3–64 chars (`[A-Za-z0-9_.@-]`), stored lower-case; passwords 8–128 chars, hashed with argon2id. Login
   verifies against a dummy hash for unknown users so timing doesn't reveal which accounts exist.
-- JWT HS256, claims `sub` (user id), `iat`, `exp` (default 7 days, `JWT_EXPIRE_MINUTES`), no refresh tokens.
+- JWT HS256, claims `sub` (user id), `jti` (the token's own id), `iat`, `exp` (default one day, `JWT_EXPIRE_MINUTES`),
+  no refresh tokens. Logging out stores the `jti` in `revoked_tokens` until the token would have expired, and every
+  request checks it. It ends that one login, not the account's others: the demo account is shared.
   Without `JWT_SECRET` the backend uses a random per-process secret, so tokens die on restart. **Production must set
   it.**
 - `CurrentUser` dependency in `api/deps.py`; `plan_store.get_plan(session, plan_id, owner_id)` enforces ownership.
@@ -487,6 +490,10 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    revoked_tokens {
+        uuid id PK "the token's jti"
+        timestamptz expires_at
+    }
     plan_edits {
         bigint id PK
         uuid plan_id FK
@@ -502,7 +509,7 @@ erDiagram
 
 Migrations (Alembic, run on container start): `0001_initial`, `0002_users_drawing_scene` (users, `plans.owner_id`,
 `drawing`, `scene`), `0003_processing_checks` (`plans.stage`, `parse_options`, `report`). Plans created before 0002
-have no owner and are invisible. New migrations continue from `0003_processing_checks`; if two PRs add one in parallel, the second adds an `alembic merge heads` revision.
+have no owner and are invisible. `0004_revoked_tokens` adds logged-out tokens. New migrations continue from it; if two PRs add one in parallel, the second adds an `alembic merge heads` revision.
 `plan_edits.source` values: `api | ui | openai | rules | review`.
 
 ## 9. Deployment

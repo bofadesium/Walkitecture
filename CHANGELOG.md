@@ -2,6 +2,69 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Pick a door: the page to choose a mode
+
+- **`/play` is a floor plan** with a room for each mode, and you are the yellow dot in the hall. Point at a room and its door
+  opens, its light goes on and you walk over; click and you walk in. Leave a mode and you come out of its door.
+- **Every room shows what is in it:** the three jobs, with a red stamp on those you have done, a piece of the drawing
+  template, and the presets. Each of them opens directly.
+- **On a phone** the hall runs down the side, and scrolling walks you down it. The keyboard works too, and with less motion
+  asked for, the page opens at once.
+- The same plan is on the **front page** under "Pick a door". The site's header, the sample viewer and "Your plans" link to it.
+- New test: `npm run e2e:play -- <url> modes`.
+
+## 2026-12-25 — Demo mode: presets that walk themselves
+
+- **Demo mode** (`/play/demo`): sit back and watch. Four presets play one after the other: a family house, a country cabin,
+  an office and a dollhouse. What you are building in creative mode is a fifth one, "Your plan". No account needed.
+- **From drawing to building.** Every tour begins with the plan on blue paper. The walls stand up exactly where they are
+  drawn, the view flies down to the front garden while the roof comes on, and then it walks in and looks around the best
+  rooms, with each room's name and size at the bottom and the map filling in as in story mode.
+- **The dollhouse** is the cabin as a model that turns while its walls, patterns, floor and roof change.
+- **Yours at any moment:** Space pauses, W (or any walking key) and "Walk it yourself" take over where the tour is, "Go on
+  with the tour" shows the rooms you haven't seen, and "Open in creative mode" opens the plan for building. Entering a
+  headset takes over too. When a device asks for less motion, nothing flies and the tour waits for you to press Play.
+- **Tours are worked out, not recorded**, so they work for any plan: they pick the rooms worth seeing, the shortest way
+  through them and where to stand to see the most of each. See `frontend/src/play/demo/tour.ts`.
+- The family house got windows to the street, and the office desks, chairs, wide windows and a glass front, here and in
+  creative mode. Story mode keeps the drawings as they are, because its jobs are about them.
+- New tests: `npm test` checks for four plans that tours walk through open doors and no walls, at walking speed, and end in
+  every room they show; `npm run e2e:play -- <url> demo` checks pausing, taking over, going on and the phone layout.
+
+## 2026-12-25 — Creative mode: build a plan and walk through it
+
+- **Creative mode** (`/play/creative`): begin with an empty room, an empty flat, a cabin, a family house or an office, then
+  put up walls, hang doors and windows and furnish the rooms. No account needed. The plan is kept in this browser, and
+  undo goes all the way back.
+- **Everything comes off a drawing template:** a sheet of green plastic with plan symbols cut out of it, all at a true
+  1:100, sorted by room. Click a symbol and then the plan, or drag it there. What is in the plan already can be dragged
+  too, walls included: the rooms on both sides follow, and furniture in the way is pushed along.
+- **Things go where they belong.** Beds, sofas and cupboards turn their backs to the nearest wall, chairs face the
+  table, doors slide along the wall to where there is room. What can't be built says why: a wall across a window, a
+  sofa in front of a door.
+- **Rooms are named by what is in them.** Put a bed in a room and it is the bedroom. The sizes follow every change.
+- **Build while you walk.** T walks through the plan, Q gets the template, the crosshair puts things down. R turns, Del
+  removes, 1 to 9 pick from the template, Shift-click puts down several. On phones: tap the symbol, tap the place.
+- **For every plan in the viewer:** the names in the rooms get smaller as you come close, so the first one no longer
+  fills the view. Changes to furniture no longer rebuild the roof and the garden (100 ms less per change).
+- How it works: `frontend/src/play/plans/build.ts` makes the 3D scene in the browser; a test checks that it comes out the
+  same as the backend's for all six sample plans. The rules for where things go are in `play/creative/fit.ts`.
+- New tests: `npm test` covers building, fitting, moving walls and naming rooms; `npm run e2e:play -- <url> creative`
+  builds a room with the mouse, while walking and with a finger.
+
+## 2026-12-25 — Story mode: three plans to walk and sign off
+
+- **Story mode** (`/play/story`): you are new at a small architecture studio. Ines draws the plans, you walk them before
+  anybody builds them, and at the end you approve each one or send it back. Three jobs on the sample plans, no account needed:
+  "The bigger bedroom", "Monday, nine o'clock" and "A house for five". You find rooms, count, judge lengths by eye on a ruler,
+  run a fire drill and look for what is wrong with the plan. Wrong answers never block; they become corrections in red.
+- **The map fills in as you walk.** The plan starts in pencil and turns to ink in every room you have been in, with your way as
+  a dotted line. "Show the way" (G) lays the same dots on the floor in 3D, through doors and around furniture.
+- In a headset the same words and questions hang on a board in front of you; the trigger picks an answer.
+- For pages that put their own panels over the view, the viewer now takes `overlay`, `look` (without touching the person's
+  remembered choices) and `roomSizes`. It can also show a trail on the floor and tell where someone stands.
+- New test without a backend: `npm run e2e:play -- <url>` plays all three jobs from start to stamp.
+
 ## 2026-12-24 — Wood or plaster walls, patterns, tile or plank floors, floor dividers and a real roof
 
 - **New menus in the viewer's panel** (in the **Menu** on phones): **Walls** (plaster or wood), **Wall pattern** (none, stripes,

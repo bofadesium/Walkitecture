@@ -21,7 +21,8 @@ import { Cameras, type Rect, type ViewMode } from "./cameras";
 import { boxObjectId, createBox, MAP_END, SCENERY } from "./load/boxes";
 import { Doors } from "./load/doors";
 import { FurnitureLibrary } from "./load/furniture";
-import { RoomLabels } from "./load/labels";
+import { Ghost } from "./ghost";
+import { RoomLabels, type ShownSizes } from "./load/labels";
 import { Materials } from "./load/materials";
 import { Shell } from "./load/shell";
 import { Surroundings } from "./surroundings";
@@ -30,6 +31,7 @@ import type { BabylonSceneSpec, MeshMeta, StartView } from "./types";
 import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
 import type { RoomSize } from "./roomSizes";
 import { WalkSounds } from "./sound";
+import { FloorTrail } from "./trail";
 import { toggleUnits, type Units } from "./units";
 import { type XrHost, XrSession } from "./xr";
 
@@ -44,6 +46,7 @@ const PASSTHROUGH = new Color4(0, 0, 0, 0); // mixed reality: the headset's came
 const FELL_BELOW = -2; // m: a walker this far under the floor is put back at the spawn point
 const OUT_OF_MAP = 0.5; // m beyond the map's boundary walls, likewise
 const DOOR_REACH = 2.5; // m: a door this close under the crosshair can be opened with E
+const AIM_REACH = 14; // m: how far away something can be put in first person
 const FOCUS_EVERY = 6; // frames between door-focus checks
 const UNSTICK_EVERY = 2; // frames between checks for colliders overlapping the walker
 /** m a collider must reach into the walker's body before it is let go: it trapped the walker (a door swung shut
@@ -59,6 +62,30 @@ export interface DoorFocus {
   id: string;
   open: boolean;
 }
+/** What a plan looks like and what is around it. */
+export interface Look {
+  finishes: Partial<Finishes>;
+  /** A SURROUNDINGS id. */
+  surroundings: string;
+}
+
+/** What someone points at in the plan (scene [x, z]). */
+export interface Aim {
+  /** The spot on the floor, or in first person the first thing on the way there. */
+  spot: [number, number];
+  /** Likewise at the height of the wall tops, which is what one points at when drawing walls from above. */
+  onWalls: [number, number];
+  /** The plan is seen from above. */
+  above?: boolean;
+}
+
+/** Where someone stands in the plan (scene x, z) and the way they face (radians, clockwise from +z). */
+export interface Standing {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
 /** Pick targets that are "the building" rather than an editable object. */
 const NOT_SELECTABLE = new Set(["floor", "ceiling"]);
 
@@ -116,7 +143,7 @@ export class Viewer {
   /** Floor, ceiling, roof and floor dividers (see load/shell.ts). */
   readonly shell: Shell;
   /** What the walls, floors and roof look like; remembered. */
-  private look: Finishes = loadFinishes();
+  private look: Finishes;
   private footprint: Footprint | null = null;
   private readonly furniture: FurnitureLibrary;
   private readonly doors: Doors;
@@ -133,8 +160,17 @@ export class Viewer {
   private readonly ghosts = new Set<AbstractMesh>();
   /** Called when the walker's height changes (height setting, H in the headset). */
   onHeightChange: ((height: number | null) => void) | null = null;
+  /** Called when the view changes between walking and from above. */
+  onModeChange: ((mode: ViewMode) => void) | null = null;
   /** Called when the door under the crosshair changes (or opens/closes). */
   onDoorFocus: ((focus: DoorFocus | null) => void) | null = null;
+  /** The dotted line on the floor that shows the way. */
+  readonly trail: FloorTrail;
+  /** What someone holds or points at while they build (creative mode). */
+  readonly ghost: Ghost;
+  /** Seen from above, walls are cut below their tops at doors and windows, as on a floor plan. */
+  cutWalls = false;
+  private isDriven = false;
   private readonly highlight: HighlightLayer;
   private readonly selectionMaterial: StandardMaterial;
   private spec: BabylonSceneSpec | null = null;
@@ -144,7 +180,12 @@ export class Viewer {
     this.cameras.frame();
   };
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `fixedLook`: how the plan looks at first, instead of the person's own remembered choices, which stay untouched. */
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly fixedLook: Look | null = null,
+  ) {
+    this.look = { ...loadFinishes(), ...fixedLook?.finishes };
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
     const scene = new Scene(this.engine);
     scene.clearColor = SKY;
@@ -172,12 +213,15 @@ export class Viewer {
     this.furniture = new FurnitureLibrary(scene);
     this.doors = new Doors(scene);
     // Selecting something redraws the scene for its outline: without the neighborhood, which it never needs.
-    this.surroundings = new Surroundings(scene, (meshes) => {
+    const exclude = (meshes: Mesh[]) => {
       for (const mesh of meshes) {
         this.highlight.addExcludedMesh(mesh);
         mesh.onDisposeObservable.addOnce(() => this.highlight.removeExcludedMesh(mesh));
       }
-    });
+    };
+    this.surroundings = new Surroundings(scene, exclude, fixedLook?.surroundings);
+    this.trail = new FloorTrail(scene);
+    this.ghost = new Ghost(scene, this.furniture);
     this.xr = new XrSession(this.xrHost());
     this.xr.onToggleUnits = toggleUnits;
     this.labels = new RoomLabels(scene, () => {
@@ -239,13 +283,16 @@ export class Viewer {
       this.load(spec, { keepCamera: true });
       return;
     }
-    const footprint = new Footprint(spec);
-    if (!sameOutline(footprint, this.footprint!)) {
+    const affected = new Set(affectedIds);
+    // Furniture alone leaves the building as it is.
+    const pieces = new Set([...spec.furniture, ...this.spec.furniture].map(({ id }) => id));
+    const building = affectedIds.some((id) => !pieces.has(id));
+    const footprint = building ? new Footprint(spec) : this.footprint!;
+    if (building && !sameOutline(footprint, this.footprint!)) {
       // The building got another shape: which wall faces are indoors, the floor and the roof all follow.
       this.load(spec, { keepCamera: true });
       return;
     }
-    const affected = new Set(affectedIds);
     // Openings belong to walls: rebuild the whole wall an affected opening sits in.
     for (const opening of [...spec.openings, ...this.spec.openings]) {
       if (affected.has(opening.id)) affected.add(opening.wallId);
@@ -254,7 +301,7 @@ export class Viewer {
     if (JSON.stringify(spec.mapBounds) !== JSON.stringify(this.spec.mapBounds)) affected.add("building");
     for (const id of affected) this.registry.dispose(id);
     this.spec = spec;
-    this.buildShell(spec, footprint);
+    if (building) this.buildShell(spec, footprint);
     for (const box of spec.meshes) {
       if (affected.has(boxObjectId(box))) createBox(this.scene, box, spec, this.materials, footprint, this.registry);
     }
@@ -266,9 +313,9 @@ export class Viewer {
     this.select(this.selectedId);
   }
 
-  /** Names the rooms in the plan, with their length, width and height; call again after an edit or a change of units. */
-  setRooms(rooms: RoomSize[], units: Units): void {
-    this.labels.show(rooms, units);
+  /** Names the rooms in the plan and writes their sizes under the names; call again after an edit or a change of units. */
+  setRooms(rooms: RoomSize[], units: Units, sizes: ShownSizes = "all"): void {
+    this.labels.show(rooms, units, sizes);
   }
 
   /** Lays a strip on the floor where rooms meet without a wall; call again after an edit. */
@@ -280,11 +327,11 @@ export class Viewer {
     return this.look;
   }
 
-  /** Changes what the walls, floors or roof look like; remembered for next time. */
+  /** Changes what the walls, floors or roof look like; remembered for next time (unless the look is fixed). */
   setFinishes(change: Partial<Finishes>): void {
     const roof = this.look.roof;
     this.look = { ...this.look, ...change };
-    saveFinishes(this.look);
+    if (!this.fixedLook) saveFinishes(this.look);
     this.materials.setFinishes(this.look);
     if (this.spec && this.footprint && this.look.roof !== roof) this.buildShell(this.spec, this.footprint);
     this.syncMode();
@@ -308,6 +355,65 @@ export class Viewer {
     const meta = hit?.pickedMesh?.metadata as MeshMeta | undefined;
     if (!meta || NOT_SELECTABLE.has(meta.objectId) || NOT_SELECTABLE.has(meta.kind) || SCENERY.has(meta.kind)) return null;
     return meta;
+  }
+
+  /** What is pointed at under the crosshair or the pointer; null when that is the sky or far away. */
+  aim(x?: number, y?: number): Aim | null {
+    const canvas = this.engine.getRenderingCanvas()!;
+    const [px, py] = [x ?? canvas.clientWidth / 2, y ?? canvas.clientHeight / 2];
+    const ray = this.scene.createPickingRay(px, py, null, this.scene.activeCamera);
+    const at = (height: number): [number, number] | null => {
+      const along = (height - ray.origin.y) / ray.direction.y;
+      return along > 0 && Number.isFinite(along) ? [ray.origin.x + ray.direction.x * along, ray.origin.z + ray.direction.z * along] : null;
+    };
+    const spot = at(0);
+    if (this.cameras.mode === "top-down") {
+      const onWalls = at(this.spec?.wallHeight ?? 0) ?? spot;
+      return spot && onWalls ? { spot, onWalls, above: true } : null;
+    }
+    const hit = this.scene.pickWithRay(new Ray(ray.origin, ray.direction, AIM_REACH), (mesh) => mesh.isPickable && mesh.isVisible && !!mesh.metadata);
+    const found: [number, number] | null = hit?.pickedPoint
+      ? // On this side of a wall's face, so that things go on the side one looks from.
+        [hit.pickedPoint.x - ray.direction.x * 0.02, hit.pickedPoint.z - ray.direction.z * 0.02]
+      : spot && Math.hypot(spot[0] - ray.origin.x, spot[1] - ray.origin.z) < AIM_REACH ? spot : null;
+    return found && { spot: found, onWalls: found };
+  }
+
+  /** Where the person walks, on the desktop or in a headset; null while they look at the plan from above. */
+  get standing(): Standing | null {
+    if (this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return null;
+    const { position } = this.body;
+    const ahead = this.body.getDirection(Vector3.Forward());
+    return { x: position.x, z: position.z, yaw: Math.atan2(ahead.x, ahead.z) };
+  }
+
+  /** While something else moves the walker (a tour), the keyboard, mouse and touch don't, and nothing is in its way. */
+  get driven(): boolean {
+    return this.isDriven;
+  }
+
+  set driven(on: boolean) {
+    if (on === this.isDriven) return;
+    this.isDriven = on;
+    const { walker } = this.cameras;
+    walker.checkCollisions = walker.applyGravity = !on;
+    walker.cameraDirection.setAll(0);
+    walker.cameraRotation.setAll(0);
+    if (this.cameras.mode !== "first-person") return;
+    if (on) walker.detachControl();
+    else walker.attachControl(this.engine.getRenderingCanvas()!, true);
+  }
+
+  /** Loads the pictures of all walls and floors, so that changing them shows at once. */
+  loadFinishes(): void {
+    this.materials.loadAll();
+  }
+
+  /** Puts the walker somewhere, looking somewhere: for whatever drives it (`driven`). */
+  pose({ x, y, z, yaw, pitch }: { x: number; y: number; z: number; yaw: number; pitch: number }): void {
+    const { walker } = this.cameras;
+    walker.position.set(x, y, z);
+    walker.rotation.set(pitch, yaw, 0);
   }
 
   /** Highlights every mesh of one object (wall, opening, furniture); null clears the selection. */
@@ -404,7 +510,7 @@ export class Viewer {
   /** First person: the nearest thing under the crosshair; a door within reach gets the "Press E" hint. */
   private updateDoorFocus(): void {
     let focus: DoorFocus | null = null;
-    if (this.cameras.mode === "first-person" && this.spec) {
+    if (this.cameras.mode === "first-person" && this.spec && !this.isDriven) {
       const camera = this.body;
       const ray = new Ray(camera.position.clone(), camera.getDirection(Vector3.Forward()), DOOR_REACH);
       const target = (mesh: AbstractMesh) => {
@@ -434,14 +540,16 @@ export class Viewer {
   }
 
   setMode(mode: ViewMode): void {
+    const changed = mode !== this.cameras.mode;
     this.cameras.setMode(mode);
+    if (this.isDriven) this.cameras.walker.detachControl();
     this.syncMode();
+    if (changed) this.onModeChange?.(mode);
   }
 
   toggleMode(): ViewMode {
-    const mode = this.cameras.toggle();
-    this.syncMode();
-    return mode;
+    this.setMode(this.cameras.mode === "first-person" ? "top-down" : "first-person");
+    return this.cameras.mode;
   }
 
   /**
@@ -485,6 +593,7 @@ export class Viewer {
     for (const mesh of this.scene.meshes) {
       const kind = (mesh.metadata as MeshMeta | undefined)?.kind;
       if (kind === "ceiling") mesh.isVisible = firstPerson && !bare;
+      if (kind === "header") mesh.isVisible = firstPerson || !this.cutWalls;
     }
     // The roof would hide the plan from above, unless you ask to see it there.
     this.shell.setRoofVisible(firstPerson ? !bare : this.look.roofFromAbove);
@@ -496,7 +605,8 @@ export class Viewer {
   private footsteps(): void {
     const walking = this.cameras.mode === "first-person" && !this.xr.current?.tabletop;
     const here = walking ? this.body.position : null;
-    if (here && this.lastStep) this.sounds.walked(Math.hypot(here.x - this.lastStep.x, here.z - this.lastStep.z));
+    // Whoever goes up or down is falling or flying.
+    if (here && this.lastStep && Math.abs(here.y - this.lastStep.y) < 0.01) this.sounds.walked(Math.hypot(here.x - this.lastStep.x, here.z - this.lastStep.z));
     this.lastStep = here ? here.clone() : null;
   }
 
@@ -552,7 +662,7 @@ export class Viewer {
     for (const mesh of this.ghosts) {
       if (mesh.isDisposed()) this.ghosts.delete(mesh);
     }
-    if (this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return;
+    if (this.cameras.mode !== "first-person" || this.xr.current?.tabletop || this.isDriven) return;
     const walker = this.body;
     const { ellipsoid, ellipsoidOffset, position } = walker;
     const radius = ellipsoid.x;
@@ -580,7 +690,7 @@ export class Viewer {
   /** Guardrail: whatever happens (a gap in a collider, a glitch), the walker never leaves the map. */
   private keepOnTheMap(): void {
     const spec = this.spec;
-    if (!spec || this.cameras.mode !== "first-person" || this.xr.current?.tabletop) return;
+    if (!spec || this.cameras.mode !== "first-person" || this.xr.current?.tabletop || this.isDriven) return;
     const body = this.body;
     const { position } = body;
     const [x0, , z0] = spec.mapBounds.min;
@@ -609,6 +719,8 @@ export class Viewer {
     this.furniture.dispose();
     this.doors.dispose();
     this.surroundings.dispose();
+    this.trail.dispose();
+    this.ghost.dispose();
     this.shell.dispose();
     this.materials.dispose();
     this.highlight.dispose();

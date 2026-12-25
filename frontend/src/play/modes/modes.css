@@ -1,0 +1,465 @@
+/* The page to pick a mode: a floor plan. The paper shows ink where the walls are, that is, between the rooms. Whoever
+   looks around is the yellow dot in the hall; the room they point at gets its door opened and its light turned on. */
+
+.modes-page {
+  padding: 30px 0 56px;
+}
+
+.modes-page h1 {
+  margin: 0 0 6px;
+  font-size: clamp(2.2rem, 4vw, 3.2rem);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+}
+
+.modes-page .lede,
+.pick .lede {
+  max-width: none;
+}
+
+.modes-page .modes {
+  margin-top: 22px;
+}
+
+.pick {
+  padding: 24px 0 88px;
+}
+
+.pick .section-title {
+  margin: 0 0 6px;
+}
+
+.modes {
+  --outer: 9px;
+  --inner: 6px;
+  --door: 48px;
+  --template: clamp(150px, 21vw, 246px);
+  --floor: #0b3260;
+  position: relative;
+  display: grid;
+  grid-template:
+    "story creative" minmax(222px, auto)
+    "story hall" 98px
+    "story demo" auto
+    / minmax(0, 0.66fr) minmax(0, 1fr);
+  gap: var(--inner);
+  padding: var(--outer);
+  background: var(--ink);
+}
+
+/* ---- Rooms ---------------------------------------------------------------------------------- */
+
+.mode-room {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 24px 28px 28px;
+  background: var(--floor);
+  transition: background-color 0.3s;
+}
+
+.mode-room[data-lit] {
+  background: #1a5596;
+}
+
+.mode-room[data-mode="story"] {
+  grid-area: story;
+}
+
+.mode-room[data-mode="creative"] {
+  grid-area: creative;
+}
+
+.mode-room[data-mode="demo"] {
+  grid-area: demo;
+}
+
+/* A window in the outer wall: the drawing's thin lines. */
+.mode-room::before {
+  content: "";
+  position: absolute;
+  background: repeating-linear-gradient(var(--window, 0deg), var(--ink) 0 1.5px, var(--floor) 1.5px 3.75px);
+}
+
+.mode-room[data-mode="story"]::before {
+  --window: 90deg;
+  top: 26%;
+  left: calc(-1 * var(--outer));
+  width: var(--outer);
+  height: 34%;
+}
+
+.mode-room[data-mode="creative"]::before {
+  top: calc(-1 * var(--outer));
+  left: 12%;
+  width: 46%;
+  height: var(--outer);
+}
+
+.mode-room[data-mode="demo"]::before {
+  bottom: calc(-1 * var(--outer));
+  left: 38%;
+  width: 34%;
+  height: var(--outer);
+}
+
+.mode-room h2,
+.mode-room h3 {
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.mode-room p {
+  margin: -6px 0 0;
+  max-width: 23em;
+  color: var(--ink-soft);
+  font-size: 1.06rem;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.mode-room[data-mode="creative"] p {
+  max-width: min(19.5em, 100% - var(--template) - 8px);
+}
+
+.mode-room[data-lit] p {
+  color: #d3e2f5;
+}
+
+.mode-list {
+  position: relative;
+  z-index: 1; /* over the link that fills the room */
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mode-list li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+}
+
+.mode-list a {
+  color: var(--ink);
+  font-size: 1.06rem;
+  text-decoration-color: var(--line-faint);
+  text-underline-offset: 5px;
+}
+
+.mode-list a:hover {
+  text-decoration-color: var(--ink);
+}
+
+/* The way into the room is as large as the room. */
+.modes .mode-go {
+  margin-top: auto;
+  border-color: var(--line);
+}
+
+.modes .mode-go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.mode-room[data-lit] .mode-go {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--blueprint-deep);
+}
+
+.modes .mode-go:focus-visible {
+  outline: none;
+}
+
+.modes .mode-go:focus-visible::after {
+  outline: 2px solid var(--walk);
+  outline-offset: -6px;
+}
+
+.mode-room[data-mode="demo"] .mode-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+  max-width: calc(100% - 186px); /* beside the sofa */
+}
+
+.mode-template {
+  position: absolute;
+  top: 26px;
+  right: 30px;
+  width: var(--template);
+  height: auto;
+  transform: rotate(-2.5deg);
+}
+
+.template-ruler {
+  fill: none;
+  stroke: var(--print);
+  stroke-width: 1;
+}
+
+/* Along the walls, in the corner of the room. */
+.mode-furniture {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: 100%;
+  height: auto;
+  opacity: 0.42;
+  transition: opacity 0.3s;
+}
+
+.mode-furniture path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.1;
+  vector-effect: non-scaling-stroke;
+}
+
+.mode-room[data-lit] .mode-furniture {
+  opacity: 0.8;
+}
+
+/* ---- The hall and its doors ------------------------------------------------------------------ */
+
+.mode-hall {
+  grid-area: hall;
+  position: relative;
+  background: var(--floor);
+}
+
+/* A square in the room that the door opens into, with the wall and the hole in it above; turned for the other walls. */
+.mode-door {
+  grid-area: hall;
+  position: relative;
+  z-index: 1;
+  width: var(--door);
+  height: var(--door);
+  pointer-events: none;
+}
+
+.mode-door[data-to="story"] {
+  justify-self: start;
+  align-self: center;
+  margin-left: calc(-1 * var(--door) - var(--inner));
+  transform: rotate(90deg);
+}
+
+.mode-door[data-to="creative"] {
+  justify-self: start;
+  align-self: start;
+  margin: calc(-1 * var(--door) - var(--inner)) 0 0 44%;
+  transform: rotate(180deg);
+}
+
+.mode-door[data-to="demo"] {
+  justify-self: start;
+  align-self: end;
+  margin: 0 0 calc(-1 * var(--door) - var(--inner)) 58%;
+}
+
+.mode-door.entrance {
+  position: absolute;
+  top: calc(50% - var(--door) / 2);
+  right: 0;
+  transform: rotate(90deg);
+}
+
+.mode-gap {
+  position: absolute;
+  inset: calc(-1 * var(--inner)) 0 auto;
+  height: var(--inner);
+  background: var(--floor);
+}
+
+.mode-door.entrance .mode-gap {
+  inset-block-start: calc(-1 * var(--outer));
+  height: var(--outer);
+}
+
+.mode-leaf {
+  position: absolute;
+  top: calc(var(--inner) / -2 - 1.5px);
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--ink);
+  transform-origin: 1.5px 50%;
+  transition: transform 0.38s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.mode-door[data-open] .mode-leaf {
+  transform: rotate(90deg);
+}
+
+.mode-swing {
+  position: absolute;
+  inset: 0;
+  border: 1px solid transparent;
+  border-right-color: var(--line);
+  border-bottom-color: var(--line);
+  border-bottom-right-radius: 100%;
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+
+.mode-door[data-open] .mode-swing {
+  opacity: 1;
+}
+
+/* ---- Whoever looks around ------------------------------------------------------------------- */
+
+.mode-walk {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.mode-walker {
+  position: absolute;
+  top: -50px;
+  left: -50px;
+  width: 100px;
+  height: 100px;
+  overflow: visible;
+  transition: transform 0.38s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.mode-walker .pd-fov {
+  transition: transform 0.3s;
+}
+
+.mode-way {
+  position: absolute;
+  height: 0;
+  border-top: 2px dotted var(--walk);
+  opacity: 0.7;
+  transform-origin: 0 0;
+  transition:
+    width 0.38s cubic-bezier(0.3, 0, 0.2, 1),
+    transform 0.38s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.mode-here {
+  position: absolute;
+  margin-top: 15px;
+  transform: translateX(-50%);
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+}
+
+/* ---- Phones: the hall runs down the side, and the rooms lie one below the other --------------- */
+
+@media (max-width: 760px) {
+  .modes {
+    --outer: 7px;
+    --inner: 5px;
+    --door: 40px;
+    --template: 246px;
+    grid-template:
+      "hall story" auto
+      "hall creative" auto
+      "hall demo" auto
+      / 48px minmax(0, 1fr);
+  }
+
+  .mode-room {
+    gap: 12px;
+    padding: 16px 16px 22px 20px;
+  }
+
+  .mode-room[data-mode]::before {
+    --window: 90deg;
+    inset: 30% calc(-1 * var(--outer)) auto auto;
+    width: var(--outer);
+    height: 38%;
+  }
+
+  /* Beside its door. */
+  .mode-room h2,
+  .mode-room h3 {
+    display: flex;
+    align-items: center;
+    min-height: var(--door);
+    margin-left: 32px;
+    font-size: clamp(1.3rem, 6.4vw, 1.55rem);
+  }
+
+  .mode-room p,
+  .mode-room[data-mode="creative"] p {
+    margin-top: -2px;
+    max-width: none;
+  }
+
+  .mode-list li,
+  .modes .mode-go {
+    min-height: 44px;
+  }
+
+  .mode-room[data-mode="demo"] .mode-list {
+    max-width: none;
+  }
+
+  .mode-template {
+    position: static;
+    max-width: 100%;
+    margin: 4px 0 8px;
+  }
+
+  .mode-furniture,
+  .mode-here {
+    display: none;
+  }
+
+  .mode-door[data-to] {
+    justify-self: start;
+    align-self: start;
+    margin: 16px 0 0;
+    transform: rotate(-90deg);
+  }
+
+  .mode-door[data-to="story"] {
+    grid-area: story;
+  }
+
+  .mode-door[data-to="creative"] {
+    grid-area: creative;
+  }
+
+  .mode-door[data-to="demo"] {
+    grid-area: demo;
+  }
+
+  .mode-door.entrance {
+    top: 0;
+    right: calc(50% - var(--door) / 2);
+    transform: none;
+  }
+
+  .pick {
+    padding-bottom: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-room,
+  .mode-furniture,
+  .mode-leaf,
+  .mode-swing,
+  .mode-walker,
+  .mode-walker .pd-fov,
+  .mode-way {
+    transition: none;
+  }
+}

@@ -42,13 +42,16 @@ export class Shell {
     };
     // The edges stay under the outer walls, which are at least twice as thick as a cell.
     this.add(this.parts, level(footprint.shrink(footprint.inside, 1), 0, 1), "floor", "floor", this.materials.get("floor", spec));
-    this.add(this.parts, level(footprint.shrink(footprint.covered, 1), spec.wallHeight, -1), "ceiling", "ceiling", this.materials.get("ceiling", spec));
+    const covered = spec.meshes.some(({ wallId }) => wallId); // with no wall left, nothing holds up a ceiling
+    if (covered) {
+      this.add(this.parts, level(footprint.shrink(footprint.covered, 1), spec.wallHeight, -1), "ceiling", "ceiling", this.materials.get("ceiling", spec));
+    }
     const [[x0, , z0], [x1, , z1]] = [spec.bounds.min, spec.bounds.max];
     const paving = new Faces();
     paving.add([[x0, PAVING_Y, z0], [x1, PAVING_Y, z0], [x1, PAVING_Y, z1], [x0, PAVING_Y, z1]], [0, 1, 0]);
     this.add(this.parts, paving, "paving", "floor", this.materials.forShell("paving"));
 
-    const { faces, solids } = buildRoof(footprint, roof, spec.wallHeight);
+    const { faces, solids } = covered ? buildRoof(footprint, roof, spec.wallHeight) : { faces: [], solids: [] };
     this.roofSolids = solids;
     const byPart = new Map<RoofPart, Faces>();
     for (const { part, corners, normal } of faces) {
@@ -87,6 +90,16 @@ export class Shell {
 
   setRoofVisible(visible: boolean): void {
     for (const mesh of this.roof) mesh.isVisible = visible;
+  }
+
+  /** Lifts the roof, and the ceiling with it, off the walls (m). */
+  lift(by: number): void {
+    const ceiling = this.parts.filter(({ metadata }) => (metadata as MeshMeta).kind === "ceiling");
+    for (const mesh of [...ceiling, ...this.roof]) {
+      if (mesh.position.y === by) continue;
+      mesh.position.y = by;
+      mesh.freezeWorldMatrix();
+    }
   }
 
   private add(list: Mesh[], faces: Faces, name: string, kind: string, material: Material): void {

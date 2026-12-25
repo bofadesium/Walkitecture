@@ -8,10 +8,13 @@ const LINE_GAP = 1.3;
 const PADDING_PX = 26;
 /** Walking: height of the room's name (m), and how far above the floor the label starts (over your head). */
 const NAME_M = 0.17;
+const SMALLEST_NAME_M = 0.03;
 const LABEL_BOTTOM = 2.0;
 const BELOW_CEILING = 0.05;
 /** Walking: a label is at most this share of the free floor around it, but never narrower than this (m). */
 const ROOM_SHARE = 0.9;
+/** Walking: up close a label is smaller, so that its name is never higher than this from where one stands (radians). */
+const LARGEST_NAME = 0.036;
 const MIN_WIDTH_M = 0.9;
 /** From above: name height on the screen (CSS px), and the smallest at which the sizes are still readable. */
 const NAME_ON_SCREEN = 15;
@@ -36,13 +39,17 @@ interface Label {
   nameOnly: Panel;
 }
 
+/** Which of a room's sizes are written under its name; `hidden`: not even the name. */
+export type ShownSizes = "all" | "sides" | "none" | "hidden";
+
 /** The lines under a room's name. */
-export function sizeLines(room: RoomSize, units: Units): string[] {
-  const height = `Height ${formatLength(room.height, units)}${room.heightAssumed ? " (assumed)" : ""}`;
-  if (room.length === null || room.width === null) return [height];
+export function sizeLines(room: RoomSize, units: Units, shown: ShownSizes = "all"): string[] {
+  if (shown === "none" || shown === "hidden") return [];
+  const height = shown === "all" ? [`Height ${formatLength(room.height, units)}${room.heightAssumed ? " (assumed)" : ""}`] : [];
+  if (room.length === null || room.width === null) return height;
   const sides = formatSides(room.length, room.width, units);
-  if (room.openTo.length) return [`Open area ${sides}`, height];
-  return [`${room.irregular ? "Up to " : ""}${sides}`, height];
+  if (room.openTo.length) return [`Open area ${sides}`, ...height];
+  return [`${room.irregular ? "Up to " : ""}${sides}`, ...height];
 }
 
 /**
@@ -61,13 +68,14 @@ export class RoomLabels {
     this.observer = scene.onBeforeRenderObservable.add(() => this.layout());
   }
 
-  show(rooms: RoomSize[], units: Units): void {
+  show(rooms: RoomSize[], units: Units, sizes: ShownSizes = "all"): void {
     this.clear();
+    if (sizes === "hidden") return;
     for (const room of rooms) {
       if (room.repeated) continue;
       this.labels.push({
         room,
-        full: this.panel(room, "size", [room.name, ...sizeLines(room, units)]),
+        full: this.panel(room, "size", [room.name, ...sizeLines(room, units, sizes)]),
         nameOnly: this.panel(room, "name", [room.name]),
       });
     }
@@ -77,10 +85,12 @@ export class RoomLabels {
   private layout(): void {
     if (!this.labels.length) return;
     const view = this.view();
+    const eye = this.scene.activeCamera?.globalPosition;
     for (const { room, full, nameOnly } of this.labels) {
       if (view.from === "inside") {
         const widest = Math.max(MIN_WIDTH_M, ROOM_SHARE * (room.space?.around ?? Infinity));
-        const scale = Math.min(NAME_M, widest / full.width);
+        const away = eye ? Math.hypot(room.spot[0] - eye.x, room.spot[1] - eye.z) : Infinity;
+        const scale = Math.min(NAME_M, widest / full.width, Math.max(SMALLEST_NAME_M, away * LARGEST_NAME));
         const middle = Math.min(LABEL_BOTTOM + (full.height * scale) / 2, room.height - BELOW_CEILING - (full.height * scale) / 2);
         place(full, scale, room.spot[0], middle, room.spot[1]);
         nameOnly.mesh.setEnabled(false);

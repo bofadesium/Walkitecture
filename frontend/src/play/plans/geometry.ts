@@ -1,0 +1,46 @@
+import { corners, type Point, type Strip } from "../../viewer/roomSizes.ts";
+
+export function add([x, z]: Point, [dx, dz]: Point, times = 1): Point {
+  return [x + dx * times, z + dz * times];
+}
+
+export function sub([x, z]: Point, [ox, oz]: Point): Point {
+  return [x - ox, z - oz];
+}
+
+export function dot([ax, az]: Point, [bx, bz]: Point): number {
+  return ax * bx + az * bz;
+}
+
+export function distance(a: Point, b: Point): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
+}
+
+export function unit([x, z]: Point): Point {
+  const length = Math.hypot(x, z);
+  return length ? [x / length, z / length] : [1, 0];
+}
+
+/** Turned a quarter to the left (counter-clockwise as seen from above). */
+export function left([x, z]: Point): Point {
+  return [-z, x];
+}
+
+/** Turned by `angle` radians, counter-clockwise as seen from above. */
+export function turn([x, z]: Point, angle: number): Point {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return [x * cos - z * sin, x * sin + z * cos];
+}
+
+/** How deep two rectangles reach into each other (m); 0 or less: apart. */
+export function overlap(a: Strip, b: Strip): number {
+  const [ca, cb] = [corners(a), corners(b)];
+  let depth = Infinity;
+  for (const angle of [a.angle, a.angle + Math.PI / 2, b.angle, b.angle + Math.PI / 2]) {
+    const axis: Point = [Math.cos(angle), Math.sin(angle)];
+    const [pa, pb] = [ca.map((point) => dot(point, axis)), cb.map((point) => dot(point, axis))];
+    depth = Math.min(depth, Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb)));
+    if (depth <= 0) return depth;
+  }
+  return depth;
+}

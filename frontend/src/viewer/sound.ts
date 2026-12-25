@@ -71,6 +71,54 @@ export class WalkSounds {
     }
   }
 
+  /** A plain tone, for the few sounds that have a pitch. */
+  private tone(at: number, freq: number, length: number, level: number, type: OscillatorType): void {
+    const audio = this.audio();
+    if (!audio) return;
+    const { ctx, out } = audio;
+    const source = ctx.createOscillator();
+    source.type = type;
+    source.frequency.value = freq;
+    const gain = ctx.createGain();
+    const start = ctx.currentTime + at;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    source.connect(gain).connect(out);
+    source.start(start);
+    source.stop(start + length + 0.05);
+  }
+
+  /** Something on the list is done: a pencil's tick. */
+  tick(): void {
+    this.burst(0, 3600, 2.5, 0.05, 0.22);
+    this.burst(0.07, 2900, 2, 0.12, 0.3);
+  }
+
+  /** A rubber stamp coming down on a pile of paper on a wooden table. */
+  stamp(): void {
+    this.burst(0, 110, 1, 0.22, 0.95, "lowpass");
+    this.burst(0.005, 900, 1.2, 0.07, 0.4);
+  }
+
+  /** Something is put down on a wooden floor. */
+  putDown(): void {
+    this.burst(0, 170, 1.2, 0.13, 0.5, "lowpass");
+    this.burst(0.004, 1100, 1.5, 0.045, 0.16);
+  }
+
+  /** It can't go there. */
+  refuse(): void {
+    this.tone(0, 196, 0.09, 0.07, "triangle");
+    this.tone(0.1, 165, 0.12, 0.07, "triangle");
+  }
+
+  /** One pulse of a fire alarm: call again for as long as it rings. */
+  alarm(): void {
+    this.tone(0, 880, 0.22, 0.09, "triangle");
+    this.tone(0.26, 660, 0.22, 0.09, "triangle");
+  }
+
   /** Call every frame with the distance walked (m) since the last frame; plays a footstep every stride. */
   walked(meters: number): void {
     if (meters <= 0 || meters > 1) return; // a jump (spawn, exit from the headset) is not a step

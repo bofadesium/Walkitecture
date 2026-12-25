@@ -14,6 +14,7 @@
     "e2e:layout": "node e2e/layout.mjs",
     "e2e:outdoors": "node e2e/outdoors.mjs",
     "e2e:finishes": "node e2e/finishes.mjs",
+    "e2e:play": "node e2e/play.mjs",
     "e2e:xr": "node e2e/xr.mjs",
     "pico": "node scripts/pico-emulator.mjs"
   },

@@ -257,7 +257,7 @@ export class Footprint {
 }
 
 /** The direction most of the wall length runs in (0 up to 90°). */
-function mainDirection(strips: Strip[]): number {
+export function mainDirection(strips: Strip[]): number {
   const lengths = new Map<number, number>();
   for (const { angle, length } of strips) {
     const key = Math.round((foldAngle(angle) * 1800) / Math.PI);

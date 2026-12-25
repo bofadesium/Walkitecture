@@ -29,8 +29,11 @@ export class Cameras {
   /** Walker height chosen in the viewer (m), or null: the plan's own body height. */
   personHeight: number | null = null;
   private sprinting = false;
+  private heldStill = false;
   /** Uncovered parts of the canvas (setFreeAreas); empty: all of it. */
   private freeAreas: Rect[] = [];
+  /** Seen from above, the plan turns: keep far enough away for it to fit whichever way it is turned. */
+  private isTurning = false;
   /** The building's width, depth and height (m), for framing it from above. */
   private size: { width: number; depth: number; height: number } | null = null;
   /** The radius `frame` chose: while the camera still has it, nobody has zoomed and it may be refitted. */
@@ -120,9 +123,11 @@ export class Cameras {
    * person hasn't zoomed.
    */
   frame(): void {
-    const { size, canvas, overhead } = this;
+    const { canvas, overhead } = this;
     const { clientWidth: w, clientHeight: h } = canvas;
-    if (!size || !w || !h) return;
+    if (!this.size || !w || !h) return;
+    const around = Math.hypot(this.size.width, this.size.depth);
+    const size = this.isTurning ? { ...this.size, width: around, depth: around } : this.size;
     const usable = this.freeAreas.filter((area) => area.width >= MIN_FREE_PX && area.height >= MIN_FREE_PX);
     const areas = usable.length ? usable : [{ left: 0, top: 0, width: w, height: h }];
     const perPixel = (2 * Math.tan(overhead.fov / 2)) / h; // m per CSS pixel, per m of distance
@@ -140,6 +145,25 @@ export class Cameras {
       overhead.radius = radius;
       this.framedRadius = radius;
     }
+  }
+
+  get turning(): boolean {
+    return this.isTurning;
+  }
+
+  set turning(on: boolean) {
+    if (on === this.isTurning) return;
+    this.isTurning = on;
+    this.framedRadius = this.overhead.radius;
+    this.frame();
+  }
+
+  /** Moves the camera above so far away that the wall tops look `times` smaller. */
+  zoom(times: number): void {
+    const height = this.size?.height ?? 0;
+    const radius = height + (this.overhead.radius - height) * times;
+    this.overhead.upperRadiusLimit = Math.max(this.overhead.upperRadiusLimit ?? 0, radius);
+    this.overhead.radius = radius;
   }
 
   /** Seen from above: CSS pixels per meter at the wall tops. */
@@ -176,6 +200,15 @@ export class Cameras {
     this.walker.speed = on ? WALK_SPEED * SPRINT_FACTOR : WALK_SPEED;
   }
 
+  /** Seen from above, a drag turns the plan, unless something in the plan is dragged (`still`). */
+  holdStill(still: boolean): void {
+    const { pointers } = this.overhead.inputs.attached;
+    if (still === this.heldStill || !pointers || (still && this.mode !== "top-down")) return;
+    this.heldStill = still;
+    if (still) pointers.detachControl();
+    else if (this.mode === "top-down") this.overhead.inputs.attachInput(pointers); // setMode does it for the other view
+  }
+
   setMode(mode: ViewMode): void {
     if (mode === this.mode) return;
     const from = mode === "top-down" ? this.walker : this.overhead;
@@ -185,11 +218,6 @@ export class Cameras {
     to.attachControl(this.canvas, true);
     if (mode === "top-down" && document.pointerLockElement) document.exitPointerLock();
     this.mode = mode;
-  }
-
-  toggle(): ViewMode {
-    this.setMode(this.mode === "first-person" ? "top-down" : "first-person");
-    return this.mode;
   }
 
   dispose(): void {

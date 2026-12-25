@@ -43,6 +43,7 @@ export default function FixtureViewer() {
       hudExtra={
         <div className="hud-links">
           <a href="/">← Walkitecture</a>
+          <a href="/play">Play: story, creative and demo mode</a>
           <span>
             <a href="/login">Log in</a> to upload your own DWG and edit it.
           </span>

@@ -11,8 +11,8 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **New: `npm run lint`** (ESLint). It finds effects that miss a dependency and hooks in the wrong place, which
   TypeScript can't see. There were none; two unused names in the browser tests are gone.
 - The smoke test no longer looks at an uploaded plan before it is loaded, which made it fail now and then.
-- Tested: every command of the first two jobs was run by hand and passes. The Docker job could not be run here, so
-  watch it on the first pull request.
+- Tested: all three jobs pass on the pull request that adds them. In the Docker image, the example drawings are converted
+  inside the sandbox.
 
 ## 2026-12-25 — The README says that the furniture detector is not for commercial use
 

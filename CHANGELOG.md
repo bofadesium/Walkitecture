@@ -2,6 +2,13 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Demo mode: doors stay shut until someone walks up to them
+
+- **The front door no longer opens and closes by itself at the start of a tour.** The view flies down over it, and the tour
+  took that for walking through it. This showed in the family house and the cabin.
+- `npm test` checks for all four plans that no door opens during the flight. All 70 unit tests, the type check and
+  `npm run e2e:play -- <url> demo` pass.
+
 ## 2026-12-25 — The three modes, written up
 
 - **README:** "Three ways to play" says what story, creative and demo mode are, with a picture of the page to pick one.

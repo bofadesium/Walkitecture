@@ -107,7 +107,7 @@ export async function planTour(scene: SceneResponse, floor: Floor, ways: Walkway
   }
   if (!visits.length) walker.look([walker.yaw, walker.yaw], 0);
   const roof = (at: number) => (above ? (above.y + ROOF.above) * (1 - ease(at, FLIGHT.wait + ROOF.from * FLIGHT.seconds, FLIGHT.wait + ROOF.to * FLIGHT.seconds)) : 0);
-  return { seconds: film.seconds, landed, roof, visits, shot: (at) => film.shot(at), openDoors: film.doors() };
+  return { seconds: film.seconds, landed, roof, visits, shot: (at) => film.shot(at), openDoors: film.doors(landed) };
 }
 
 /** From 0 to 1 between two moments, starting and ending gently. */
@@ -274,12 +274,12 @@ class Film {
     return { x, y, z, yaw, pitch };
   }
 
-  /** Works out when each door is open. */
-  doors(): (at: number) => Set<string> {
+  /** Works out when each door is open. Flying over a door, before it has landed, doesn't open it. */
+  doors(landed: number): (at: number) => Set<string> {
     const doors = this.floor.openings.filter(({ type, leaf }) => type === "door" && leaf);
     const open = doors.map(({ id, strip }) => {
       const times: [number, number][] = [];
-      for (let i = 0; i * EACH < this.pictures.length; i++) {
+      for (let i = Math.round(landed / TICK); i * EACH < this.pictures.length; i++) {
         const [x, , z] = this.pictures.slice(i * EACH, i * EACH + 3);
         if (Math.hypot(x - strip.x, z - strip.z) > DOOR.reach) continue;
         const [from, to] = [i * TICK - DOOR.before, i * TICK + DOOR.after];

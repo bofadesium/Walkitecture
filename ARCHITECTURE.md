@@ -573,6 +573,19 @@ characters or with the default seed password; login/register are rate-limited pe
 | `*_LAYERS` | backend | layer-name globs (see `backend/.env.example`) |
 | `APP_DOMAIN`, `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER` | prod compose | `walkitecture.severyn.xyz`, `web`, `websecure`, `letsencrypt` on our VPS |
 
+### 9.4 One app container, for now
+
+Some state lives in the memory of the server process. That is simple and right for one container, but a second one
+(or `uvicorn --workers 2`) would break it without an error:
+
+| What | With two containers | Before scaling |
+| --- | --- | --- |
+| Background jobs (`services/jobs.py`) | Each start marks every plan in `processing` as failed, also those the other container is working on | A queue in PostgreSQL (`SELECT … FOR UPDATE SKIP LOCKED`) or Redis, with the owner of a job stored |
+| Limits per visitor (`services/rate_limit.py`) and the daily AI budget (`services/llm.py`) | Every container counts for itself, so the limits double | Count in Redis or PostgreSQL |
+| `JWT_SECRET` left empty | Each has a random secret: logins work on one and fail on the other | Set it (production requires it) |
+
+A restart also empties the counts, so the monthly limit in the OpenAI dashboard remains the last line of defense.
+
 ## 10. Security notes
 
 - Uploaded files are untrusted input to C and C++ code (LibreDWG, OpenCV, PDFium), so they are decoded in a sandbox

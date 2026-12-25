@@ -2,6 +2,14 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — The README says that the furniture detector is not for commercial use
+
+- **The detector has its own license.** The README said MIT for all code, but the detector for picture and PDF plans was
+  trained on FloorPlanCAD (CC BY-NC 4.0): not for commercial use, and with credit. The README says both now.
+- **`DETECTOR_MODEL_PATH=` in `.env` turns the detector off in Docker too.** The setting never reached the container.
+- The broken row in the README's risk table is repaired.
+- ARCHITECTURE.md §9.4 (new) says what would go wrong with a second app container, and what to change before adding one.
+
 ## 2026-12-25 — `guardrails.py` is a package
 
 - The checks before the 3D scene is built were one file of 1,866 lines. They are ten modules now, the longest with about

@@ -53,6 +53,8 @@ services:
       PARSE_WORKERS: ${PARSE_WORKERS:-2}
       PARSE_TIMEOUT_S: ${PARSE_TIMEOUT_S:-300}
       DECODER_MEMORY_MB: ${DECODER_MEMORY_MB:-1536}
+      # Empty turns the furniture detector off; the default is the model in the image.
+      DETECTOR_MODEL_PATH: ${DETECTOR_MODEL_PATH-/app/detector/furniture-v1.onnx}
       SEED_SAMPLE_PLANS: ${SEED_SAMPLE_PLANS:-true}
       # Dev login seeded on every start (idempotent). Set SEED_USERNAME= (empty) to disable.
       SEED_USERNAME: ${SEED_USERNAME-demo}

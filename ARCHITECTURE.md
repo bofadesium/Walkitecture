@@ -149,7 +149,7 @@ case-insensitive, checked before every other rule). Names not in the drawing and
    not accepted by `POST /edits`, so the UI allowlist stays small. No suspects means no LLM call. During upload the
    patches are applied before the model is first stored (no undo entries); the endpoint's UI button is hidden.
 
-### 4.4 Guardrails: nothing impossible reaches the 3D scene — implemented (`services/guardrails.py`)
+### 4.4 Guardrails: nothing impossible reaches the 3D scene — implemented (`services/guardrails/`)
 
 Code detects every violation and precomputes the possible fixes, each an allowlisted, validated edit; the AI picks one
 option per finding with a reason (`report.findings[].decision / decidedBy / reason`); without AI the default applies. The
@@ -392,7 +392,7 @@ backend/app/
     edits.py, geometry.py allowlisted edits + validation
     interpreter.py        OpenAI + rule-based edit interpretation
     pipeline.py           §4 orchestration: read → AI classify → furniture → checks → AI review → fix
-    guardrails.py         §4.4 findings with options, decisions, the furniture rule (`settle`)
+    guardrails/           §4.4 findings with options, decisions, the furniture rule (`settle`); modules in `__init__.py`
     jobs.py               background processing of uploads, stages, interrupted-job recovery
     workers.py            CPU-heavy steps in worker processes with a time limit
     plan_store.py         pipeline persistence, ownership, history, undo, optimistic versions

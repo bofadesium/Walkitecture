@@ -2,6 +2,13 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — `guardrails.py` is a package
+
+- The checks before the 3D scene is built were one file of 1,866 lines. They are ten modules now, the longest with about
+  330 lines; `guardrails/__init__.py` says what is where. Nothing else had to change: imports stay the same.
+- No line of code was changed on the way: all 126 functions, classes and constants are identical to before, and 48
+  buildings (the contract fixtures and shaken-up copies) get exactly the same findings and fixes.
+
 ## 2026-12-25 — Logging out ends the login on the server too
 
 - **Logging out makes the token useless**, also for someone who has a copy of it. Before, only the browser forgot it, and

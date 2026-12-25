@@ -280,6 +280,7 @@ app/
     furniture_*.py        GLB catalog, rule-based placement, LLM fallback; glb_bounds.py measures GLBs
     babylon_scene.py      building model -> Babylon.js scene spec (module 2)
     edits.py, geometry.py allowlisted edits + validation
+    guardrails/           checks before the 3D scene is built, and their fixes (ARCHITECTURE.md §4.4)
     interpreter.py        OpenAI + rule-based natural-language interpretation
     plan_store.py         persistence: pipeline, edit history, undo, ownership, versions
     llm.py, llm_classify.py, reviewer.py   shared OpenAI access, §4.2 classification, §4.3 review

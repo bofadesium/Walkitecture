@@ -167,7 +167,7 @@ export const JOBS: Job[] = [
         goal: "Find the way into the kitchen",
         tooSoon: "Have a proper look first. The kitchen is right in the middle of the building.",
         giveUp: "There's no way in",
-        reply: "Oh no. It has one door, and behind that there's a wall, 30 cm away. How did I draw that?",
+        reply: "Oh no. It has one door, and that opens right onto a wall. How did I draw that?",
       },
       {
         kind: "outside",

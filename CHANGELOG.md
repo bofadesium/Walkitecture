@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Story mode checked against its plans, and a fence that always follows
+
+- **What the story says about the plans is now tested.** `npm test` walks all three jobs on their real plans, at the walking
+  speed of a headset: once with every answer right and once with every answer wrong. It also counts the seats, measures the
+  rooms and the walks, and checks that every length is told in feet too.
+- That found one line that wasn't true: the kitchen's door doesn't have a wall 30 cm behind it, it opens right onto one.
+- **The fence and the neighborhood follow the edge of the map again** whatever an edit says it changed. Creative mode's
+  shortcut for furniture skipped them when only furniture was named. In the app a moved wall is always named, so this
+  showed only in the outdoors test.
+
 ## 2026-12-25 — Pick a door: the page to choose a mode
 
 - **`/play` is a floor plan** with a room for each mode, and you are the yellow dot in the hall. Point at a room and its door

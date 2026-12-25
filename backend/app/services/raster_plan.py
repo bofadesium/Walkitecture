@@ -3,9 +3,9 @@
 The same `ParseResult` as `dxf_parser.parse_dxf`, so everything after it (guardrails, review, scene) is shared.
 Classic image processing, no trained model, so it works on any plan picture today:
 
-* Picture  - PNG/JPEG/WebP/TIFF/BMP, or the first page of a PDF, as grayscale. Dark-mode plans (light walls
-             on a dark background) are inverted; uneven lighting (phone photos) is flattened; a slightly
-             rotated scan is straightened.
+* Picture  - PNG/JPEG/WebP/TIFF/BMP, or the first page of a PDF, as grayscale (plan_image.py). Dark-mode
+             plans (light walls on a dark background) are inverted; uneven lighting (phone photos) is
+             flattened; a slightly rotated scan is straightened.
 * Walls    - the thickest strokes of the drawing. Their usual width is read from the ink itself; thinner
              strokes (text, furniture, door swings, dimensions) are removed, and what stays is cut into
              straight horizontal, vertical and diagonal pieces. Walls drawn as two thin outlines (hollow)
@@ -22,8 +22,12 @@ Classic image processing, no trained model, so it works on any plan picture toda
 Image coordinates (x right, y down) become plan meters (x right, y up), origin at the walls' lower left.
 """
 
+import logging
 import math
+import sys
+import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 import cv2
@@ -32,6 +36,7 @@ import numpy as np
 from app.config import Settings
 from app.schemas.building import Building, Point2, Room, Wall
 from app.schemas.parse import FURNITURE_CATEGORIES, ParseOptions
+from app.services import plan_image, sandbox
 from app.services.dxf_parser import (
     ParseError,
     ParseResult,
@@ -44,9 +49,9 @@ from app.services.dxf_parser import (
 from app.services.furniture_placement import FurnitureCandidate, place_furniture
 from app.services.geometry import MIN_WALL_LENGTH, validate_building
 
-MAX_SIDE = 4000  # px: bigger pictures are scaled down (detail beyond this is noise for walls)
-MIN_SIDE = 64
-PDF_LONG_SIDE = 3000  # px: a PDF page is rendered this big
+logger = logging.getLogger(__name__)
+
+DECODE_TIMEOUT_S = 60.0  # the biggest allowed picture takes a few seconds
 DOOR_WIDTH = (
     0.8  # m: a typical door opening (interior 0.7-0.8, entrance 0.9), used to find the scale from the door swings
 )
@@ -68,81 +73,48 @@ class ImageReadError(ParseError):
 # --- Reading the picture -------------------------------------------------------------------------
 
 
-def is_plan_image(data: bytes) -> bool:
-    """Is this a picture or PDF (rather than a DWG/DXF)? By content, not by file name."""
-    head = data[:16]
-    return (
-        head.startswith(b"%PDF-")
-        or head.startswith(b"\x89PNG")
-        or head.startswith(b"\xff\xd8\xff")  # JPEG
-        or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")
-        or head[:4] in (b"II*\x00", b"MM\x00*")  # TIFF
-        or head.startswith(b"BM")
-    )
-
-
 def load_plan_image(data: bytes) -> np.ndarray:
-    """Grayscale uint8 array (H x W) of a picture or of a PDF's first page, at most MAX_SIDE px across.
+    """Grayscale uint8 array (H x W) of a picture or of a PDF's first page, at most plan_image.MAX_SIDE px across.
 
-    Furniture boxes passed to parse_image must be in this array's pixels.
+    Decodes in this process: for files we trust (scripts, tests). Uploads go through read_plan_image. Furniture
+    boxes passed to parse_image must be in this array's pixels.
     """
-    if data[:5] == b"%PDF-":
-        gray = _render_pdf(data)
-    else:
-        image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
-        if image is None:
-            raise ImageReadError("Not a readable picture. Upload a PNG, JPEG, WebP, TIFF, BMP or PDF floor plan.")
-        gray = _to_gray(image)
-    if min(gray.shape) < MIN_SIDE:
-        raise ImageReadError(f"The picture is too small ({gray.shape[1]} x {gray.shape[0]} px) to read a plan from.")
-    if max(gray.shape) > MAX_SIDE:
-        k = MAX_SIDE / max(gray.shape)
-        gray = cv2.resize(gray, (round(gray.shape[1] * k), round(gray.shape[0] * k)), interpolation=cv2.INTER_AREA)
-    return gray
-
-
-def _to_gray(image: np.ndarray) -> np.ndarray:
-    """8-bit grayscale copy of an image of any depth; transparent pixels are put on white."""
-    if image.dtype != np.uint8:  # 16-bit PNG/TIFF
-        image = cv2.normalize(image, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-    if image.ndim == 2:
-        return image
-    if image.shape[2] == 4:  # transparent background: put it on white
-        alpha = image[:, :, 3:4].astype(np.float32) / 255
-        rgb = image[:, :, :3].astype(np.float32) * alpha + 255 * (1 - alpha)
-        return cv2.cvtColor(rgb.astype(np.uint8), cv2.COLOR_BGR2GRAY)
-    return cv2.cvtColor(image[:, :, :3], cv2.COLOR_BGR2GRAY)
-
-
-def _render_pdf(data: bytes) -> np.ndarray:
-    """The first page of a PDF rendered in grayscale, PDF_LONG_SIDE pixels on its long side.
-
-    Raises ImageReadError for unreadable or empty PDFs.
-    """
-    import pypdfium2 as pdfium
-
     try:
-        pdf = pdfium.PdfDocument(data)
-    except Exception as exc:  # noqa: BLE001 - pdfium raises its own error types
-        raise ImageReadError(f"Not a readable PDF ({exc}).") from exc
-    try:
-        if len(pdf) == 0:
-            raise ImageReadError("The PDF has no pages.")
-        page = pdf[0]
-        width, height = page.get_size()
-        bitmap = page.render(
-            scale=PDF_LONG_SIDE / max(width, height, 1), grayscale=True, fill_color=(255, 255, 255, 255)
-        )
-        array = bitmap.to_numpy()
-        return _to_gray(
-            array.copy()
-            if array.ndim == 2
-            else array[:, :, :3].copy()
-            if array.shape[2] >= 3
-            else array[:, :, 0].copy()
-        )
-    finally:
-        pdf.close()
+        return plan_image.load(data)
+    except plan_image.UnreadableImage as exc:
+        raise ImageReadError(str(exc)) from exc
+
+
+async def read_plan_image(data: bytes, settings: Settings) -> np.ndarray:
+    """load_plan_image for an uploaded file: decoded in the sandbox, away from the server and its secrets."""
+    with tempfile.TemporaryDirectory(prefix="walkitecture-") as tmp:
+        source, target = Path(tmp) / "input", Path(tmp) / "output"
+        source.write_bytes(data)
+        try:
+            done = await sandbox.run(
+                [sys.executable, "-I", plan_image.__file__, str(source), str(target)], Path(tmp), settings,
+                seconds=DECODE_TIMEOUT_S, readable=[Path(plan_image.__file__)],
+                env={"OPENCV_IO_MAX_IMAGE_PIXELS": str(plan_image.MAX_PIXELS), "OPENBLAS_NUM_THREADS": "1"},
+            )  # fmt: skip
+        except sandbox.SandboxTimeout as exc:
+            raise ImageReadError("The picture took too long to read. Export it at a lower resolution.") from exc
+        output = sandbox.read_output(target)
+    if done.returncode == plan_image.UNREADABLE:
+        raise ImageReadError(output.decode("utf-8", errors="replace")[:500])
+    if done.returncode != 0:
+        logger.warning("Reading a picture failed (exit code %s): %s", done.returncode, done.log)
+        raise ImageReadError("The picture could not be read: the file may be damaged or too large.")
+    return _gray_from(output)
+
+
+def _gray_from(output: bytes) -> np.ndarray:
+    """The array in plan_image.py's output. Checked, since a crafted file may have written it."""
+    size = plan_image.HEADER.size
+    height, width = plan_image.HEADER.unpack(output[:size]) if len(output) >= size else (0, 0)
+    plausible = plan_image.MIN_SIDE <= min(height, width) and max(height, width) <= plan_image.MAX_SIDE
+    if not plausible or len(output) != size + height * width:
+        raise ImageReadError("The picture could not be read: the file may be damaged.")
+    return np.frombuffer(output, np.uint8, offset=size).reshape(height, width).copy()
 
 
 # --- Ink, stroke width, deskew -------------------------------------------------------------------

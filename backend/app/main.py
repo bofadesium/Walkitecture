@@ -10,7 +10,7 @@ from app.api import ai, auth, edits, health, interpret, plans
 from app.api.errors import register_error_handlers
 from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
-from app.services import jobs, workers
+from app.services import jobs, sandbox, sandbox_launcher, workers
 from app.spa import mount_spa, spa_available
 
 logger = logging.getLogger(__name__)
@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    sandbox_launcher.hide_process()
+    sandbox.log_protection()
     try:
         if interrupted := await jobs.fail_interrupted(SessionLocal):
             logger.warning("%d plan(s) were left processing by a previous run; marked failed.", interrupted)

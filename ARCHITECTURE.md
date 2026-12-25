@@ -35,6 +35,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D13 | The map's end | The scene spec closes the world: open **ground** to `MAP_MARGIN` (6 m) around the building, four solid **boundary** walls and a **sky** lid on top. The viewer keeps them invisible (the ground and walls still stop the walker) and, in first person, shows the plan on a fenced lot, on a suburban street or in the countryside (`viewer/surroundings.ts` and `viewer/outdoors/`, picked under **Surroundings**). The fence stands exactly on the map's end. All of it is 3D, with real blades of grass near the walker; only the sky and the horizon are a photo. A plan has no property lines, so the lot is an assumption: the open ground around the building, with the street on the side of the widest outside door. The viewer also respawns a walker who falls or leaves the map | Walking out of a door must never mean falling out of the world or seeing a void | Infinite ground plane (still a void at the horizon); skybox only (no collision); a landscape photo on the boundary walls with a sky box (the first version: up close it looked like a painted wall); a 360° photo projected onto the ground (the second: sharp, but the grass stayed a flat picture) |
 | D14 | Finishes and the roof | The scene spec stays plain boxes with one floor and one ceiling rectangle; how the building looks is the viewer's choice, remembered in the browser (`viewer/finishes.ts`). The viewer works out the real outline (`viewer/footprint.ts`: every cell that can't be reached from outside, closing gaps up to 4 m if it has to) and gives it a floor, a ceiling and a roof (`viewer/roof.ts`: gables over the largest rectangles, each wing running into the roof before it). Dividers (`viewer/dividers.ts`) go between rooms in one space: along drawn outlines, else on the shortest cut between the two names, which is a guess. None of it is solid; the spec's boxes still stop the walker | Drawings carry no materials, roof or, mostly, room outlines, and edits must keep working without the server knowing about looks | Finishes stored per plan (needs a database change; can be added later); a hip roof over the bounding rectangle (covers the notch of an L) |
 | D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on the contract fixtures and on plans drawn in code, without an account or the backend. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
+| D16 | Reading uploaded files | `dwg2dxf`, OpenCV and PDFium run in a **sandbox** (`services/sandbox.py`): one short-lived process per file that starts without the server's environment, locks itself with Linux's **Landlock** (reads only system libraries and its temp folder, no view of other processes and, from Linux 6.7, no TCP) and has limits on memory, CPU time and file size. Results come back as plain files, checked before use | They are C and C++ code reading files from strangers, next to the OpenAI key and the database password. A picture of 1.6 MB could also fill the server's memory. This needs no extra container or rights; without Landlock (Linux before 5.13, Docker before late 2022) the empty environment, the hidden server process and the limits remain | A second container without network or secrets: stronger, since not even the kernel's process list is shared, but another service to deploy and a protocol to keep; the next step if this grows beyond a demo. The parse workers alone: they inherit the secrets, and answer with pickles, which can run code in the server |
 
 ## 3. System overview
 
@@ -92,7 +93,7 @@ synchronously with explicit parse options and without the AI steps; the demo pla
 
 | Stage | Module | Output |
 | --- | --- | --- |
-| 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` with a timeout in a temp dir; DXF cached in `plans.dxf_file` |
+| 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` in the sandbox (D16); DXF cached in `plans.dxf_file` |
 | 2 Describe | `services/drawing_reader.py` (+ `classify.py`, `layers.py`) | **Descriptive drawing JSON** in `plans.drawing`: DXF version, units, extents, summary by category, layers (types + categories), blocks (insert count, category, entity types), and every model-space entity with raw geometry (drawing units), `category`, and the `reason` it was chosen |
 | 3 Build | `services/dxf_parser.py` (+ `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
 | 4 Scene | `services/babylon_scene.py` | **Babylon scene spec** in `plans.scene`, regenerated after every edit |
@@ -379,6 +380,8 @@ backend/app/
   schemas/                building, babylon, edits, parse, api
   services/
     dwg_convert.py        format detection + LibreDWG
+    plan_image.py         decodes a picture or PDF, with a size limit; run in the sandbox
+    sandbox.py            runs those two shut in (D16); sandbox_launcher.py is its Linux side
     drawing_reader.py     DXF → drawing JSON
     classify.py, layers.py  classification rules
     dxf_parser.py         DXF → building model
@@ -548,6 +551,8 @@ characters or with the default seed password; login/register are rate-limited pe
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | backend | optional; rules-only without a key |
 | `OPENAI_REASONING_EFFORT`, `OPENAI_TIMEOUT_S`, `OPENAI_MAX_RETRIES` | backend | default `high`, 300 s, 1 retry. Measured whole-plan classify on the apartment example: `high` 67–74 s, `medium` (model default) ~35 s, `low` ~22 s, `minimal` ~15 s. The old 30 s timeout made `medium` fail with `APITimeoutError` |
 | `MAX_UPLOAD_MB` | backend | default 25 |
+| `DECODER_MEMORY_MB` | backend | default 1536: memory for reading one DWG, picture or PDF in the sandbox (D16) |
+| `BACKEND_MEMORY_LIMIT` | compose | default `3g` for the app container; keep it below the machine's memory. A big scan needs about 0.8 GB in each worker |
 | `PROCESS_IN_BACKGROUND` | backend | default `true`: uploads return at once and are processed by a background job (tests set `false`) |
 | `PARSE_WORKERS`, `PARSE_TIMEOUT_S` | backend | worker processes for CPU-heavy steps (default 2) and the time limit per step (300 s), after which the drawing fails as "too complex" instead of freezing the server |
 | `APP_ENV` | backend | `production` (set by the prod override) enables the startup checks |
@@ -557,8 +562,9 @@ characters or with the default seed password; login/register are rate-limited pe
 
 ## 10. Security notes
 
-- Uploaded drawings are untrusted input to a C converter: size limit, timeout, temp dir per request, non-root
-  container.
+- Uploaded files are untrusted input to C and C++ code (LibreDWG, OpenCV, PDFium), so they are decoded in a sandbox
+  (D16): no secrets, no other files or processes, limited memory, CPU time and output. The server log says at
+  startup whether Landlock is active. Test it with a hijacked decoder: `tests/test_sandbox.py`.
 - LLM output is **data**: always parsed against a schema and executed only through allowlisted, validated operations.
   No stored or generated code is executed in the browser.
 - Ownership is enforced in one place (`plan_store.get_plan` with the caller's id).
@@ -570,6 +576,7 @@ characters or with the default seed password; login/register are rate-limited pe
 | Situation | Behaviour |
 | --- | --- |
 | Not a DWG/DXF / too large | `415` / `413`, nothing stored |
+| Picture with too many pixels, or a file that unpacks to too much | plan saved with `status=failed` and what to do about it |
 | Converter fails or times out | plan saved with `status=failed` and an `error` message; re-parse or delete |
 | No walls found | fallback: layer `0` linework when wall layers are sparse; warning; `failed` if still empty |
 | Furniture block not identified | LLM category if a key is set, otherwise listed in `parseStats.unresolvedFurnitureBlocks` |
@@ -582,7 +589,7 @@ characters or with the default seed password; login/register are rate-limited pe
 - **Backend (exists):** parser, edits, interpreter, furniture (every catalog model lands on its footprint front-first in
   all four directions), scene, doors, guardrails/pipeline/background job (`test_checks.py`, fake LLM), auth, seed,
   and API tests (`uv run pytest`).
-  API tests need the compose database; the `/examples` end-to-end tests need `dwg2dxf` and run inside the image.
+  API tests need the compose database; the `/examples` end-to-end tests need `dwg2dxf` on the `PATH`.
 - **Contract:** `tests/test_contracts.py` fails when `contracts/openapi.json` is stale, validates every
   `contracts/fixtures/*.scene.json` against `SceneResponse`, and checks the orientation fixture's semantics (plan
   y → z, glTF +z front, chair faces table); the frontend type-checks against the generated types.

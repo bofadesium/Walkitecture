@@ -70,7 +70,7 @@ It prints the classification summary, layers and blocks, and writes every entity
 
 ```bash
 uv run pytest            # API tests need the compose database (skipped if it is down);
-                         # /examples tests need dwg2dxf (skipped locally, run them in the image)
+                         # /examples tests need dwg2dxf on the PATH (skipped without it)
 uv run ruff check . && uv run ruff format --check .
 ```
 
@@ -250,6 +250,9 @@ docker compose exec backend python scripts/export_fixtures.py --examples /exampl
 - `/api/auth/login` and `/token` (shared bucket) and `/register` are limited per client IP
   (`LOGIN_RATE_LIMIT`=10, `REGISTER_RATE_LIMIT`=5 per minute) and return `429` with `Retry-After`. The image runs
   uvicorn with `--forwarded-allow-ips '*'` (only Traefik can reach it), so these are real client IPs.
+- Uploads are decoded in a sandbox (`services/sandbox.py`). Look for "decoded in a sandbox" in the log after a
+  deployment; a warning there means that the machine's kernel or Docker is too old for the full protection.
+- `BACKEND_MEMORY_LIMIT` (3g) should be below the machine's memory, so that a bad upload can't take it down.
 - The image sets `STATIC_DIR=/app/static` (the built frontend); `app/spa.py` serves it at `/` with an `index.html`
   fallback for client-side routes, while `/api/*`, `/docs`, and `/openapi.json` keep priority. Without
   `STATIC_DIR` (local `uvicorn`), `/` redirects to `/docs`.
@@ -263,6 +266,8 @@ app/
   schemas/        building model, Babylon scene spec, edit commands, parse options, API bodies
   services/
     dwg_convert.py        format detection + LibreDWG conversion
+    plan_image.py         picture / first PDF page -> grayscale, with a size limit (runs in the sandbox)
+    sandbox.py, sandbox_launcher.py   decodes uploads away from the server and its secrets
     drawing_reader.py     DXF -> descriptive drawing JSON (module 1)
     classify.py, layers.py  entity classification (block names, layers, geometry)
     dxf_parser.py         DXF -> building model (walls, openings, rooms, furniture)

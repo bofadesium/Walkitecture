@@ -17,9 +17,10 @@ from PIL import Image
 
 from app.config import BUNDLED_DETECTOR_MODEL, Settings
 from app.schemas.parse import ParseOptions
-from app.services import raster_plan
+from app.services import plan_image, raster_plan
 from app.services.dxf_parser import ParseError
-from app.services.raster_plan import is_plan_image, load_plan_image, parse_image
+from app.services.plan_image import is_plan_image
+from app.services.raster_plan import load_plan_image, parse_image
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "floor-plan-darkmode.png"
 PPM = 50  # px per meter of the synthetic plans
@@ -201,7 +202,7 @@ def test_pdf_and_transparent_png():
     pdf = out.getvalue()
     assert is_plan_image(pdf)
     gray = load_plan_image(pdf)
-    assert max(gray.shape) == raster_plan.PDF_LONG_SIDE
+    assert max(gray.shape) == plan_image.PDF_LONG_SIDE
     result = parse(pdf)
     assert result.stats["doorCount"] == 3 and len(result.building.rooms) == 3
 

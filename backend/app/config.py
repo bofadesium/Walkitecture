@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     process_in_background: bool = True  # uploads return at once and are processed by a background job
     parse_workers: int = 2
     parse_timeout_s: float = 300.0
+    # Memory for one sandboxed decoder (app/services/sandbox.py): dwg2dxf, or reading a picture or PDF.
+    decoder_memory_mb: int = 1536
 
     # --- Furniture detector (detector/README.md) for image and PDF plans ----------------
     # The trained model (.onnx), the bundled v1 model by default. furniture-v2.onnx also finds desks, dressers,

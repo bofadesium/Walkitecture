@@ -2,6 +2,22 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Uploaded files are opened in a sandbox
+
+- **A small picture can't take the server down any more.** A PNG of 1.6 MB can hold 20,000 × 20,000 pixels, which needed
+  over 9 GB of memory. The size is now read from the file's header first: 100 megapixels is the most, more than an A1
+  sheet scanned at 300 dpi (70). Such a scan now takes 0.6 GB instead of 2.5 GB. The pictures come out the same.
+- **A crafted file can't reach the secrets.** DWG, PDF and picture files are opened by C and C++ programs. Each file now
+  gets a process of its own that has no database password, JWT secret or OpenAI key, can't look into the server or other
+  uploads, and is stopped when it needs too much memory, time or disk space (ARCHITECTURE.md, D16).
+- **The app container may use 3 GB of memory** (`BACKEND_MEMORY_LIMIT`), so a bad upload can't take the whole machine
+  down. Set it below the machine's memory.
+- After a deployment, look for "decoded in a sandbox" in the log. A warning there means that Linux or Docker is too old
+  for the full protection (Linux 5.13, Docker from late 2022).
+- Tested with a "decoder" that tries ten ways to get at the secrets and the server: before, every one worked; now, none
+  does. Also with crafted PNGs and PDFs, the example drawings, and uploads to a running server, which kept answering
+  within 10 ms.
+
 ## 2026-12-25 — Demo mode: doors stay shut until someone walks up to them
 
 - **The front door no longer opens and closes by itself at the start of a tour.** The view flies down over it, and the tour

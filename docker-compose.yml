@@ -39,6 +39,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      DECODER_MEMORY_MB: ${DECODER_MEMORY_MB:-1536}
       SEED_SAMPLE_PLANS: ${SEED_SAMPLE_PLANS:-true}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
       # Dev login seeded on every start (idempotent). Set SEED_USERNAME= (empty) to disable.
@@ -49,6 +50,9 @@ services:
       - ./examples:/examples:ro
     ports:
       - "${BACKEND_PORT:-8000}:8000"
+    # A big scan needs about 0.8 GB in each of the two workers. Past the limit the system stops the biggest
+    # process, so one bad upload fails instead of the whole machine. Keep it below the machine's memory.
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-3g}
 
 volumes:
   pgdata:

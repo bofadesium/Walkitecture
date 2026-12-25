@@ -1,12 +1,13 @@
-"""DWG -> DXF conversion via LibreDWG's `dwg2dxf` CLI (installed in the Docker image)."""
+"""DWG -> DXF conversion via LibreDWG's `dwg2dxf` CLI (installed in the Docker image), run in the sandbox."""
 
-import asyncio
 import logging
 import shutil
 import tempfile
 from pathlib import Path
 
 from app.config import Settings
+from app.services import sandbox
+from app.services.plan_image import is_plan_image
 
 logger = logging.getLogger(__name__)
 
@@ -19,8 +20,6 @@ class ConversionError(Exception):
 
 def detect_format(filename: str, data: bytes) -> str | None:
     """Return 'dwg', 'dxf' or 'image' (a picture or PDF of a plan) based on file content, or None."""
-    from app.services.raster_plan import is_plan_image
-
     if is_plan_image(data):
         return "image"
     if data.startswith(DWG_MAGIC_PREFIX):
@@ -52,28 +51,27 @@ async def convert_dwg_to_dxf(data: bytes, settings: Settings) -> tuple[bytes, li
     with tempfile.TemporaryDirectory(prefix="walkitecture-") as tmp:
         src, dst = Path(tmp) / "input.dwg", Path(tmp) / "output.dxf"
         src.write_bytes(data)
-        proc = await asyncio.create_subprocess_exec(
-            binary, "-y", "-o", str(dst), str(src),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )  # fmt: skip
+        command = [binary, "-y", "-o", str(dst), str(src)]
         try:
-            _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=settings.dwg_convert_timeout_s)
-        except TimeoutError as exc:
-            proc.kill()
-            await proc.wait()
+            done = await sandbox.run(command, Path(tmp), settings, seconds=settings.dwg_convert_timeout_s)
+        except sandbox.SandboxTimeout as exc:
             raise ConversionError(f"DWG conversion timed out after {settings.dwg_convert_timeout_s:.0f} s.") from exc
 
-        log_tail = stderr.decode("utf-8", errors="replace").strip()[-800:]
-        if not dst.exists() or dst.stat().st_size == 0:
-            logger.warning("dwg2dxf failed (exit %s): %s", proc.returncode, log_tail)
+        if done.hit_a_limit:  # whatever it wrote so far is cut off
+            logger.warning("dwg2dxf was stopped at a limit (exit %s): %s", done.returncode, done.log)
             raise ConversionError(
-                f"DWG conversion failed (exit code {proc.returncode}). The file may be corrupt or use an "
-                f"unsupported DWG version. Converter output: {log_tail or 'none'}"
+                "The drawing is too large to convert. Remove unneeded layers, blocks or sheets and try again."
+            )
+        dxf = sandbox.read_output(dst)
+        if not dxf:
+            logger.warning("dwg2dxf failed (exit %s): %s", done.returncode, done.log)
+            raise ConversionError(
+                f"DWG conversion failed (exit code {done.returncode}). The file may be corrupt or use an "
+                f"unsupported DWG version. Converter output: {done.log or 'none'}"
             )
 
         warnings = []
-        if proc.returncode != 0:
+        if done.returncode != 0:
             # LibreDWG reports recoverable issues via non-zero exit codes but still writes output.
-            warnings.append(f"DWG converter reported recoverable issues (exit code {proc.returncode}).")
-        return dst.read_bytes(), warnings
+            warnings.append(f"DWG converter reported recoverable issues (exit code {done.returncode}).")
+        return dxf, warnings

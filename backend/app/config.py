@@ -32,10 +32,19 @@ class Settings(BaseSettings):
     # --- Auth (JWT) ---------------------------------------------------------------------
     jwt_secret: str | None = None  # unset -> random per process (tokens die on restart)
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60 * 24 * 7
+    jwt_expire_minutes: int = 60 * 24  # a stolen token works until it expires, or its owner logs out
     # Attempts per minute per client IP (0 disables); behind Traefik set FORWARDED_ALLOW_IPS so the IP is real
     login_rate_limit: int = 10
     register_rate_limit: int = 5
+
+    # --- What one visitor, one account and one day may cost (0 disables a limit) --------
+    # Per hour per client IP, not per account: accounts are free to make, and one (the demo login) can be shared.
+    upload_rate_limit: int = 20  # uploads and "process again"; each one makes about three LLM calls
+    ai_rate_limit: int = 60  # chat edits, /classify and /review
+    max_plans_per_user: int = 100  # as many as the plan list shows
+    # LLM calls per day (UTC) for the whole server. After that the rules take over, as without a key. This is what
+    # bounds the OpenAI bill, whoever asks; also set a monthly limit in the OpenAI dashboard.
+    llm_daily_calls: int = 300
 
     # --- Seed (scripts/seed.py, run on container start) ---------------------------------
     # Seeding is off unless both are set (docker-compose sets dev defaults).
@@ -51,6 +60,8 @@ class Settings(BaseSettings):
     process_in_background: bool = True  # uploads return at once and are processed by a background job
     parse_workers: int = 2
     parse_timeout_s: float = 300.0
+    # Memory for one sandboxed decoder (app/services/sandbox.py): dwg2dxf, or reading a picture or PDF.
+    decoder_memory_mb: int = 1536
 
     # --- Furniture detector (detector/README.md) for image and PDF plans ----------------
     # The trained model (.onnx), the bundled v1 model by default. furniture-v2.onnx also finds desks, dressers,

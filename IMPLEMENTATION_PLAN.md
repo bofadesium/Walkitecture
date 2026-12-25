@@ -28,7 +28,8 @@ because tracks only touch their own directories and talk to each other through *
 | Automatic checks before 3D (§4.4): AI classification + review on every upload, guardrails (furniture vs walls/furniture, interior windows, rooms without entrance, stray furniture), enforcement after every edit; background processing with stages + Retry; AI panel hidden | ✅ done |
 | Map end (D13): ground, backdrop walls, sky, respawn guard | ✅ done |
 | Furniture library: 23 models / 16 categories (kitchen, bathroom, storage, office chair, armchair…), per-model front; interactive single doors (E) | ✅ done |
-| Remaining polish (Phase 4): per-layer classification review screen (E4), CI (F3), double doors, closing open gaps in facades | ⬜ optional |
+| CI (F3): lint, tests with PostgreSQL, type check, contract, and the Docker image converting the examples, on every pull request | ✅ done (`.github/workflows/ci.yml`) |
+| Remaining polish (Phase 4): per-layer classification review screen (E4), double doors, closing open gaps in facades | ⬜ optional |
 
 ## Tracks and ownership
 

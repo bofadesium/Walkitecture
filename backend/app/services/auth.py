@@ -3,6 +3,7 @@
 import logging
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -47,15 +48,31 @@ def create_access_token(user_id: uuid.UUID, settings: Settings) -> tuple[str, in
     """Return (token, expires_in_seconds)."""
     expires_in = settings.jwt_expire_minutes * 60
     now = datetime.now(UTC)
-    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(seconds=expires_in)}
+    payload = {
+        "sub": str(user_id), "jti": str(uuid.uuid4()), "iat": now, "exp": now + timedelta(seconds=expires_in),
+    }  # fmt: skip
     return jwt.encode(payload, _secret(settings), algorithm=settings.jwt_algorithm), expires_in
 
 
-def decode_access_token(token: str, settings: Settings) -> uuid.UUID:
+@dataclass(frozen=True)
+class AccessToken:
+    """What a valid token says: whose it is, its own id (to revoke this one alone) and when it ends."""
+
+    user_id: uuid.UUID
+    id: uuid.UUID
+    expires_at: datetime
+
+
+def decode_access_token(token: str, settings: Settings) -> AccessToken:
+    """Check a token's signature and expiry. Whether it was logged out is in the database (api/deps.py)."""
     try:
         payload = jwt.decode(
-            token, _secret(settings), algorithms=[settings.jwt_algorithm], options={"require": ["sub", "exp"]}
+            token, _secret(settings), algorithms=[settings.jwt_algorithm], options={"require": ["sub", "jti", "exp"]}
         )
-        return uuid.UUID(payload["sub"])
+        return AccessToken(
+            user_id=uuid.UUID(payload["sub"]),
+            id=uuid.UUID(payload["jti"]),
+            expires_at=datetime.fromtimestamp(payload["exp"], UTC),
+        )
     except (jwt.PyJWTError, ValueError) as exc:
         raise InvalidToken(str(exc)) from exc

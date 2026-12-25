@@ -7,10 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from app.api import ai, auth, edits, health, interpret, plans
+from app.api.body_limit import BodyLimit
 from app.api.errors import register_error_handlers
 from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
-from app.services import jobs, workers
+from app.services import jobs, sandbox, sandbox_launcher, workers
 from app.spa import mount_spa, spa_available
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    sandbox_launcher.hide_process()
+    sandbox.log_protection()
     try:
         if interrupted := await jobs.fail_interrupted(SessionLocal):
             logger.warning("%d plan(s) were left processing by a previous run; marked failed.", interrupted)
@@ -43,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "and natural-language edit interpretation.",
         lifespan=lifespan,
     )
+    app.add_middleware(BodyLimit, upload_bytes=settings.max_upload_bytes)
     if settings.cors_origins:  # same-origin in production (SPA served by the backend), so CORS is dev-only
         app.add_middleware(
             CORSMiddleware,

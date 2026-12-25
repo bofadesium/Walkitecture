@@ -7,7 +7,6 @@
 // remembered and nonsense in the browser's storage is ignored; the roof shows while walking, and from above only when
 // asked to; clicking the roof selects nothing; the L-shaped plan has no roof over its notch; the divider lies where
 // two rooms meet and doesn't stop the walker; an edit that moves an outer wall moves the roof; the menus fit a phone.
-import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 
 const [base] = process.argv.slice(2);

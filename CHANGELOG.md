@@ -2,6 +2,73 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Every pull request is checked automatically
+
+- **New: `.github/workflows/ci.yml`.** On every pull request and on `main`: all backend tests with a real PostgreSQL,
+  ruff, the migrations against the models, ESLint, the frontend's unit tests, type check and build, and whether the API
+  types match the contract. A third job builds the Docker image, starts it as `docker-compose.yml` does and checks that
+  the example drawings were converted. In CI, a missing database is an error; before, its tests were silently skipped.
+- **New: `npm run lint`** (ESLint). It finds effects that miss a dependency and hooks in the wrong place, which
+  TypeScript can't see. There were none; two unused names in the browser tests are gone.
+- The smoke test no longer looks at an uploaded plan before it is loaded, which made it fail now and then.
+- Tested: all three jobs pass on the pull request that adds them. In the Docker image, the example drawings are converted
+  inside the sandbox.
+
+## 2026-12-25 — The README says that the furniture detector is not for commercial use
+
+- **The detector has its own license.** The README said MIT for all code, but the detector for picture and PDF plans was
+  trained on FloorPlanCAD (CC BY-NC 4.0): not for commercial use, and with credit. The README says both now.
+- **`DETECTOR_MODEL_PATH=` in `.env` turns the detector off in Docker too.** The setting never reached the container.
+- The broken row in the README's risk table is repaired.
+- ARCHITECTURE.md §9.4 (new) says what would go wrong with a second app container, and what to change before adding one.
+
+## 2026-12-25 — `guardrails.py` is a package
+
+- The checks before the 3D scene is built were one file of 1,866 lines. They are ten modules now, the longest with about
+  330 lines; `guardrails/__init__.py` says what is where. Nothing else had to change: imports stay the same.
+- No line of code was changed on the way: all 126 functions, classes and constants are identical to before, and 48
+  buildings (the contract fixtures and shaken-up copies) get exactly the same findings and fixes.
+
+## 2026-12-25 — Logging out ends the login on the server too
+
+- **Logging out makes the token useless**, also for someone who has a copy of it. Before, only the browser forgot it, and
+  a copy went on working for up to seven days. Only this login ends: the demo account is shared, so others stay in.
+- **A login lasts one day** instead of seven (`JWT_EXPIRE_MINUTES`).
+- **After this update everyone has to log in once more**, because older tokens can't be ended one by one.
+- New table `revoked_tokens` (migration `0004_revoked_tokens`, applied when the container starts).
+
+## 2026-12-25 — Limits on what visitors can spend
+
+- **The server makes at most 300 AI calls a day** (`LLM_DAILY_CALLS`, about 100 uploads). After that, uploads and the chat
+  go on with the rules, as without a key. Anyone can make an account, so this is what protects the OpenAI bill. Please
+  also set a monthly limit in the OpenAI dashboard: a restart starts the count again.
+- **Per visitor and hour:** 20 uploads or retries (`UPLOAD_RATE_LIMIT`), 60 chat edits and AI requests (`AI_RATE_LIMIT`).
+  They count per internet address, not per account: new accounts are free, and the demo account is shared. All addresses
+  of one IPv6 network count as one visitor, also for logins.
+- **Per account:** 100 plans (`MAX_PLANS_PER_USER`), as many as the list shows.
+- **Per request:** 2 MB of JSON, and a limit on how much text one AI call gets. A made-up building of any size could be
+  sent to the chat before.
+- **Settings in `.env` reach the app in Docker.** `OPENAI_REASONING_EFFORT`, `LOGIN_RATE_LIMIT` and others from
+  `.env.example` were never passed to the container, so changing them did nothing.
+- **In development the backend listens on this computer only.** Others on the same Wi-Fi could log in with the demo
+  account and use your OpenAI key.
+
+## 2026-12-25 — Uploaded files are opened in a sandbox
+
+- **A small picture can't take the server down any more.** A PNG of 1.6 MB can hold 20,000 × 20,000 pixels, which needed
+  over 9 GB of memory. The size is now read from the file's header first: 100 megapixels is the most, more than an A1
+  sheet scanned at 300 dpi (70). Such a scan now takes 0.6 GB instead of 2.5 GB. The pictures come out the same.
+- **A crafted file can't reach the secrets.** DWG, PDF and picture files are opened by C and C++ programs. Each file now
+  gets a process of its own that has no database password, JWT secret or OpenAI key, can't look into the server or other
+  uploads, and is stopped when it needs too much memory, time or disk space (ARCHITECTURE.md, D16).
+- **The app container may use 3 GB of memory** (`BACKEND_MEMORY_LIMIT`), so a bad upload can't take the whole machine
+  down. Set it below the machine's memory.
+- After a deployment, look for "decoded in a sandbox" in the log. A warning there means that Linux or Docker is too old
+  for the full protection (Linux 5.13, Docker from late 2022).
+- Tested with a "decoder" that tries ten ways to get at the secrets and the server: before, every one worked; now, none
+  does. Also with crafted PNGs and PDFs, the example drawings, and uploads to a running server, which kept answering
+  within 10 ms.
+
 ## 2026-12-25 — Demo mode: doors stay shut until someone walks up to them
 
 - **The front door no longer opens and closes by itself at the start of a tour.** The view flies down over it, and the tour

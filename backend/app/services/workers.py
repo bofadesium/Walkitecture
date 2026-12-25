@@ -19,6 +19,7 @@ from app.schemas.parse import ParseOptions
 from app.services.classify import LayerPatterns
 from app.services.drawing_reader import describe_drawing
 from app.services.dxf_parser import ParseError, ParseResult, parse_dxf
+from app.services.sandbox_launcher import hide_process
 
 logger = logging.getLogger(__name__)
 
@@ -49,11 +50,16 @@ def _get_pool(settings: Settings) -> ProcessPoolExecutor:
     if _pool is None:
         # "spawn": a fresh interpreter per worker (forking a process that runs an event loop and DB
         # connections is unsafe).
-        _pool = ProcessPoolExecutor(max_workers=settings.parse_workers, mp_context=multiprocessing.get_context("spawn"))
+        _pool = ProcessPoolExecutor(
+            max_workers=settings.parse_workers,
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=hide_process,  # workers inherit the server's secrets
+        )
     return _pool
 
 
-def _get_slots(settings: Settings) -> asyncio.Semaphore:
+def slots(settings: Settings) -> asyncio.Semaphore:
+    """Held while a worker or a sandboxed decoder (sandbox.py) runs: at most `parse_workers` at the same time."""
     global _slots, _slots_loop
     loop = asyncio.get_running_loop()
     if _slots is None or _slots_loop is not loop:  # one per event loop (tests run several loops)
@@ -74,7 +80,7 @@ def _kill_pool() -> None:
 
 async def run(settings: Settings, fn, *args):
     """Run a picklable, module-level function in a worker process, within settings.parse_timeout_s."""
-    async with _get_slots(settings):
+    async with slots(settings):
         loop = asyncio.get_running_loop()
         try:
             future = loop.run_in_executor(_get_pool(settings), fn, *args)

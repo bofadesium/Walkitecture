@@ -26,7 +26,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D4 | LLM in ingestion | Rules first, LLM only for what rules cannot decide, and LLM output is always data validated by code. **Runs automatically on every upload, before the 3D model is built:** (1) classify layers/blocks from the drawing JSON inventory into parse options (§4.2); (2) category of unidentified furniture blocks; (3) one review pass: allowlisted patches for suspects + a decision per guardrail finding (§4.3, §4.4) | Raw drawings have thousands of entities — too big and noisy for an LLM to fix geometry directly. Names, counts, and sizes are small and are where an LLM adds most | LLM rewriting raw entity JSON; LLM placing geometry |
 | D5 | Units & heights | **Meters.** All walls 10 ft = **3.048 m**; doors 0 → 7 ft (**2.134 m**); windows 2.5 → 6.5 ft (**0.762 → 1.981 m**) | Existing schema is metric; the UI can display feet | Storing feet |
 | D6 | Furniture placement | **Rule-based:** match block → GLB by name (then footprint), size it from the drawing, align it to the INSERT's own axes, and turn its **back to the wall it stands against**; free-standing items face away from the nearest wall; **chairs near a table/desk face it**. LLM only names unknown blocks | DWG blocks have no shared "front" convention, so the wall rule is more reliable than trusting block rotation alone; rotation still gives the axes | Trusting the INSERT rotation as the facing; LLM placing furniture |
-| D7 | Auth | **Username + password** (argon2id), **JWT bearer** tokens (HS256, 7 days, `JWT_SECRET`), `plans.owner_id` FK; every plan route scoped to the caller | Simple for a SPA; implemented | Session cookies (needs CSRF) |
+| D7 | Auth | **Username + password** (argon2id), **JWT bearer** tokens (HS256, one day, ended by logging out, `JWT_SECRET`), `plans.owner_id` FK; every plan route scoped to the caller | Simple for a SPA; implemented | Session cookies (needs CSRF) |
 | D8 | Hosting | **One app container** (FastAPI serves `/api/*` *and* the built SPA) + one PostgreSQL container, behind the VPS's existing **Traefik** on `walkitecture.severyn.xyz` | Same origin ⇒ no CORS, one image, one Traefik router | Separate frontend container (Nginx/Vite) |
 | D9 | LLM provider | **OpenAI** (`OPENAI_MODEL`, default `gpt-5-mini`), structured outputs, rule-based fallback when no key | Implemented in `interpreter.py` and `furniture_llm.py` | Switching providers mid-hackathon |
 | D10 | Where edits execute | **Server-authoritative.** Frontend sends an allowlisted edit command; backend validates, applies, stores an undo snapshot, and returns `{model, babylon, affectedIds, version}` | One validation path for sliders, chat, and LLM review; persistent undo | Client-side edits |
@@ -35,6 +35,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D13 | The map's end | The scene spec closes the world: open **ground** to `MAP_MARGIN` (6 m) around the building, four solid **boundary** walls and a **sky** lid on top. The viewer keeps them invisible (the ground and walls still stop the walker) and, in first person, shows the plan on a fenced lot, on a suburban street or in the countryside (`viewer/surroundings.ts` and `viewer/outdoors/`, picked under **Surroundings**). The fence stands exactly on the map's end. All of it is 3D, with real blades of grass near the walker; only the sky and the horizon are a photo. A plan has no property lines, so the lot is an assumption: the open ground around the building, with the street on the side of the widest outside door. The viewer also respawns a walker who falls or leaves the map | Walking out of a door must never mean falling out of the world or seeing a void | Infinite ground plane (still a void at the horizon); skybox only (no collision); a landscape photo on the boundary walls with a sky box (the first version: up close it looked like a painted wall); a 360° photo projected onto the ground (the second: sharp, but the grass stayed a flat picture) |
 | D14 | Finishes and the roof | The scene spec stays plain boxes with one floor and one ceiling rectangle; how the building looks is the viewer's choice, remembered in the browser (`viewer/finishes.ts`). The viewer works out the real outline (`viewer/footprint.ts`: every cell that can't be reached from outside, closing gaps up to 4 m if it has to) and gives it a floor, a ceiling and a roof (`viewer/roof.ts`: gables over the largest rectangles, each wing running into the roof before it). Dividers (`viewer/dividers.ts`) go between rooms in one space: along drawn outlines, else on the shortest cut between the two names, which is a guess. None of it is solid; the spec's boxes still stop the walker | Drawings carry no materials, roof or, mostly, room outlines, and edits must keep working without the server knowing about looks | Finishes stored per plan (needs a database change; can be added later); a hip roof over the bounding rectangle (covers the notch of an L) |
 | D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on the contract fixtures and on plans drawn in code, without an account or the backend. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
+| D16 | Reading uploaded files | `dwg2dxf`, OpenCV and PDFium run in a **sandbox** (`services/sandbox.py`): one short-lived process per file that starts without the server's environment, locks itself with Linux's **Landlock** (reads only system libraries and its temp folder, no view of other processes and, from Linux 6.7, no TCP) and has limits on memory, CPU time and file size. Results come back as plain files, checked before use | They are C and C++ code reading files from strangers, next to the OpenAI key and the database password. A picture of 1.6 MB could also fill the server's memory. This needs no extra container or rights; without Landlock (Linux before 5.13, Docker before late 2022) the empty environment, the hidden server process and the limits remain | A second container without network or secrets: stronger, since not even the kernel's process list is shared, but another service to deploy and a protocol to keep; the next step if this grows beyond a demo. The parse workers alone: they inherit the secrets, and answer with pickles, which can run code in the server |
 
 ## 3. System overview
 
@@ -92,7 +93,7 @@ synchronously with explicit parse options and without the AI steps; the demo pla
 
 | Stage | Module | Output |
 | --- | --- | --- |
-| 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` with a timeout in a temp dir; DXF cached in `plans.dxf_file` |
+| 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` in the sandbox (D16); DXF cached in `plans.dxf_file` |
 | 2 Describe | `services/drawing_reader.py` (+ `classify.py`, `layers.py`) | **Descriptive drawing JSON** in `plans.drawing`: DXF version, units, extents, summary by category, layers (types + categories), blocks (insert count, category, entity types), and every model-space entity with raw geometry (drawing units), `category`, and the `reason` it was chosen |
 | 3 Build | `services/dxf_parser.py` (+ `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
 | 4 Scene | `services/babylon_scene.py` | **Babylon scene spec** in `plans.scene`, regenerated after every edit |
@@ -148,7 +149,7 @@ case-insensitive, checked before every other rule). Names not in the drawing and
    not accepted by `POST /edits`, so the UI allowlist stays small. No suspects means no LLM call. During upload the
    patches are applied before the model is first stored (no undo entries); the endpoint's UI button is hidden.
 
-### 4.4 Guardrails: nothing impossible reaches the 3D scene — implemented (`services/guardrails.py`)
+### 4.4 Guardrails: nothing impossible reaches the 3D scene — implemented (`services/guardrails/`)
 
 Code detects every violation and precomputes the possible fixes, each an allowlisted, validated edit; the AI picks one
 option per finding with a reason (`report.findings[].decision / decidedBy / reason`); without AI the default applies. The
@@ -372,13 +373,16 @@ backend/app/
   config.py               settings: DB, JWT, seed, LibreDWG, OpenAI, layer patterns, height defaults
   db.py, models.py        async engine; users, plans, plan_edits
   api/
-    auth.py               register, login, token (Swagger form), me
-    deps.py               SessionDep, SettingsDep, CurrentUser
+    auth.py               register, login, token (Swagger form), logout, me
+    deps.py               SessionDep, SettingsDep, CurrentUser, the limits per visitor
+    body_limit.py         refuses oversized requests before they are read
     plans.py              upload, demo, list/get/delete, parse, drawing, scene, file
     edits.py, interpret.py, ai.py (classify, review), health.py, errors.py
   schemas/                building, babylon, edits, parse, api
   services/
     dwg_convert.py        format detection + LibreDWG
+    plan_image.py         decodes a picture or PDF, with a size limit; run in the sandbox
+    sandbox.py            runs those two shut in (D16); sandbox_launcher.py is its Linux side
     drawing_reader.py     DXF → drawing JSON
     classify.py, layers.py  classification rules
     dxf_parser.py         DXF → building model
@@ -388,7 +392,7 @@ backend/app/
     edits.py, geometry.py allowlisted edits + validation
     interpreter.py        OpenAI + rule-based edit interpretation
     pipeline.py           §4 orchestration: read → AI classify → furniture → checks → AI review → fix
-    guardrails.py         §4.4 findings with options, decisions, the furniture rule (`settle`)
+    guardrails/           §4.4 findings with options, decisions, the furniture rule (`settle`); modules in `__init__.py`
     jobs.py               background processing of uploads, stages, interrupted-job recovery
     workers.py            CPU-heavy steps in worker processes with a time limit
     plan_store.py         pipeline persistence, ownership, history, undo, optimistic versions
@@ -397,7 +401,7 @@ backend/app/
     llm.py                shared OpenAI client + structured calls (LLMUnavailable -> 503)
     llm_classify.py       §4.2 layer/block classification
     reviewer.py           §4.3 suspects + review patches + decisions on findings
-    rate_limit.py         per-IP sliding window for login/register
+    rate_limit.py         sliding window per visitor (IP) for logins, uploads and AI requests
     contracts.py          OpenAPI + scene fixtures for the frontend
   scripts/                dwg_to_json.py, seed.py, make_sample_dxf.py, export_openapi.py, export_fixtures.py
 ```
@@ -411,6 +415,7 @@ another user is treated as not found.
 | --- | --- | --- |
 | `POST /api/auth/register` · `POST /api/auth/login` | `{username, password}` → `{accessToken, tokenType, expiresIn, user}` | done |
 | `POST /api/auth/token` · `GET /api/auth/me` | OAuth2 form login (Swagger "Authorize") · current user | done |
+| `POST /api/auth/logout` | End this login on the server; the account's other logins go on | done |
 | `GET /api/health` | DB status, `dwg2dxf` availability, active interpreter (public) | done |
 | `POST /api/plans` | Upload `.dwg` (or `.dxf`); returns `status=processing` and processes it in the background (`?parse=false` to only store) | done |
 | `POST /api/plans/{id}/process` | Process again from scratch like an upload (Retry); `409 plan_processing` while running | done |
@@ -435,14 +440,17 @@ furniture rule (§4.4) is enforced on its result. Edit responses include `affect
 
 - Usernames 3–64 chars (`[A-Za-z0-9_.@-]`), stored lower-case; passwords 8–128 chars, hashed with argon2id. Login
   verifies against a dummy hash for unknown users so timing doesn't reveal which accounts exist.
-- JWT HS256, claims `sub` (user id), `iat`, `exp` (default 7 days, `JWT_EXPIRE_MINUTES`), no refresh tokens.
+- JWT HS256, claims `sub` (user id), `jti` (the token's own id), `iat`, `exp` (default one day, `JWT_EXPIRE_MINUTES`),
+  no refresh tokens. Logging out stores the `jti` in `revoked_tokens` until the token would have expired, and every
+  request checks it. It ends that one login, not the account's others: the demo account is shared.
   Without `JWT_SECRET` the backend uses a random per-process secret, so tokens die on restart. **Production must set
   it.**
 - `CurrentUser` dependency in `api/deps.py`; `plan_store.get_plan(session, plan_id, owner_id)` enforces ownership.
 - Register returns a token right away. The frontend keeps the token in `localStorage`, which is acceptable for the
   MVP because the app never renders user-supplied HTML.
 - Rate limits: `LOGIN_RATE_LIMIT` (10) and `REGISTER_RATE_LIMIT` (5) attempts per minute per client IP → `429`
-  with `Retry-After` (`/login` and `/token` share a bucket). In-process, which is fine for the single app container.
+  with `Retry-After` (`/login` and `/token` share a bucket). An IPv6 /64 network counts as one client. In-process,
+  which is fine for the single app container (§9.4).
 - `APP_ENV=production` refuses to start without a `JWT_SECRET` of ≥ 32 characters or with the default seed password.
 - Dev seed (`scripts/seed.py`, run on container start): account `demo` / `walkitecture-demo` owning the sample
   apartment and both `/examples` drawings. **Disable in production** with `SEED_USERNAME=` (empty) or set strong
@@ -482,6 +490,10 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    revoked_tokens {
+        uuid id PK "the token's jti"
+        timestamptz expires_at
+    }
     plan_edits {
         bigint id PK
         uuid plan_id FK
@@ -497,7 +509,7 @@ erDiagram
 
 Migrations (Alembic, run on container start): `0001_initial`, `0002_users_drawing_scene` (users, `plans.owner_id`,
 `drawing`, `scene`), `0003_processing_checks` (`plans.stage`, `parse_options`, `report`). Plans created before 0002
-have no owner and are invisible. New migrations continue from `0003_processing_checks`; if two PRs add one in parallel, the second adds an `alembic merge heads` revision.
+have no owner and are invisible. `0004_revoked_tokens` adds logged-out tokens. New migrations continue from it; if two PRs add one in parallel, the second adds an `alembic merge heads` revision.
 `plan_edits.source` values: `api | ui | openai | rules | review`.
 
 ## 9. Deployment
@@ -519,7 +531,8 @@ startup = migrate → seed (if enabled) → uvicorn with `--proxy-headers --forw
 
 ### 9.2 Compose
 
-- `docker-compose.yml` — local dev: `db` on `localhost:5433`, `backend` on `:8000`, `/examples` mounted for the seed
+- `docker-compose.yml` — local dev: `db` on `localhost:5433`, `backend` on `localhost:8000` (this computer only: the
+  seeded login is public), at most `BACKEND_MEMORY_LIMIT` of memory, `/examples` mounted for the seed
   (dev seed defaults `demo` / `walkitecture-demo`). Frontend dev runs on the host: `cd frontend && npm run dev`
   (Vite, hot reload, proxies `/api` to `:8000`).
 - `docker-compose.prod.yml` — VPS override: no published ports, `POSTGRES_PASSWORD` / `JWT_SECRET` / `APP_DOMAIN`
@@ -547,7 +560,12 @@ characters or with the default seed password; login/register are rate-limited pe
 | `SEED_USERNAME`, `SEED_PASSWORD`, `SEED_SAMPLE_PLANS` | backend | dev defaults `demo` / `walkitecture-demo`; empty username disables |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | backend | optional; rules-only without a key |
 | `OPENAI_REASONING_EFFORT`, `OPENAI_TIMEOUT_S`, `OPENAI_MAX_RETRIES` | backend | default `high`, 300 s, 1 retry. Measured whole-plan classify on the apartment example: `high` 67–74 s, `medium` (model default) ~35 s, `low` ~22 s, `minimal` ~15 s. The old 30 s timeout made `medium` fail with `APITimeoutError` |
+| `LLM_DAILY_CALLS` | backend | default 300: LLM calls per day (UTC) for the whole server, then rules only. This bounds the OpenAI bill whoever asks; an upload makes about 3 calls. A failed call may be retried once (`OPENAI_MAX_RETRIES`) |
+| `AI_RATE_LIMIT`, `UPLOAD_RATE_LIMIT` | backend | per hour per visitor (IP): 60 chat edits, classify and review; 20 uploads and retries (0 disables). Not per account: new accounts are free, and the demo account is shared |
+| `MAX_PLANS_PER_USER` | backend | default 100, as many as the plan list shows |
 | `MAX_UPLOAD_MB` | backend | default 25 |
+| `DECODER_MEMORY_MB` | backend | default 1536: memory for reading one DWG, picture or PDF in the sandbox (D16) |
+| `BACKEND_MEMORY_LIMIT` | compose | default `3g` for the app container; keep it below the machine's memory. A big scan needs about 0.8 GB in each worker |
 | `PROCESS_IN_BACKGROUND` | backend | default `true`: uploads return at once and are processed by a background job (tests set `false`) |
 | `PARSE_WORKERS`, `PARSE_TIMEOUT_S` | backend | worker processes for CPU-heavy steps (default 2) and the time limit per step (300 s), after which the drawing fails as "too complex" instead of freezing the server |
 | `APP_ENV` | backend | `production` (set by the prod override) enables the startup checks |
@@ -555,10 +573,27 @@ characters or with the default seed password; login/register are rate-limited pe
 | `*_LAYERS` | backend | layer-name globs (see `backend/.env.example`) |
 | `APP_DOMAIN`, `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER` | prod compose | `walkitecture.severyn.xyz`, `web`, `websecure`, `letsencrypt` on our VPS |
 
+### 9.4 One app container, for now
+
+Some state lives in the memory of the server process. That is simple and right for one container, but a second one
+(or `uvicorn --workers 2`) would break it without an error:
+
+| What | With two containers | Before scaling |
+| --- | --- | --- |
+| Background jobs (`services/jobs.py`) | Each start marks every plan in `processing` as failed, also those the other container is working on | A queue in PostgreSQL (`SELECT … FOR UPDATE SKIP LOCKED`) or Redis, with the owner of a job stored |
+| Limits per visitor (`services/rate_limit.py`) and the daily AI budget (`services/llm.py`) | Every container counts for itself, so the limits double | Count in Redis or PostgreSQL |
+| `JWT_SECRET` left empty | Each has a random secret: logins work on one and fail on the other | Set it (production requires it) |
+
+A restart also empties the counts, so the monthly limit in the OpenAI dashboard remains the last line of defense.
+
 ## 10. Security notes
 
-- Uploaded drawings are untrusted input to a C converter: size limit, timeout, temp dir per request, non-root
-  container.
+- Uploaded files are untrusted input to C and C++ code (LibreDWG, OpenCV, PDFium), so they are decoded in a sandbox
+  (D16): no secrets, no other files or processes, limited memory, CPU time and output. The server log says at
+  startup whether Landlock is active. Test it with a hijacked decoder: `tests/test_sandbox.py`.
+- Requests are refused by size before they are read: 2 MB for JSON, `MAX_UPLOAD_MB` for files (`api/body_limit.py`).
+  A picture may have 100 megapixels, checked in its header: 20,000 × 20,000 empty pixels are a 1.6 MB PNG.
+- Anyone can make an account, so spending is limited per day and per visitor, not only per account (§9.3).
 - LLM output is **data**: always parsed against a schema and executed only through allowlisted, validated operations.
   No stored or generated code is executed in the browser.
 - Ownership is enforced in one place (`plan_store.get_plan` with the caller's id).
@@ -570,6 +605,9 @@ characters or with the default seed password; login/register are rate-limited pe
 | Situation | Behaviour |
 | --- | --- |
 | Not a DWG/DXF / too large | `415` / `413`, nothing stored |
+| Too many uploads or AI requests / plans | `429` with `Retry-After` / `409 too_many_plans` |
+| Today's AI calls used up | like "LLM unavailable" below, until midnight UTC |
+| Picture with too many pixels, or a file that unpacks to too much | plan saved with `status=failed` and what to do about it |
 | Converter fails or times out | plan saved with `status=failed` and an `error` message; re-parse or delete |
 | No walls found | fallback: layer `0` linework when wall layers are sparse; warning; `failed` if still empty |
 | Furniture block not identified | LLM category if a key is set, otherwise listed in `parseStats.unresolvedFurnitureBlocks` |
@@ -582,11 +620,13 @@ characters or with the default seed password; login/register are rate-limited pe
 - **Backend (exists):** parser, edits, interpreter, furniture (every catalog model lands on its footprint front-first in
   all four directions), scene, doors, guardrails/pipeline/background job (`test_checks.py`, fake LLM), auth, seed,
   and API tests (`uv run pytest`).
-  API tests need the compose database; the `/examples` end-to-end tests need `dwg2dxf` and run inside the image.
+  API tests need the compose database; the `/examples` end-to-end tests need `dwg2dxf` on the `PATH`.
 - **Contract:** `tests/test_contracts.py` fails when `contracts/openapi.json` is stale, validates every
   `contracts/fixtures/*.scene.json` against `SceneResponse`, and checks the orientation fixture's semantics (plan
   y → z, glTF +z front, chair faces table); the frontend type-checks against the generated types.
 - **Frontend:** `npm run build` type-checks against the generated contract types.
+- **On every pull request** (`.github/workflows/ci.yml`): all of the above and the unit tests, ruff, ESLint
+  (`npm run lint`), the migrations against the models, and the Docker image: built, started and converting `/examples`.
 - **Browser smoke test:** `cd frontend && npm run e2e -- <baseUrl> [dwgFile]` (puppeteer-core driving the local
   Chrome): login redirect → register → sample plan → click a window in 3D → +50% → undo → look at a door, its hint
   appears, E opens and closes it → chat ceiling edit → AI panel hidden → (optional) upload a DWG, follow the processing

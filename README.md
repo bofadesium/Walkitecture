@@ -238,6 +238,7 @@ docker compose up --build          # app + Postgres: http://localhost:8000 (logi
 cd frontend && npm install && npm run dev   # SPA with hot reload: http://localhost:5173 (proxies /api)
 cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs Google Chrome)
 cd frontend && npm test                                     # room sizes, roofs, the rules of the three modes (no browser needed)
+cd frontend && npm run lint                                 # ESLint, with the rules for React hooks
 cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
 cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
 cd frontend && npm run e2e:finishes -- http://localhost:5173  # wall, floor and roof choices, floor dividers (no backend needed)
@@ -333,7 +334,9 @@ behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 | AI invents geometry | LLM outputs classifications, allowlisted commands, and choices among precomputed fixes only; validation and the furniture rule are enforced by code afterwards |
 | Furniture faces the wrong way | Back-to-the-wall rule aligned to the block's own axes; chairs face tables; measured per-model sizes |
 | Stale collisions after an edit | Rebuild colliders for affected objects; push the camera out if trapped |
-| AI endpoint slow or down | Sliders and the rule-based interpreter use the same edit operations | Contracts + fixtures let six tracks work in parallel;
+| AI endpoint slow or down | Sliders and the rule-based interpreter use the same edit operations |
+| Strangers run up the OpenAI bill | A daily limit on AI calls for the whole server, hourly limits per visitor; the rules take over after that |
+| A crafted upload attacks the server | Files are decoded in a sandbox that can't reach the server or its secrets, with memory and size limits |
 
 ## Future possibilities
 
@@ -354,7 +357,10 @@ photorealistic furnishing.
 
 ## Credits and license
 
-Code: MIT ([`LICENSE`](LICENSE)). The 3D furniture models are public domain (CC0); authors and sources are in
+Code: MIT ([`LICENSE`](LICENSE)). **Not for commercial use:** the furniture detector in
+[`detector/models`](detector/models/README.md), which the app uses for picture and PDF plans, was trained on
+FloorPlanCAD (Fan et al., ICCV 2021), which is CC BY-NC 4.0. To use Walkitecture commercially, train your own model or
+turn the detector off (`DETECTOR_MODEL_PATH=`). The 3D furniture models are public domain (CC0); authors and sources are in
 [`frontend/public/furniture/CREDITS.md`](frontend/public/furniture/CREDITS.md). The sky photos and materials of the
 neighborhood around the plan are CC0 too, from Poly Haven and ambientCG, credited in
 [`frontend/public/outdoors/CREDITS.md`](frontend/public/outdoors/CREDITS.md). Built with Babylon.js, React, FastAPI,

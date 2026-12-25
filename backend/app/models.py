@@ -21,6 +21,15 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class RevokedToken(Base):
+    """An access token that was logged out before it expired. Kept until it would have expired anyway."""
+
+    __tablename__ = "revoked_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # the token's `jti`
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class Plan(Base):
     __tablename__ = "plans"
 

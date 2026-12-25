@@ -18,22 +18,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserOut | null>(null);
   const [loading, setLoading] = useState(() => getToken() !== null);
 
-  const logout = useCallback(() => {
+  /** Forget the login in this browser. */
+  const forget = useCallback(() => {
     setToken(null);
     setUser(null);
   }, []);
 
+  const logout = useCallback(() => {
+    // Sent with the token before it is forgotten. Without a connection you are still logged out here.
+    if (getToken()) endpoints.logout().catch(() => undefined);
+    forget();
+  }, [forget]);
+
   useEffect(() => {
-    setUnauthorizedHandler(logout);
+    setUnauthorizedHandler(forget);
     if (getToken()) {
       endpoints
         .me()
         .then(setUser)
-        .catch(() => logout())
+        .catch(() => forget())
         .finally(() => setLoading(false));
     }
     return () => setUnauthorizedHandler(null);
-  }, [logout]);
+  }, [forget]);
 
   const accept = useCallback((response: TokenResponse) => {
     setToken(response.accessToken);

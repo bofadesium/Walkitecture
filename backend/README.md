@@ -70,9 +70,11 @@ It prints the classification summary, layers and blocks, and writes every entity
 
 ```bash
 uv run pytest            # API tests need the compose database (skipped if it is down);
-                         # /examples tests need dwg2dxf (skipped locally, run them in the image)
+                         # /examples tests need dwg2dxf on the PATH (skipped without it)
 uv run ruff check . && uv run ruff format --check .
 ```
+
+All of it runs on every pull request, with a database (`.github/workflows/ci.yml`).
 
 ## Typical flow
 
@@ -97,6 +99,7 @@ All `/api/plans*` and `/api/interpret-edit` routes require `Authorization: Beare
 | --- | --- |
 | `POST /api/auth/register` · `POST /api/auth/login` | Create account / log in (JSON) → `{accessToken, user}` |
 | `POST /api/auth/token` · `GET /api/auth/me` | OAuth2 form login (Swagger "Authorize") · current user |
+| `POST /api/auth/logout` | End this login on the server (the account's other logins go on) |
 | `GET /api/health` | DB status, `dwg2dxf` availability, active interpreter (public) |
 | `POST /api/plans` | Upload `.dwg`/`.dxf` and run the whole pipeline (`?parse=false` to only store it) |
 | `POST /api/plans/demo` | Create the built-in sample apartment |
@@ -242,6 +245,7 @@ docker compose exec backend python scripts/export_fixtures.py --examples /exampl
 
 ## Production
 
+- Tokens last a day (`JWT_EXPIRE_MINUTES`) and end when their user logs out.
 - `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`: no published ports, Traefik
   labels for `APP_DOMAIN`, seed off, and `APP_ENV=production`. `JWT_SECRET` and `POSTGRES_PASSWORD` are
   required (see the root `.env.example`).
@@ -250,6 +254,12 @@ docker compose exec backend python scripts/export_fixtures.py --examples /exampl
 - `/api/auth/login` and `/token` (shared bucket) and `/register` are limited per client IP
   (`LOGIN_RATE_LIMIT`=10, `REGISTER_RATE_LIMIT`=5 per minute) and return `429` with `Retry-After`. The image runs
   uvicorn with `--forwarded-allow-ips '*'` (only Traefik can reach it), so these are real client IPs.
+- Anyone can make an account, so what visitors may cost is limited: `LLM_DAILY_CALLS`=300 for the whole server (then
+  rules only until midnight UTC), `AI_RATE_LIMIT`=60 and `UPLOAD_RATE_LIMIT`=20 per hour per client IP, and
+  `MAX_PLANS_PER_USER`=100. Also set a monthly limit in the OpenAI dashboard: the counts start again on a restart.
+- Uploads are decoded in a sandbox (`services/sandbox.py`). Look for "decoded in a sandbox" in the log after a
+  deployment; a warning there means that the machine's kernel or Docker is too old for the full protection.
+- `BACKEND_MEMORY_LIMIT` (3g) should be below the machine's memory, so that a bad upload can't take it down.
 - The image sets `STATIC_DIR=/app/static` (the built frontend); `app/spa.py` serves it at `/` with an `index.html`
   fallback for client-side routes, while `/api/*`, `/docs`, and `/openapi.json` keep priority. Without
   `STATIC_DIR` (local `uvicorn`), `/` redirects to `/docs`.
@@ -263,6 +273,8 @@ app/
   schemas/        building model, Babylon scene spec, edit commands, parse options, API bodies
   services/
     dwg_convert.py        format detection + LibreDWG conversion
+    plan_image.py         picture / first PDF page -> grayscale, with a size limit (runs in the sandbox)
+    sandbox.py, sandbox_launcher.py   decodes uploads away from the server and its secrets
     drawing_reader.py     DXF -> descriptive drawing JSON (module 1)
     classify.py, layers.py  entity classification (block names, layers, geometry)
     dxf_parser.py         DXF -> building model (walls, openings, rooms, furniture)
@@ -270,10 +282,11 @@ app/
     furniture_*.py        GLB catalog, rule-based placement, LLM fallback; glb_bounds.py measures GLBs
     babylon_scene.py      building model -> Babylon.js scene spec (module 2)
     edits.py, geometry.py allowlisted edits + validation
+    guardrails/           checks before the 3D scene is built, and their fixes (ARCHITECTURE.md §4.4)
     interpreter.py        OpenAI + rule-based natural-language interpretation
     plan_store.py         persistence: pipeline, edit history, undo, ownership, versions
     llm.py, llm_classify.py, reviewer.py   shared OpenAI access, §4.2 classification, §4.3 review
-    rate_limit.py, contracts.py            auth rate limits, OpenAPI + fixture export
+    rate_limit.py, contracts.py            limits per visitor, OpenAPI + fixture export
     auth.py               password hashing + JWT
 scripts/dwg_to_json.py    DWG/DXF -> descriptive JSON (ARCHITECTURE.md test script)
 scripts/export_openapi.py, export_fixtures.py   contracts for the frontend

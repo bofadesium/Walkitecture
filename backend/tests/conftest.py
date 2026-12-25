@@ -37,6 +37,8 @@ def settings() -> Settings:
         database_url=TEST_DATABASE_URL,
         login_rate_limit=0,
         register_rate_limit=0,
+        upload_rate_limit=0,
+        ai_rate_limit=0,
         process_in_background=False,
         detector_model_path=None,
     )
@@ -68,6 +70,8 @@ async def db_engine():
     try:
         await _ensure_database(TEST_DATABASE_URL)
     except (OSError, asyncpg.PostgresError, TimeoutError) as exc:
+        if os.environ.get("CI"):  # nobody would notice there that a tenth of the tests did not run
+            raise
         pytest.skip(f"PostgreSQL not reachable for API tests ({exc}). Run: docker compose up -d db")
     engine = create_async_engine(TEST_DATABASE_URL)
     async with engine.begin() as conn:

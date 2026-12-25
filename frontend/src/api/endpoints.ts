@@ -23,6 +23,8 @@ export const login = (username: string, password: string) =>
 export const register = (username: string, password: string) =>
   api<TokenResponse>("/api/auth/register", { method: "POST", json: { username, password }, anonymous: true });
 export const me = () => api<UserOut>("/api/auth/me");
+/** End this login on the server too, so that no copy of its token works any more. */
+export const logout = () => api<void>("/api/auth/logout", { method: "POST" });
 
 export const listPlans = () => api<PlanSummary[]>("/api/plans", { query: { limit: 100 } });
 export const getPlan = (id: string) => api<PlanDetail>(`/api/plans/${id}`);

@@ -41,6 +41,8 @@ class DailyBudget:
 
 budget = DailyBudget()
 
+OPENAI_URL = "https://api.openai.com/v1"
+
 
 def make_client(settings: Settings) -> AsyncOpenAI:
     """A client for one LLM call, which counts towards the day's budget. Every LLM step gets its client here."""
@@ -48,7 +50,10 @@ def make_client(settings: Settings) -> AsyncOpenAI:
         raise LLMUnavailable("No OPENAI_API_KEY is configured on the server.")
     budget.spend(settings.llm_daily_calls)
     return AsyncOpenAI(
-        api_key=settings.openai_api_key, timeout=settings.openai_timeout_s, max_retries=settings.openai_max_retries
+        api_key=settings.openai_api_key,
+        base_url=settings.openai_base_url or OPENAI_URL,
+        timeout=settings.openai_timeout_s,
+        max_retries=settings.openai_max_retries,
     )
 
 

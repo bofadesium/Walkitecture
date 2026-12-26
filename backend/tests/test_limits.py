@@ -196,3 +196,14 @@ async def test_big_requests_are_refused_before_they_are_read(auth_client, settin
     just_over = bytes(settings.max_upload_bytes + 1)  # the route's own, exact limit
     refused = await auth_client.post("/api/plans", files={"file": ("big.dwg", just_over)})
     assert refused.status_code == 413 and refused.json()["error"]["code"] == "file_too_large"
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [("", "https://api.openai.com/v1/"), ("https://api.greenpt.ai/v1", "https://api.greenpt.ai/v1/")],
+)
+def test_llm_calls_go_to_the_configured_service(setting, expected, monkeypatch):
+    # The OpenAI library would take an empty variable as the address, so the app must always pass one.
+    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    client = llm.make_client(Settings(openai_api_key="test", openai_base_url=setting, llm_daily_calls=0))
+    assert str(client.base_url) == expected

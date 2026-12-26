@@ -23,8 +23,8 @@ hallway, and living room at human scale.
 > Design: [`ARCHITECTURE.md`](ARCHITECTURE.md) · Build order: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) ·
 > Backend details: [`backend/README.md`](backend/README.md)
 
-**Walkitecture** turns an architectural **DWG** floor plan into a **walkable, human-scale 3D experience in the
-browser**. Clients can explore rooms with game-style controls, understand how large spaces actually feel, and
+**Walkitecture** turns an architectural floor plan (a **DWG** or **DXF** drawing, a **PDF** or a **picture**) into a
+**walkable, human-scale 3D experience in the browser**. Clients can explore rooms with game-style controls, understand how large spaces actually feel, and
 experiment with changes—such as widening windows or raising the ceiling—**without restarting the walkthrough**.
 
 **Pitch:** *Upload a floor plan. Walk through it. Tell the AI what to change. See the difference immediately.*
@@ -143,7 +143,7 @@ questions hang in front of you: point at an answer and pull the trigger. Buildin
 | 3D engine | **Babylon.js** | Procedural meshes, GLB furniture, cameras, picking, collisions |
 | Backend | **Python 3.12 + FastAPI** | Auth (JWT), uploads, ingestion pipeline, edits, undo, LLM calls |
 | CAD reading | **LibreDWG + ezdxf** | Read DWG entities, layers, blocks, and units (converted in memory, never stored as DXF) |
-| AI | **OpenAI API** (structured outputs) | Layer/block classification, plan review patches, edit interpretation |
+| AI | **OpenAI API**, or a compatible service (structured outputs) | Layer/block classification, plan review patches, edit interpretation |
 | Database | **PostgreSQL 17** | Users, plans (DWG, raw JSON, classification, building JSON), edit history |
 | Hosting | **Docker Compose + Traefik** | One app container (API + built SPA) and one database container on a VPS |
 
@@ -181,9 +181,10 @@ the affected meshes.
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full pipeline, schemas, API, data model, and deployment.
 
-## Input: DWG
+## Input: drawings, PDFs and pictures
 
-A DWG stores precise endpoints, polygon vertices, block references with position and rotation, layer names, and
+Uploads can be DWG, DXF, PDF, PNG, JPEG or WebP, up to 25 MB. Walls, doors, windows and rooms in a PDF or picture are
+read from the image, and the sizes are estimated from the doors, so a CAD drawing is the more exact input. A DWG stores precise endpoints, polygon vertices, block references with position and rotation, layer names, and
 drawing units—no pixel-based estimation needed. But a DWG is **not automatically a semantic building model**:
 
 - Two parallel lines may be a wall; physical thickness is inferred from the gap.
@@ -325,6 +326,40 @@ Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM f
 service, also set `OPENAI_BASE_URL` and `OPENAI_MODEL`; see `.env.example`). Production deployment
 behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 
+## Run your own copy and share it
+
+You need Docker. On Linux, put `sudo` in front of the `docker` commands if you get "permission denied".
+
+1. Make a `.env` file next to `docker-compose.yml` (never commit it):
+
+   ```bash
+   JWT_SECRET=          # the output of: openssl rand -hex 32
+   SEED_PASSWORD=       # your own password for the demo account
+   OPENAI_API_KEY=      # optional; without a key the app uses its built-in rules
+   ```
+
+   To use [GreenPT](https://greenpt.ai) instead of OpenAI, put your GreenPT key in `OPENAI_API_KEY` and add:
+
+   ```bash
+   OPENAI_BASE_URL=https://api.greenpt.ai/v1
+   OPENAI_MODEL=glm-5.3-flash
+   OPENAI_REASONING_EFFORT=
+   ```
+
+2. Start the app with `docker compose up --build -d` and open http://localhost:8000. The default demo password is
+   public, so set `SEED_PASSWORD` **before** sharing. It only applies when the account is first made: to change it
+   later, run `docker compose down -v`, which **deletes all accounts and plans**, then start again.
+
+3. To let others visit, install [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+   and run `cloudflared tunnel --url http://localhost:8000`. It prints a temporary `trycloudflare.com` address. The site
+   is up while that command runs and the computer is awake, and each start gives a new address. This is for trying it
+   out, not for production.
+
+Anyone with the address can make an account and use your AI credit, up to the limits in `.env.example`. Set a
+spending limit, or turn off automatic top-up, at your AI provider.
+
+To update your copy: `git pull`, then `docker compose up --build -d`.
+
 ## Known risks and mitigations
 
 | Risk | Mitigation |
@@ -336,7 +371,7 @@ behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 | Furniture faces the wrong way | Back-to-the-wall rule aligned to the block's own axes; chairs face tables; measured per-model sizes |
 | Stale collisions after an edit | Rebuild colliders for affected objects; push the camera out if trapped |
 | AI endpoint slow or down | Sliders and the rule-based interpreter use the same edit operations |
-| Strangers run up the OpenAI bill | A daily limit on AI calls for the whole server, hourly limits per visitor; the rules take over after that |
+| Strangers run up the AI bill | A daily limit on AI calls for the whole server, hourly limits per visitor; the rules take over after that |
 | A crafted upload attacks the server | Files are decoded in a sandbox that can't reach the server or its secrets, with memory and size limits |
 
 ## Future possibilities
@@ -350,7 +385,8 @@ behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 
 ### P2 — Stretch goals
 - [ ] Classification review screen for humans.
-- [ ] Room measurements, shareable links, GLB export, PDF/image plans via a vision model.
+- [x] Room measurements; PDF and picture plans.
+- [ ] Shareable links, GLB export.
 
 **Out of scope for the MVP:** arbitrary room redesign, moving load-bearing walls, building-code validation,
 photorealistic furnishing.

@@ -2,6 +2,13 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — The README explains how to run and share your own copy
+
+- **New section "Run your own copy and share it":** the `.env` file, GreenPT instead of OpenAI, the demo password and a
+  Cloudflare Quick Tunnel.
+- The README now says that PDFs and pictures can be uploaded, and ticks off room measurements.
+- Only documentation changed, so the tests were not run here; they run on the pull request.
+
 ## 2026-12-25 — Visitors can't fake their address to get around the limits
 
 - **The limits per visitor hold behind proxies that add to `X-Forwarded-For`**, such as a Cloudflare tunnel. The server

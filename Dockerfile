@@ -52,6 +52,7 @@ USER app
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
-# Migrate, seed (idempotent; never blocks startup), then serve. Only the reverse proxy can reach
-# the container, so forwarded headers from any peer are trusted.
-CMD ["sh", "-c", "alembic upgrade head && (python scripts/seed.py || echo 'Seed failed; continuing') && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*'"]
+# Migrate, seed (idempotent; never blocks startup), then serve. X-Forwarded-For is believed from proxies on
+# private networks only, and read from the right: the first public address is the visitor. With '*', anyone
+# could send a made-up address and get around the limits per visitor.
+CMD ["sh", "-c", "alembic upgrade head && (python scripts/seed.py || echo 'Seed failed; continuing') && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}"]

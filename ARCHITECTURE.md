@@ -527,7 +527,7 @@ One root `Dockerfile` (compose build context = repo root):
 With `STATIC_DIR` set (the image sets `/app/static`), `app/spa.py` serves real files from it (hashed `/assets/*`
 cached as immutable) and `index.html` for any other non-API GET (client-side routing). Unknown `/api/*` paths keep
 the JSON 404. Without `STATIC_DIR` (local `uvicorn`), `/` redirects to `/docs`. Runs as non-root user `app`;
-startup = migrate → seed (if enabled) → uvicorn with `--proxy-headers --forwarded-allow-ips '*'`.
+startup = migrate → seed (if enabled) → uvicorn with `--proxy-headers`, trusting `X-Forwarded-For` from private networks only (`FORWARDED_ALLOW_IPS`).
 
 ### 9.2 Compose
 
@@ -549,7 +549,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 `APP_ENV=production` (set by the prod override) makes the app refuse to start without a `JWT_SECRET` of ≥ 32
 characters or with the default seed password; login/register are rate-limited per client IP (real IPs thanks to
-`--forwarded-allow-ips`, safe because only Traefik can reach the container).
+`--forwarded-allow-ips`: private networks only, so an address a visitor makes up is skipped).
 
 ### 9.3 Environment variables
 

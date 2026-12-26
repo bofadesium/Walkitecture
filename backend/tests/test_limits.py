@@ -1,9 +1,12 @@
 """What one visitor, one account, one request and one day may cost (config.py, api/deps.py, llm.py, body_limit.py)."""
 
+import re
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api.body_limit import MAX_JSON_BYTES
 from app.config import Settings
@@ -207,3 +210,26 @@ def test_llm_calls_go_to_the_configured_service(setting, expected, monkeypatch):
     monkeypatch.setenv("OPENAI_BASE_URL", "")
     client = llm.make_client(Settings(openai_api_key="test", openai_base_url=setting, llm_daily_calls=0))
     assert str(client.base_url) == expected
+
+
+@pytest.mark.parametrize(
+    ("peer", "header", "expected"),
+    [
+        ("172.18.0.1", "198.51.100.7", "198.51.100.7"),  # through a proxy
+        ("172.18.0.1", "203.0.113.9, 198.51.100.7", "198.51.100.7"),  # the visitor made up the first one
+        ("172.18.0.1", "10.0.0.5, 198.51.100.7", "198.51.100.7"),
+        ("198.51.100.7", "203.0.113.9", "198.51.100.7"),  # no proxy: the header is ignored
+    ],
+)
+async def test_a_made_up_address_is_not_believed(peer, header, expected):
+    """The server is started with the Dockerfile's list of trusted proxies."""
+    command = (Path(__file__).parents[2] / "Dockerfile").read_text()
+    trusted = re.search(r"FORWARDED_ALLOW_IPS:-([^}]+)}", command).group(1)
+    seen = {}
+
+    async def app(scope, receive, send):
+        seen["client"] = scope["client"][0]
+
+    scope = {"type": "http", "client": (peer, 1234), "headers": [(b"x-forwarded-for", header.encode())]}
+    await ProxyHeadersMiddleware(app, trusted_hosts=trusted)(scope, None, None)
+    assert seen["client"] == expected

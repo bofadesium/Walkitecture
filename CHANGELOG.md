@@ -2,6 +2,13 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Another AI service can stand in for OpenAI
+
+- **New setting `OPENAI_BASE_URL`** in `.env`, for a service with an OpenAI-compatible API, such as GreenPT. Set
+  `OPENAI_API_KEY` and `OPENAI_MODEL` to that service's, with a model that reads images and follows a JSON schema, and
+  leave `OPENAI_REASONING_EFFORT=` empty if it rejects the value. Without the setting, nothing changes.
+- Tested: the backend tests and ruff pass. Not tried with a real GreenPT key.
+
 ## 2026-12-25 — Every pull request is checked automatically
 
 - **New: `.github/workflows/ci.yml`.** On every pull request and on `main`: all backend tests with a real PostgreSQL,

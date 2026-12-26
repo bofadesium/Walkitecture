@@ -321,7 +321,8 @@ a SpatialUI panel with the web app inside, and a **Walk in VR / MR** button that
 the immersive walkthrough. `cd pico-app && ./gradlew assembleDebug`, then `adb install -r
 app/build/outputs/apk/debug/app-debug.apk`.
 
-Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features. Production deployment
+Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features (for another OpenAI-compatible
+service, also set `OPENAI_BASE_URL` and `OPENAI_MODEL`; see `.env.example`). Production deployment
 behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
 
 ## Known risks and mitigations

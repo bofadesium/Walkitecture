@@ -559,6 +559,7 @@ characters or with the default seed password; login/register are rate-limited pe
 | `JWT_SECRET`, `JWT_EXPIRE_MINUTES` | backend | secret required in production (`openssl rand -hex 32`) |
 | `SEED_USERNAME`, `SEED_PASSWORD`, `SEED_SAMPLE_PLANS` | backend | dev defaults `demo` / `walkitecture-demo`; empty username disables |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | backend | optional; rules-only without a key |
+| `OPENAI_BASE_URL` | backend | empty = OpenAI. Another OpenAI-compatible service (images and JSON schemas needed); set the key and model to match, and leave `OPENAI_REASONING_EFFORT` empty if the model rejects it |
 | `OPENAI_REASONING_EFFORT`, `OPENAI_TIMEOUT_S`, `OPENAI_MAX_RETRIES` | backend | default `high`, 300 s, 1 retry. Measured whole-plan classify on the apartment example: `high` 67–74 s, `medium` (model default) ~35 s, `low` ~22 s, `minimal` ~15 s. The old 30 s timeout made `medium` fail with `APITimeoutError` |
 | `LLM_DAILY_CALLS` | backend | default 300: LLM calls per day (UTC) for the whole server, then rules only. This bounds the OpenAI bill whoever asks; an upload makes about 3 calls. A failed call may be retried once (`OPENAI_MAX_RETRIES`) |
 | `AI_RATE_LIMIT`, `UPLOAD_RATE_LIMIT` | backend | per hour per visitor (IP): 60 chat edits, classify and review; 20 uploads and retries (0 disables). Not per account: new accounts are free, and the demo account is shared |

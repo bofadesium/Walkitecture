@@ -71,6 +71,9 @@ class Settings(BaseSettings):
 
     # --- OpenAI edit interpretation ----------------------------------------------------
     openai_api_key: str | None = None
+    # Another service with an OpenAI-compatible API (chat completions with images and JSON schemas). Empty = OpenAI.
+    # The key, the model and the reasoning effort above and below then belong to that service.
+    openai_base_url: str = ""
     openai_model: str = "gpt-5-mini"
     # Reasoning models (gpt-5*) think before answering. Measured on the apartment example's layer
     # classification: "high" 67-74 s (~7k reasoning tokens), "medium" (model default) ~35 s, "low" ~22 s,

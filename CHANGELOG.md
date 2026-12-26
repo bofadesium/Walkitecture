@@ -2,6 +2,14 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-25 — Visitors can't fake their address to get around the limits
+
+- **The limits per visitor hold behind proxies that add to `X-Forwarded-For`**, such as a Cloudflare tunnel. The server
+  took the first address in that header, which the visitor can make up, so the limits on logins, uploads and AI requests
+  could be dodged. It now believes only proxies on private networks and takes the last public address.
+- A proxy that reaches the app from a public address must now be named in `FORWARDED_ALLOW_IPS` (in the container).
+- Tested: the backend tests and ruff pass, including new ones with a made-up address.
+
 ## 2026-12-25 — Another AI service can stand in for OpenAI
 
 - **New setting `OPENAI_BASE_URL`** in `.env`, for a service with an OpenAI-compatible API, such as GreenPT. Set

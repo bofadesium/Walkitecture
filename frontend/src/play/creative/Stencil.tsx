@@ -4,9 +4,10 @@ import { holeSymbol, pieceSymbol, type Symbol } from "../plans/symbols";
 import type { Units } from "../../viewer/units";
 import "../plastic.css";
 
-/** At 1:100, a meter of the plan is a centimeter of the template: this many CSS pixels. */
-const METER = 96 / 2.54;
-const FOOT = METER * 0.3048;
+/** Each sheet has the scale at which its symbols are easy to tell apart and still fit next to each other. */
+const SCALES: Record<SheetId, number> = { building: 60, living: 75, kitchen: 50, bedroom: 75, bathroom: 50, study: 50 };
+/** CSS pixels for a meter of the plan. */
+const meterAt = (scale: number) => (100 * 96) / 2.54 / scale;
 const EDGE = 3; // px of light around a cut-out
 
 interface Props {
@@ -48,65 +49,64 @@ function cut({ id, name }: { id: string; name: string }, library: Library): Cut 
 }
 
 /**
- * What there is to build with, as an architect's drawing template: a sheet of green plastic with the plan symbols cut
- * out of it, all at one true scale.
+ * What there is to build with, as an architect's drawing template: sheets of green plastic with the plan symbols cut out of
+ * them, each at one true scale.
  */
 export default function Stencil({ sheet, onSheet, library, units, picked, onPick, onDrag, keys }: Props) {
   const id = useId();
   const cuts = cutsOf(sheet).flatMap((one) => cut(one, library) ?? []);
+  const meter = meterAt(SCALES[sheet]);
+  const pad = EDGE / meter;
   return (
     <section className="stencil plastic" aria-label="Template">
-      <Ruler units={units} />
+      <Ruler units={units} meter={meter} />
       <div className="stencil-tabs" role="tablist" aria-label="Sheets">
         {SHEETS.map(({ id: one, label }) => (
           <button key={one} type="button" role="tab" id={`${id}-${one}`} aria-selected={one === sheet} aria-controls={`${id}-cuts`} onClick={() => onSheet(one)}>
             {label}
           </button>
         ))}
-        <span className="stencil-scale">1:100</span>
+        <span className="stencil-scale">1:{SCALES[sheet]}</span>
       </div>
       <div className="stencil-cuts" role="tabpanel" id={`${id}-cuts`} aria-labelledby={`${id}-${sheet}`}>
-        {cuts.map(({ id: one, name, symbol, box }, i) => {
-          const pad = EDGE / METER;
-          return (
-            <button
-              key={one}
-              type="button"
-              className="cut"
-              data-symbol={one}
-              aria-pressed={picked === one}
-              onClick={(event) => {
-                onPick(one);
-                event.currentTarget.blur(); // R, Delete and the digits go to the plan
-              }}
-              onPointerDown={(event) => onDrag(one, event)}
+        {cuts.map(({ id: one, name, symbol, box }, i) => (
+          <button
+            key={one}
+            type="button"
+            className="cut"
+            data-symbol={one}
+            aria-pressed={picked === one}
+            onClick={(event) => {
+              onPick(one);
+              event.currentTarget.blur(); // R, Delete and the digits go to the plan
+            }}
+            onPointerDown={(event) => onDrag(one, event)}
+          >
+            <svg
+              viewBox={`${box.x - pad} ${box.y - pad} ${box.w + 2 * pad} ${box.h + 2 * pad}`}
+              width={(box.w + 2 * pad) * meter}
+              height={(box.h + 2 * pad) * meter}
+              aria-hidden
             >
-              <svg
-                viewBox={`${box.x - pad} ${box.y - pad} ${box.w + 2 * pad} ${box.h + 2 * pad}`}
-                width={(box.w + 2 * pad) * METER}
-                height={(box.h + 2 * pad) * METER}
-                aria-hidden
-              >
-                <path className="cut-edge" d={symbol.hole} transform={`translate(${1 / METER} ${1.2 / METER})`} />
-                <path className="cut-hole" d={symbol.hole} />
-                <path className="cut-lines" d={symbol.lines} />
-              </svg>
-              <span>
-                {keys && i < 9 && <kbd>{i + 1}</kbd>}
-                {name}
-              </span>
-            </button>
-          );
-        })}
+              <path className="cut-edge" d={symbol.hole} transform={`translate(${1 / meter} ${1.2 / meter})`} />
+              <path className="cut-hole" d={symbol.hole} />
+              <path className="cut-lines" d={symbol.lines} />
+            </svg>
+            <span>
+              {name}
+              {keys && i < 9 && <kbd>{i + 1}</kbd>}
+            </span>
+          </button>
+        ))}
       </div>
     </section>
   );
 }
 
-/** Ticks along the template's edge, a true ruler at its scale. */
-function Ruler({ units }: { units: Units }) {
+/** Ticks along the template's edge, a true ruler at its scale: a meter or five feet from one long tick to the next. */
+function Ruler({ units, meter }: { units: Units; meter: number }) {
   const id = useId();
-  const [long, count] = units === "metric" ? [METER, 10] : [FOOT * 5, 5];
+  const [long, count] = units === "metric" ? [meter, 10] : [meter * 0.3048 * 5, 5];
   const each = long / count;
   return (
     <svg className="stencil-ruler" height="11" width="100%" aria-hidden>

@@ -29,6 +29,8 @@ export type Wish = { text: string; points: number } & (
 export interface Client {
   id: string;
   title: string;
+  /** What they want, in a few words. */
+  asks: string;
   /** Who it is for and what they want. */
   brief: string;
   role: RoleId;
@@ -48,6 +50,7 @@ export const CLIENTS: readonly Client[] = [
   {
     id: "a-place-to-brush-your-teeth",
     title: "A place to brush your teeth",
+    asks: "A bathroom and a kitchen",
     brief: "Kit and Noor are back. Their flat has two equal bedrooms, and still no bathroom and no kitchen. This time you hold the pencil.",
     role: "drafter",
     start: "empty-flat",
@@ -68,6 +71,7 @@ export const CLIENTS: readonly Client[] = [
   {
     id: "coffee-by-nine",
     title: "Coffee by nine",
+    asks: "A kitchen people can get into",
     brief: "Nobody can get into the kitchen at Teo's call center. He wants that solved, and a few more things while you're at it.",
     role: "interior-designer",
     start: "office",
@@ -87,6 +91,7 @@ export const CLIENTS: readonly Client[] = [
   {
     id: "a-little-house-for-pilar",
     title: "A little house for Pilar",
+    asks: "One bedroom for a grandmother",
     brief: "The Serranos' house is full, and Grandma Pilar would like a little one of her own at the end of the garden. You start with four walls.",
     role: "architect",
     start: "empty-room",

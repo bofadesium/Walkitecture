@@ -1,6 +1,6 @@
 import { type CSSProperties, type MouseEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
+import { CALM, TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
 import Jobs from "../career/Jobs";
 import { useCareer } from "../career/store";
 import { nextUnpaid, WORK } from "../career/work";
@@ -46,7 +46,7 @@ export default function Modes({ heading: Heading = "h2", from }: Props) {
   const career = useCareer();
   const [presets] = useState(presetsNow);
   const [building] = useState(hasBuild);
-  const calm = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const calm = useMediaQuery(CALM);
   const touch = useMediaQuery(TOUCH);
   const [lit, setLit] = useState<Mode | null>(null);
   const [at, setAt] = useState<Mode | null>(from ?? null);

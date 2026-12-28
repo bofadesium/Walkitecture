@@ -1,6 +1,7 @@
 import type { Point } from "../../viewer/roomSizes.ts";
 import type { FurnitureSpec, SceneResponse } from "../../viewer/types";
 import { footprint, lengthOfWall, type Opening, type Plan, type Wall, wallBox } from "../plans/build.ts";
+import type { Swing } from "../plans/doors.ts";
 import { put } from "../plans/furnish.ts";
 import { add, dot, left, overlap, sub, unit } from "../plans/geometry.ts";
 import { freeWall, LARGEST, LEAST_WALL, reachAlong, type Trouble } from "./fit.ts";
@@ -49,10 +50,19 @@ export function withOpening(plan: Plan, wallId: string, opening: Opening): Plan 
   };
 }
 
+/** Makes a door swing a certain way from now on, wherever in its wall it goes. */
+export function withSwing(plan: Plan, id: string, way: Swing): Plan {
+  return { ...plan, swings: { ...plan.swings, [id]: way } };
+}
+
 /** Takes out a piece of furniture, an opening, or a wall with everything in it. */
 export function without(plan: Plan, id: string): Plan {
+  // A later door may get the same id, but swings its own way.
+  const gone = new Set([id, ...(plan.walls.find((wall) => wall.id === id)?.openings.map((opening) => opening.id) ?? [])]);
+  const swings = plan.swings && Object.fromEntries(Object.entries(plan.swings).filter(([door]) => !gone.has(door)));
   return {
     ...plan,
+    ...(swings && { swings }),
     walls: plan.walls
       .filter((wall) => wall.id !== id)
       .map((wall) => (wall.openings.some((opening) => opening.id === id) ? { ...wall, openings: wall.openings.filter((opening) => opening.id !== id) } : wall)),

@@ -1,11 +1,16 @@
 import { DynamicTexture, Mesh, MeshBuilder, type Observer, type Scene, StandardMaterial } from "@babylonjs/core";
+import { lettered, lettering } from "../lettering";
 import type { RoomSize } from "../roomSizes";
 import { formatLength, formatSides, type Units } from "../units";
 
 const NAME_PX = 64; // texture pixels
 const SIZE_PX = 50;
 const LINE_GAP = 1.3;
-const PADDING_PX = 26;
+const PADDING_PX = 30;
+/** As the panels of the page: --panel, --ink and --ink-soft in styles.css. */
+const PAPER = "rgba(9, 38, 72, 0.88)";
+const INK = "#eef5ff";
+const INK_SOFT = "#c3d5ea";
 /** Walking: height of the room's name (m), and how far above the floor the label starts (over your head). */
 const NAME_M = 0.17;
 const SMALLEST_NAME_M = 0.03;
@@ -22,7 +27,7 @@ const SMALLEST_ON_SCREEN = 12;
 const SMALLEST_NAME = 8; // a name alone may get this small to stay inside its room
 const ABOVE_WALLS = 0.1; // m: from above, labels float over the wall tops so that no wall covers them
 
-/** How the plan is being looked at: from inside, or from above with so many pixels per meter at the wall tops. */
+/** How the plan is being looked at: from inside, or as a model on a table with so many pixels per meter at the wall tops. */
 export type LabelView = { from: "inside" } | { from: "above"; pixelsPerMeter: number };
 
 /** One drawn text panel. */
@@ -53,22 +58,26 @@ export function sizeLines(room: RoomSize, units: Units, shown: ShownSizes = "all
 }
 
 /**
- * Camera-facing room names with length, width and height. Walking (and in the headset) they float over head height
- * in the room; from above (top-down view, tabletop model) they sit in the middle of the room at a readable size, and
- * a room too small on the screen for its sizes only shows its name until you zoom in.
+ * Room names that hang in the plan, with length, width and height, and turn to whoever looks. Walking (and in the headset) they
+ * float over head height in the room; over the tabletop model they sit in the middle of the room at a readable size, and a
+ * room too small for its sizes only shows its name. On a screen, seen from above, the page writes them (RoomNames.tsx).
  */
 export class RoomLabels {
   private labels: Label[] = [];
   private readonly observer: Observer<Scene> | null;
+  private last: Parameters<RoomLabels["show"]> | null = null;
 
   constructor(
     private readonly scene: Scene,
-    private readonly view: () => LabelView,
+    /** null: they aren't shown. */
+    private readonly view: () => LabelView | null,
   ) {
     this.observer = scene.onBeforeRenderObservable.add(() => this.layout());
+    void lettered().then(() => this.last && !scene.isDisposed && this.show(...this.last));
   }
 
   show(rooms: RoomSize[], units: Units, sizes: ShownSizes = "all"): void {
+    this.last = [rooms, units, sizes];
     this.clear();
     if (sizes === "hidden") return;
     for (const room of rooms) {
@@ -87,6 +96,10 @@ export class RoomLabels {
     const view = this.view();
     const eye = this.scene.activeCamera?.globalPosition;
     for (const { room, full, nameOnly } of this.labels) {
+      if (!view) {
+        for (const { mesh } of [full, nameOnly]) mesh.setEnabled(false);
+        continue;
+      }
       if (view.from === "inside") {
         const widest = Math.max(MIN_WIDTH_M, ROOM_SHARE * (room.space?.around ?? Infinity));
         const away = eye ? Math.hypot(room.spot[0] - eye.x, room.spot[1] - eye.z) : Infinity;
@@ -111,7 +124,7 @@ export class RoomLabels {
   private panel(room: RoomSize, part: string, lines: string[]): Panel {
     const { scene } = this;
     const id = `label:${room.id}:${part}`;
-    const font = (i: number) => (i === 0 ? `600 ${NAME_PX}px system-ui, sans-serif` : `500 ${SIZE_PX}px system-ui, sans-serif`);
+    const font = (i: number) => (i === 0 ? lettering(NAME_PX, 500) : lettering(SIZE_PX));
     const measure = document.createElement("canvas").getContext("2d")!;
     const widths = lines.map((line, i) => {
       measure.font = font(i);
@@ -124,15 +137,15 @@ export class RoomLabels {
     texture.hasAlpha = true;
     texture.anisotropicFilteringLevel = 8;
     const ctx = texture.getContext() as CanvasRenderingContext2D;
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = "#1f2933";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     let y = PADDING_PX / 2;
     lines.forEach((line, i) => {
       const lineHeight = (i === 0 ? NAME_PX : SIZE_PX) * LINE_GAP;
       ctx.font = font(i);
+      ctx.fillStyle = i === 0 ? INK : INK_SOFT;
       ctx.fillText(line, width / 2, y + lineHeight / 2);
       y += lineHeight;
     });

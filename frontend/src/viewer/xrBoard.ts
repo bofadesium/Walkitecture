@@ -1,4 +1,5 @@
 import { type AbstractMesh, type Camera, Color3, DynamicTexture, type Mesh, MeshBuilder, type Scene, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
+import { lettering } from "./lettering";
 
 /** What a page has to say to someone in a headset, who can't see the page: a text, and answers to point at. */
 export interface Board {
@@ -186,8 +187,8 @@ export class XrBoard {
   }
 }
 
-function font(size: number, weight: number): string {
-  return `${weight} ${Math.round(size * PIXELS)}px Futura, Jost, system-ui, sans-serif`;
+function font(size: number, weight: 400 | 500 | 700): string {
+  return lettering(size * PIXELS, weight);
 }
 
 function level(direction: Vector3): Vector3 {

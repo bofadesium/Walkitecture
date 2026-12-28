@@ -361,6 +361,20 @@ async function creative() {
     await press("2"); // a door
     await click([2, 3], 3);
     now = await plan(page, "plan.walls[4].openings.length === 1", "the door isn't in the wall");
+    const door = now.walls[4].openings[0].id;
+    const ways = [await wayOf(page, door)];
+    const arc = await onArc(page, door);
+    for (let i = 0; i < 4; i++) {
+      await click(arc, 3); // where the arc was at first: they click again without moving the mouse
+      ways.push(await wayOf(page, door));
+    }
+    check(new Set(ways).size === 4 && ways[4] === ways[0], `creative: clicks into a door's arc open it like this: ${ways.join(", ")}`);
+    const [x, z] = await onArc(page, door, 1, 0.8); // on the open leaf
+    await drag([x, z], [x, 6 - z], 3);
+    check((await wayOf(page, door)) !== ways[0], "creative: a door's leaf can't be pulled through to the other side of the wall");
+    await point(await onArc(page, door), 3);
+    check((await tag()).includes("open it another way"), `creative: a door's arc says "${await tag()}"`);
+    await shot("creative-door");
     await waitFor(page, ".stencil-scale", "1:", "creative: template");
     await (await page.waitForSelector('::-p-xpath(//button[@role="tab"][.="Bedroom"])')).click();
     const bed = await (await page.$('.cut[data-symbol^="bed"]')).boundingBox();
@@ -412,6 +426,25 @@ async function creative() {
   }
   await close();
 }
+
+/** A spot in the quarter circle a door goes through: `part` of the way from shut to open, `out` of the way along its leaf. */
+const onArc = (page, id, part = 0.5, out = 0.6) =>
+  page.evaluate(
+    (id, part, out) => {
+      const { hinge, rotationY, swing, size } = window.__viewer.spec.openings.find((opening) => opening.id === id).leaf;
+      const angle = -(rotationY + swing * part);
+      return [hinge[0] + Math.cos(angle) * size[0] * out, hinge[2] + Math.sin(angle) * size[0] * out];
+    },
+    id,
+    part,
+    out,
+  );
+/** Where a door's hinge is, and which way it opens. */
+const wayOf = (page, id) =>
+  page.evaluate((id) => {
+    const { hinge, swing } = window.__viewer.spec.openings.find((opening) => opening.id === id).leaf;
+    return `${hinge[0].toFixed(1)} ${hinge[2].toFixed(1)} ${swing > 0 ? "+" : "-"}`;
+  }, id);
 
 async function career() {
   await Promise.all([paidWork(), lastLife(), paidWorkOnPhone()]);
@@ -536,7 +569,7 @@ async function paidWorkOnPhone() {
 async function fingers() {
   log("creative: with a finger");
   const { page, shot, close } = await open("/play/creative?from=cabin", { width: 390, height: 780, phone: true });
-  const tap = async (spot) => page.touchscreen.tap(...(await pixel(page, spot)));
+  const tap = async (spot, height = 0) => page.touchscreen.tap(...(await pixel(page, spot, height)));
   try {
     await loaded(page);
     await page.waitForSelector(".cut");
@@ -548,6 +581,13 @@ async function fingers() {
     await shot("creative-phone");
     await tap([2.9, 0.9]);
     await plan(page, `plan.furniture.length === ${before.furniture.length + 1}`, "a tap doesn't put it down");
+    const door = await page.evaluate(() => window.__viewer.spec.openings.find(({ leaf }) => leaf).id);
+    const was = await wayOf(page, door);
+    await tap(await onArc(page, door), 3);
+    await sleep(200);
+    check((await wayOf(page, door)) !== was, "creative: a tap on a door's arc doesn't open it another way");
+    const lying = await page.evaluate(() => Math.abs(window.__viewer.cameras.turned + Math.PI / 2) < 0.01);
+    check(lying, "creative: a wide plan isn't turned on its side on an upright phone");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(wide <= 0, `creative: the page is ${wide} px wider than a phone`);
   } catch (error) {

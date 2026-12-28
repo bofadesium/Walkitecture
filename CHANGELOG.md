@@ -2,6 +2,25 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — Doors that open the other way, and a creative mode that is easier to use
+
+- **Seen from above, every door shows how it opens:** its open leaf and the quarter circle it swings through, as on a real
+  floor plan. In creative mode, click it and the door opens another way: hinges left or right, into the one room or the other.
+  Dragging the leaf works too, and R for a door in hand. If something is in a door's way, it turns red and says what it is.
+- **Room names no longer cover the furniture.** From above they are written on the free floor of their room, and move out of the
+  way of doors and furniture. The white boxes are gone.
+- **The template has larger symbols,** and every sheet of it is equally high, so the plan no longer jumps when you change the
+  sheet. Each sheet has its own scale, from 1:50 to 1:75.
+- **One hint at a time.** Creative mode says the next thing to try, until you have done it once.
+- **The page to pick a plan** shows all five in a row at one scale, and the three clients who pay under them. On a phone all of
+  it fits on about one screen.
+- **"Straighten" puts the plan right again** after it was turned, moved or zoomed from above.
+- **On an upright phone, a wide plan lies on its side,** so that it is larger and easier to tap.
+- How it works: `play/plans/doors.ts` (which way doors open), `viewer/swings.ts` (the drawing), `viewer/nameSpots.ts` (where names
+  go), `play/creative/skills.ts` (hints).
+- Tested: 96 unit tests, ESLint and type check. In a browser: four clicks in one place open a door all four ways, dragging its
+  leaf, and tapping it on a phone (`npm run e2e:play`, parts `creative` and `fingers`).
+
 ## 2026-12-28 — Pages no longer stay empty on a shared link
 
 - **Behind a free Cloudflare tunnel, pages sometimes stayed blue and empty.** A 3D page asked for 228 scripts at once, and

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { CALM, useMediaQuery } from "../viewer/useMediaQuery";
 
 /** The walker's loop: hall → living → kitchen → bedroom → hall, passing through each doorway. */
 const LOOP = "M230 260 Q200 260 200 230 L200 190 Q200 110 260 110 L340 110 Q400 110 400 165 L400 225 Q400 260 365 260 Z";
@@ -26,21 +26,9 @@ const FURNITURE = [
   "M110 308h20v8h-20z", // toilet tank
 ].join(" ");
 
-function usePrefersReducedMotion(): boolean {
-  const query = "(prefers-reduced-motion: reduce)";
-  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
-}
-
 /** Hero art: a blueprint apartment that draws itself in, then a walker (with its view cone) tours the rooms. */
 export default function PlanDrawing() {
-  const reduced = usePrefersReducedMotion();
+  const reduced = useMediaQuery(CALM);
   return (
     <svg className="plan-drawing" viewBox="0 0 500 380" role="img" aria-labelledby="plan-drawing-title">
       <title id="plan-drawing-title">

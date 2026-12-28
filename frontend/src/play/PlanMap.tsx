@@ -13,6 +13,8 @@ interface Props {
   goal?: string | null;
   /** Shows the walked line from the start (the map on a finished job); otherwise it grows as they walk. */
   finished?: boolean;
+  /** Writes the rooms' names on it (default: yes). */
+  names?: boolean;
   /** What it shows, for people who don't see it. */
   label: string;
 }
@@ -25,7 +27,7 @@ const BLEED = 0.55; // m: ink reaches this far around a room, so that its walls 
 const ROOM_DELAY = 0.16; // s between rooms when a finished map inks itself in
 
 /** The plan from above, small: pencil lines that turn to ink wherever someone has walked, their way, and where they are. */
-export default function PlanMap({ floor, track, width, height, goal = null, finished = false, label }: Props) {
+export default function PlanMap({ floor, track, width, height, goal = null, finished = false, names: named = true, label }: Props) {
   const id = useId();
   const { bounds } = floor;
   const box = {
@@ -46,11 +48,11 @@ export default function PlanMap({ floor, track, width, height, goal = null, fini
   const drawing = useMemo(() => <Drawing floor={floor} px={1 / scale} />, [floor, scale]);
   const names = useMemo(
     () =>
-      floor.rooms.map((room) => {
+      (named ? floor.rooms : []).map((room) => {
         const { spot, space } = floor.clearing(room);
         return { id: room.id, at: toMap(spot), rows: space && room.length ? fit(room.name, space.x * scale, space.z * scale) : [] };
       }),
-    [floor, scale],
+    [floor, scale, named],
   );
 
   const line = useRef<SVGPathElement>(null);

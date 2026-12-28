@@ -135,12 +135,6 @@ export class Floor {
     return this.rooms.find((room) => room.id === id);
   }
 
-  private cellAt(x: number, z: number): number | null {
-    const { grid } = this;
-    const [c, r] = [Math.floor((x - grid.x0) / grid.cell), Math.floor((z - grid.z0) / grid.cell)];
-    return c >= 0 && r >= 0 && c < grid.columns && r < grid.rows ? r * grid.columns + c : null;
-  }
-
   /** The middle of the largest patch of free floor in a room, and its size: a name there doesn't cover any furniture. */
   clearing(room: RoomSize): Pick<RoomSize, "spot" | "space"> {
     const wanted = this.spaces.indexOf(room.id) + 1;
@@ -171,7 +165,7 @@ export class Floor {
   sees([x, z]: Point, [tx, tz]: Point): boolean {
     const steps = Math.ceil(Math.hypot(tx - x, tz - z) / CELL);
     for (let i = 1; i < steps; i++) {
-      const cell = this.cellAt(x + ((tx - x) * i) / steps, z + ((tz - z) * i) / steps);
+      const cell = this.grid.cellAt(x + ((tx - x) * i) / steps, z + ((tz - z) * i) / steps);
       if (cell === null || this.grid.solid[cell]) return false;
     }
     return true;
@@ -185,7 +179,7 @@ export class Floor {
 
   /** The space (its id) at a spot of the scene, or null outdoors and in doorways. */
   spaceAt(x: number, z: number): string | null {
-    const cell = this.cellAt(x, z);
+    const cell = this.grid.cellAt(x, z);
     if (cell !== null && this.owner[cell]) return this.spaces[this.owner[cell] - 1];
     return this.rooms.find((room) => room.length === null && Math.hypot(room.spot[0] - x, room.spot[1] - z) < NEAR_NAME)?.id ?? null;
   }
@@ -198,7 +192,7 @@ export class Floor {
 
   /** Whether a spot is on the open ground around the building. */
   isOutside(x: number, z: number): boolean {
-    const cell = this.cellAt(x, z);
+    const cell = this.grid.cellAt(x, z);
     return cell === null || !!this.outdoors[cell];
   }
 

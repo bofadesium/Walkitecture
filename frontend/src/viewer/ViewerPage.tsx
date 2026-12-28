@@ -6,6 +6,7 @@ import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, pres
 import { roomDividers } from "./dividers";
 import { type Finishes, FLOORS, loadFinishes, PATTERNS, ROOFS, WALLS } from "./finishes";
 import type { ShownSizes } from "./load/labels";
+import RoomNames from "./RoomNames";
 import RoomSizeList from "./RoomSizeList";
 import { measureRooms, type RoomSize } from "./roomSizes";
 import { SURROUNDINGS } from "./surroundings";
@@ -24,6 +25,10 @@ export interface ViewControls {
   touch: boolean;
   xr: XrStatus | null;
   toggleMode(): void;
+  /** Someone has turned, moved or zoomed the plan seen from above. */
+  askew: boolean;
+  /** Back to straight above, with the whole plan in view. */
+  straighten(): void;
   /** The buttons that enter or leave the headset views, where there is a headset. */
   headset: ReactNode;
 }
@@ -74,6 +79,8 @@ export default function ViewerPage({
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
+  /** The viewer once it shows a plan. */
+  const [loaded, setLoaded] = useState<Viewer | null>(null);
   const loadedKey = useRef<string | null>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const overlaysRef = useRef<HTMLDivElement>(null);
@@ -86,6 +93,7 @@ export default function ViewerPage({
   /** The touch instructions over the view: gone after the first drag in each view. */
   const [dragged, setDragged] = useState<Partial<Record<ViewMode, boolean>>>({});
   const [mode, setMode] = useState<ViewMode>("first-person");
+  const [askew, setAskew] = useState(false);
   const [locked, setLocked] = useState(false);
   const [door, setDoor] = useState<DoorFocus | null>(null);
   const [xrSupport, setXrSupport] = useState<XrSupport>({ vr: false, mr: false });
@@ -110,12 +118,18 @@ export default function ViewerPage({
     const canvas = canvasRef.current!;
     const viewer = new Viewer(canvas, look);
     viewerRef.current = viewer;
+    viewer.cameras.turnsToFit = !overlay;
     viewer.onDoorFocus = setDoor;
     viewer.onHeightChange = setHeight;
     viewer.onModeChange = setMode;
     setHeight(viewer.personHeight);
     setCustomHeight(viewer.personHeight !== null && !presetOf(viewer.personHeight));
     setSurroundings(viewer.surroundings.id);
+    const { cameras } = viewer;
+    cameras.overhead.onViewMatrixChangedObservable.add(() => {
+      setAskew(cameras.askew);
+      canvas.parentElement!.style.setProperty("--turned", `${cameras.turned}rad`); // north arrows turn along
+    });
     viewer.xr.onChange = (status) => {
       setXr(status);
       setMode(viewer.cameras.mode);
@@ -159,6 +173,7 @@ export default function ViewerPage({
     viewer.load(scene.babylon, { startView });
     if (initialMode && loadedKey.current === null) viewer.setMode(initialMode);
     loadedKey.current = loadKey;
+    setLoaded(viewer);
     setMode(viewer.cameras.mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only on a new key (see Props.loadKey)
   }, [loadKey, scene === null]);
@@ -245,6 +260,7 @@ export default function ViewerPage({
   };
 
   const toggle = () => void viewerRef.current?.toggleMode();
+  const straighten = () => viewerRef.current?.cameras.straighten();
 
   const enterXr = (xrMode: XrMode) => {
     setXrError(null);
@@ -305,6 +321,7 @@ export default function ViewerPage({
   return (
     <div className={`viewer${compact ? " compact" : ""}`}>
       <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onClick={onClick} className="viewer-canvas" />
+      <RoomNames viewer={loaded} scene={scene} rooms={rooms} units={units} sizes={roomSizes} />
       {mode === "first-person" && locked && <div className="crosshair" aria-hidden />}
       {mode === "first-person" && door && touch && (
         <button type="button" className="door-hint door-button" onClick={() => viewerRef.current?.toggleDoor()}>
@@ -321,7 +338,7 @@ export default function ViewerPage({
           {touchHelp}
         </p>
       )}
-      {overlay?.({ mode, locked, compact, touch, xr, toggleMode: toggle, headset })}
+      {overlay?.({ mode, locked, compact, touch, xr, toggleMode: toggle, askew: askew && mode === "top-down" && !xr, straighten, headset })}
       {overlay && xrError && (
         <p className="xr-error" role="alert">
           {xrError}

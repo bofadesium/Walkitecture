@@ -1,4 +1,6 @@
 import { corners, type Point, type Strip } from "../../viewer/roomSizes.ts";
+import type { FurnitureSpec } from "../../viewer/types";
+import type { Wall } from "./build.ts";
 
 export function add([x, z]: Point, [dx, dz]: Point, times = 1): Point {
   return [x + dx * times, z + dz * times];
@@ -34,6 +36,8 @@ export function turn([x, z]: Point, angle: number): Point {
 
 /** How deep two rectangles reach into each other (m); 0 or less: apart. */
 export function overlap(a: Strip, b: Strip): number {
+  const apart = Math.hypot(a.x - b.x, a.z - b.z) - (Math.hypot(a.length, a.thickness) + Math.hypot(b.length, b.thickness)) / 2;
+  if (apart > 0) return -apart; // too far away to look closer
   const [ca, cb] = [corners(a), corners(b)];
   let depth = Infinity;
   for (const angle of [a.angle, a.angle + Math.PI / 2, b.angle, b.angle + Math.PI / 2]) {
@@ -43,4 +47,20 @@ export function overlap(a: Strip, b: Strip): number {
     if (depth <= 0) return depth;
   }
   return depth;
+}
+
+export function lengthOfWall({ start, end }: Wall): number {
+  return distance(start as Point, end as Point);
+}
+
+/** A wall from above, between its end points. */
+export function wallBox({ start, end, thickness }: Wall): Strip {
+  const [dx, dz] = sub(end as Point, start as Point);
+  return { x: (start[0] + end[0]) / 2, z: (start[1] + end[1]) / 2, length: Math.hypot(dx, dz), thickness, angle: Math.atan2(dz, dx) };
+}
+
+/** The floor a piece of furniture stands on. */
+export function footprint({ footprintCenter: [x, , z], footprint: [length, thickness], facing }: FurnitureSpec): Strip {
+  // `facing` points along the depth; the width runs across it.
+  return { x, z, length, thickness, angle: Math.atan2(facing[1], facing[0]) - Math.PI / 2 };
 }

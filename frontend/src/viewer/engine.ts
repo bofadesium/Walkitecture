@@ -8,6 +8,7 @@ import {
   HemisphericLight,
   HighlightLayer,
   InstancedMesh,
+  Matrix,
   Mesh,
   Ray,
   Scene,
@@ -28,9 +29,11 @@ import { Shell } from "./load/shell";
 import { Surroundings } from "./surroundings";
 import { Registry } from "./registry";
 import type { BabylonSceneSpec, MeshMeta, StartView } from "./types";
+import type { Sight } from "./nameSpots";
 import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
-import type { RoomSize } from "./roomSizes";
+import type { Point, RoomSize } from "./roomSizes";
 import { WalkSounds } from "./sound";
+import { Swings } from "./swings";
 import { FloorTrail } from "./trail";
 import { toggleUnits, type Units } from "./units";
 import { type XrHost, XrSession } from "./xr";
@@ -120,6 +123,12 @@ function sameOutline(a: Footprint, b: Footprint): boolean {
   return a.inside.every((cell, i) => cell === b.inside[i]);
 }
 
+/** Where a line of sight crosses a height, or null when it doesn't. */
+export function crossing({ origin, direction }: Ray, height: number): Point | null {
+  const along = (height - origin.y) / direction.y;
+  return along > 0 && Number.isFinite(along) ? [origin.x + direction.x * along, origin.z + direction.z * along] : null;
+}
+
 function e2eEnabled(): boolean {
   try {
     return localStorage.getItem("walkitecture.e2e") === "1";
@@ -168,6 +177,10 @@ export class Viewer {
   readonly trail: FloorTrail;
   /** What someone holds or points at while they build (creative mode). */
   readonly ghost: Ghost;
+  /** How the doors swing, in the view from above. */
+  readonly swings: Swings;
+  /** Doors with something in their way, by opening id: drawn in red. */
+  private blocked: ReadonlySet<string> = new Set();
   /** Seen from above, walls are cut below their tops at doors and windows, as on a floor plan. */
   cutWalls = false;
   private isDriven = false;
@@ -221,13 +234,13 @@ export class Viewer {
     };
     this.surroundings = new Surroundings(scene, exclude, fixedLook?.surroundings);
     this.trail = new FloorTrail(scene);
-    this.ghost = new Ghost(scene, this.furniture);
+    this.swings = new Swings(scene, "swings", () => (this.xr.current ? this.xr.tabletopPixelsPerMeter : this.cameras.pixelsPerMeter()));
+    this.ghost = new Ghost(scene, this.furniture, () => this.cameras.pixelsPerMeter());
     this.xr = new XrSession(this.xrHost());
     this.xr.onToggleUnits = toggleUnits;
     this.labels = new RoomLabels(scene, () => {
       if (this.xr.current?.tabletop) return { from: "above", pixelsPerMeter: this.xr.tabletopPixelsPerMeter };
-      if (this.cameras.mode === "first-person") return { from: "inside" };
-      return { from: "above", pixelsPerMeter: this.cameras.pixelsPerMeter() };
+      return this.cameras.mode === "first-person" ? { from: "inside" } : null;
     });
     this.xr.onCycleHeight = () => this.cycleHeight();
     this.cameras.personHeight = loadHeight();
@@ -319,6 +332,38 @@ export class Viewer {
     this.labels.show(rooms, units, sizes);
   }
 
+  /** Whether the plan is seen from above with nothing over it. The page writes the rooms' names on it then (RoomNames.tsx). */
+  get openPlan(): boolean {
+    return this.cameras.mode === "top-down" && !this.xr.current && !this.look.roofFromAbove;
+  }
+
+  /** What is seen where on the canvas (CSS px) with the camera as it is. */
+  sight(): Sight {
+    const { clientWidth: width, clientHeight: height } = this.engine.getRenderingCanvas()!;
+    const ray = (x: number, y: number) => this.scene.createPickingRay(x, y, null, this.scene.activeCamera);
+    const ahead = ray(width / 2, height / 2).direction;
+    // Lines of sight of equal depth: those between them follow by adding.
+    const [corner, right, down] = [ray(0, 0), ray(width, 0), ray(0, height)].map(({ origin, direction }) => {
+      const along = direction.scale(1 / Vector3.Dot(direction, ahead));
+      return [origin.x, origin.y, origin.z, along.x, along.y, along.z];
+    });
+    const line = (x: number, y: number) => {
+      const at = (i: number) => corner[i] + ((right[i] - corner[i]) * x) / width + ((down[i] - corner[i]) * y) / height;
+      return { from: [at(0), at(1), at(2)], along: [at(3), at(4), at(5)] } as const;
+    };
+    return { width, height, line };
+  }
+
+  /** Where a spot of the plan is on the canvas (CSS px), as it was last drawn. `height`: above the floor (m). */
+  project([x, z]: Point, height = 0): Point {
+    const { scene, engine } = this;
+    const width = engine.getRenderWidth();
+    const viewport = scene.activeCamera!.viewport.toGlobal(width, engine.getRenderHeight());
+    const at = Vector3.Project(new Vector3(x, height, z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), viewport);
+    const scale = engine.getRenderingCanvas()!.clientWidth / width;
+    return [at.x * scale, at.y * scale];
+  }
+
   /** Lays a strip on the floor where rooms meet without a wall; call again after an edit. */
   setDividers(dividers: Divider[]): void {
     this.shell.setDividers(dividers);
@@ -336,6 +381,19 @@ export class Viewer {
     this.materials.setFinishes(this.look);
     if (this.spec && this.footprint && this.look.roof !== roof) this.buildShell(this.spec, this.footprint);
     this.syncMode();
+  }
+
+  /** Which doors have something in their way (opening ids). */
+  setBlockedDoors(ids: ReadonlySet<string>): void {
+    this.blocked = ids;
+    this.showSwings();
+  }
+
+  private showSwings(): void {
+    const { openings = [], wallHeight = 0 } = this.spec ?? {};
+    // On the wall tops, so that no wall covers them; the model on the table is looked at from the side: on the floor.
+    const height = this.xr.current ? 0 : wallHeight;
+    this.swings.show(openings.flatMap(({ id, leaf }) => (leaf ? [{ id, leaf, blocked: this.blocked.has(id) }] : [])), height);
   }
 
   private buildShell(spec: BabylonSceneSpec, footprint: Footprint): void {
@@ -363,13 +421,9 @@ export class Viewer {
     const canvas = this.engine.getRenderingCanvas()!;
     const [px, py] = [x ?? canvas.clientWidth / 2, y ?? canvas.clientHeight / 2];
     const ray = this.scene.createPickingRay(px, py, null, this.scene.activeCamera);
-    const at = (height: number): [number, number] | null => {
-      const along = (height - ray.origin.y) / ray.direction.y;
-      return along > 0 && Number.isFinite(along) ? [ray.origin.x + ray.direction.x * along, ray.origin.z + ray.direction.z * along] : null;
-    };
-    const spot = at(0);
+    const spot = crossing(ray, 0);
     if (this.cameras.mode === "top-down") {
-      const onWalls = at(this.spec?.wallHeight ?? 0) ?? spot;
+      const onWalls = crossing(ray, this.spec?.wallHeight ?? 0) ?? spot;
       return spot && onWalls ? { spot, onWalls, above: true } : null;
     }
     const hit = this.scene.pickWithRay(new Ray(ray.origin, ray.direction, AIM_REACH), (mesh) => mesh.isPickable && mesh.isVisible && !!mesh.metadata);
@@ -587,6 +641,8 @@ export class Viewer {
   private syncMode(): void {
     const firstPerson = this.cameras.mode === "first-person";
     const xr = this.xr.current;
+    this.showSwings();
+    this.swings.setVisible(xr ? xr.tabletop : !firstPerson);
     // Mixed reality shows the real room instead of the sky and landscape, and no ceiling (the real one is
     // there). A tabletop model has neither ceiling nor scenery either: you look at it from above.
     const passthrough = xr?.mode === "mr";
@@ -722,6 +778,7 @@ export class Viewer {
     this.surroundings.dispose();
     this.trail.dispose();
     this.ghost.dispose();
+    this.swings.dispose();
     this.shell.dispose();
     this.materials.dispose();
     this.highlight.dispose();

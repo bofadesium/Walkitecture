@@ -1,13 +1,15 @@
 import type { components } from "../../api/types";
-import type { Point, Strip } from "../../viewer/roomSizes.ts";
+import type { Point } from "../../viewer/roomSizes.ts";
 import type { BabylonSceneSpec, BoxMeshSpec, FurnitureSpec, SceneResponse } from "../../viewer/types";
-import { add, distance, dot, left, overlap, sub, turn, unit } from "./geometry.ts";
+import { hangDoors, type Leaf, type Swing } from "./doors.ts";
+import { add, dot, left, lengthOfWall, sub, unit } from "./geometry.ts";
+
+export { footprint, lengthOfWall, wallBox } from "./geometry.ts";
 
 type Schemas = components["schemas"];
 export type Opening = Schemas["Opening"];
 export type Wall = Schemas["Wall"] & { openings: Opening[] };
 export type Room = Schemas["Room"];
-export type Leaf = Schemas["DoorLeafSpec"];
 type OpeningSpec = Schemas["OpeningSpec"];
 type Vec3 = [number, number, number];
 
@@ -21,6 +23,8 @@ export interface Plan {
   furniture: FurnitureSpec[];
   /** How the drawing's doors hang, by opening id. A door that was moved, or a new one, finds its own way. */
   leaves: Record<string, Leaf>;
+  /** The way a door swings, by opening id, for those that someone turned. */
+  swings?: Record<string, Swing>;
   /** Where someone starts to walk. */
   start: Point;
 }
@@ -117,10 +121,6 @@ export function sceneOf(plan: Plan): SceneResponse {
   };
 }
 
-export function lengthOfWall({ start, end }: Wall): number {
-  return distance(start as Point, end as Point);
-}
-
 /** One wall's boxes over its span, cut around its openings: a header above each, a sill and glass in windows. */
 function buildWall(wall: Wall, [from, to]: [number, number], meshes: BoxMeshSpec[], openings: OpeningSpec[]): void {
   const length = lengthOfWall(wall);
@@ -196,104 +196,4 @@ function reach(point: Point, outward: Point, wall: Wall, walls: Wall[]): number 
     if (better(beside, ahead)) best = { beside, ahead, extension: ahead + (corner ? half / Math.abs(cos) : 0) };
   }
   return Math.max(0, best?.extension ?? 0);
-}
-
-/* ---- Doors ------------------------------------------------------------------------------------------ */
-
-const OPEN = (88 * Math.PI) / 180;
-const LEAF_THICKNESS = 0.045;
-/** Wider openings are double doors or open passages, and narrower ones hatches: neither gets a leaf (m). */
-const LEAF_WIDTH = [0.45, 1.2];
-/** The door model, fitted into a doorway of 0.9 × 2.1336 m. */
-const FITTED = { width: 0.9, height: 2.1336, position: [0.6658, 1.2179, 0.0019], scaling: [0.9677, 1.1113, 0.9677] };
-const BRUSH = 0.03; // m: a leaf may touch this much of what is next to it
-
-/** A door leaf on its hinge, standing `closed` along the wall and opening `towards` one side of it. */
-export function leafOn(hinge: Point, closed: Point, towards: Point, width: number, height: number): Leaf {
-  const [w, h] = [width / FITTED.width, height / FITTED.height];
-  const [px, py, pz] = FITTED.position;
-  const [sx, sy, sz] = FITTED.scaling;
-  return {
-    url: "/furniture/door_by_wesley_thompson.glb",
-    hinge: [hinge[0], 0, hinge[1]],
-    rotationY: -Math.atan2(closed[1], closed[0]),
-    swing: dot(towards, left(closed)) > 0 ? -OPEN : OPEN,
-    modelPosition: [px * w, py * h, pz * w],
-    modelRotationY: Math.PI / 2,
-    scaling: [sx * w, sy * h, sz * w],
-    size: [width, height, LEAF_THICKNESS],
-  };
-}
-
-/** The floor a leaf takes while it stands `angle` open. */
-function leafAt(hinge: Point, closed: Point, towards: Point, width: number, angle: number): Strip {
-  const along = turn(closed, dot(towards, left(closed)) > 0 ? angle : -angle);
-  const [x, z] = add(hinge, along, width / 2);
-  return { x, z, length: width, thickness: LEAF_THICKNESS, angle: Math.atan2(along[1], along[0]) };
-}
-
-/** Gives every single door a leaf that opens where there is room for it. */
-function hangDoors({ walls, furniture, leaves }: Plan, openings: OpeningSpec[]): void {
-  const solid = walls.map((wall) => ({ wall, box: wallBox(wall) }));
-  const pieces = furniture.map(footprint);
-  const swept: Strip[] = [];
-  const angles = [0.3, 0.65, 1].map((part) => part * OPEN);
-  const doors = openings.filter(({ type, width }) => type === "door" && width >= LEAF_WIDTH[0] && width <= LEAF_WIDTH[1]);
-  // The drawing's own doors first, as they were checked with the whole plan in view: the new ones keep clear of them.
-  for (const spec of doors) {
-    const known = leaves[spec.id];
-    if (!known || !hangsAt(known, spec)) continue;
-    spec.leaf = known;
-    const closed: Point = [Math.cos(known.rotationY), -Math.sin(known.rotationY)];
-    const towards = known.swing < 0 ? left(closed) : left([-closed[0], -closed[1]]);
-    swept.push(...angles.map((angle) => leafAt([known.hinge[0], known.hinge[2]], closed, towards, spec.width, angle)));
-  }
-  for (const spec of doors) {
-    if (spec.leaf) continue;
-    const wall = walls.find(({ id }) => id === spec.wallId)!;
-    const obstacles = [...solid.filter((other) => other.wall !== wall).map((other) => other.box), ...pieces, ...swept];
-    const along = unit(sub(wall.end as Point, wall.start as Point));
-    const middle: Point = [spec.position[0], spec.position[2]];
-    const offset = dot(sub(middle, wall.start as Point), along) - spec.width / 2;
-    let best: { cost: number; hinge: Point; closed: Point; towards: Point } | null = null;
-    for (const atStart of [true, false]) {
-      const closed: Point = atStart ? along : [-along[0], -along[1]];
-      const hinge = add(middle, closed, -spec.width / 2);
-      const corner = atStart ? offset : lengthOfWall(wall) - offset - spec.width;
-      for (const side of [1, -1]) {
-        const towards = left(along).map((v) => v * side) as Point;
-        const hits = angles.reduce(
-          (sum, angle) => sum + obstacles.filter((box) => overlap(leafAt(hinge, closed, towards, spec.width, angle), box) > BRUSH).length,
-          0,
-        );
-        // Room to open counts most, then a hinge next to a corner, the usual place for it.
-        const cost = hits * 1000 + corner + (side < 0 ? 0.001 : 0);
-        if (!best || cost < best.cost) best = { cost, hinge, closed, towards };
-      }
-    }
-    const { hinge, closed, towards } = best!;
-    spec.leaf = leafOn(hinge, closed, towards, spec.width, spec.height);
-    swept.push(...angles.map((angle) => leafAt(hinge, closed, towards, spec.width, angle)));
-  }
-}
-
-/** Whether a leaf still hangs in its doorway: nobody moved the door since. */
-function hangsAt(leaf: Leaf, { position, width, rotationY }: OpeningSpec): boolean {
-  const [cos, sin] = [Math.cos(rotationY), -Math.sin(rotationY)];
-  return (
-    Math.abs(leaf.size[0] - width) < 0.01 &&
-    [-1, 1].some((side) => Math.hypot(position[0] + (side * cos * width) / 2 - leaf.hinge[0], position[2] + (side * sin * width) / 2 - leaf.hinge[2]) < 0.02)
-  );
-}
-
-/** A wall from above, between its end points. */
-export function wallBox({ start, end, thickness }: Wall): Strip {
-  const [dx, dz] = sub(end as Point, start as Point);
-  return { x: (start[0] + end[0]) / 2, z: (start[1] + end[1]) / 2, length: Math.hypot(dx, dz), thickness, angle: Math.atan2(dz, dx) };
-}
-
-/** The floor a piece of furniture stands on. */
-export function footprint({ footprintCenter: [x, , z], footprint: [length, thickness], facing }: FurnitureSpec): Strip {
-  // `facing` points along the depth; the width runs across it.
-  return { x, z, length, thickness, angle: Math.atan2(facing[1], facing[0]) - Math.PI / 2 };
 }

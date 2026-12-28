@@ -1,6 +1,7 @@
-import { ArcRotateCamera, type Scene, UniversalCamera, Vector3 } from "@babylonjs/core";
+import { ArcRotateCamera, type Observer, type Scene, UniversalCamera, Vector3 } from "@babylonjs/core";
 import { eyeHeightOf } from "./height";
 import type { BabylonSceneSpec, StartView } from "./types";
+import { CALM } from "./useMediaQuery";
 
 export type ViewMode = "first-person" | "top-down";
 
@@ -20,6 +21,14 @@ const DEFAULT_BODY_HEIGHT = 6 * 0.3048; // 6 ft, for specs that predate `bodyHei
 const WALK_SPEED = 0.27; // Babylon units per frame (about 3x the original 0.09)
 const TOUCH_TURN = 20000; // lower is faster: a finger held 100 px to the side turns about 45° a second (Babylon's 200000: 4°)
 const SPRINT_FACTOR = 2.5; // while Shift is held
+const STRAIGHTEN = 350; // ms
+/** Up to here the view from above counts as straight (radians, m). */
+const STRAIGHT = { turn: 0.01, distance: 0.05 };
+/** The camera above has this angle when the drawing's top edge is up, and when it is on the left. */
+const HEADING = { up: -Math.PI / 2, left: -Math.PI };
+/** Tall screens and wide plans, from these ratios on. */
+const TALL = 1.2;
+const WIDE = 1.3;
 
 /** First-person walker (WASD + mouse, Shift to run, collisions, gravity) and an overhead orbit camera. */
 export class Cameras {
@@ -30,6 +39,10 @@ export class Cameras {
   personHeight: number | null = null;
   private sprinting = false;
   private heldStill = false;
+  /** On an upright phone, the view from above turns a wide plan on its side, where it is larger. */
+  turnsToFit = false;
+  /** The angle of the camera above that counts as straight. */
+  private heading = HEADING.up;
   /** Uncovered parts of the canvas (setFreeAreas); empty: all of it. */
   private freeAreas: Rect[] = [];
   /** Seen from above, the plan turns: keep far enough away for it to fit whichever way it is turned. */
@@ -38,6 +51,9 @@ export class Cameras {
   private size: { width: number; depth: number; height: number } | null = null;
   /** The radius `frame` chose: while the camera still has it, nobody has zoomed and it may be refitted. */
   private framedRadius = 0;
+  /** The middle of the plan. */
+  private readonly middle = new Vector3();
+  private straightening: Observer<Scene> | null = null;
   /** Shift of the plan from the canvas center, per meter of camera distance. */
   private shift = { x: 0, y: 0 };
 
@@ -97,8 +113,10 @@ export class Cameras {
 
     const [x0, , z0] = spec.bounds.min;
     const [x1, y1, z1] = spec.bounds.max;
-    this.overhead.target = new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
-    this.overhead.alpha = -Math.PI / 2;
+    this.middle.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    this.stopStraightening();
+    this.overhead.target = this.middle.clone();
+    this.overhead.alpha = this.heading;
     this.overhead.beta = 0.01;
     this.overhead.lowerRadiusLimit = 2;
     this.size = { width: Math.max(x1 - x0, 5), depth: Math.max(z1 - z0, 5), height: y1 };
@@ -126,8 +144,13 @@ export class Cameras {
     const { canvas, overhead } = this;
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!this.size || !w || !h) return;
-    const around = Math.hypot(this.size.width, this.size.depth);
-    const size = this.isTurning ? { ...this.size, width: around, depth: around } : this.size;
+    const { width, depth, height } = this.size;
+    const around = Math.hypot(width, depth);
+    const onItsSide = this.turnsToFit && !this.isTurning && h > TALL * w && width > WIDE * depth;
+    const heading = onItsSide ? HEADING.left : HEADING.up;
+    if (overhead.alpha === this.heading) overhead.alpha = heading;
+    this.heading = heading;
+    const size = { height, width: this.isTurning ? around : onItsSide ? depth : width, depth: this.isTurning ? around : onItsSide ? width : depth };
     const usable = this.freeAreas.filter((area) => area.width >= MIN_FREE_PX && area.height >= MIN_FREE_PX);
     const areas = usable.length ? usable : [{ left: 0, top: 0, width: w, height: h }];
     const perPixel = (2 * Math.tan(overhead.fov / 2)) / h; // m per CSS pixel, per m of distance
@@ -156,6 +179,47 @@ export class Cameras {
     this.isTurning = on;
     this.framedRadius = this.overhead.radius;
     this.frame();
+  }
+
+  /** How far the drawing's top edge is turned from up, clockwise (radians), seen from above. */
+  get turned(): number {
+    return between(HEADING.up, this.overhead.alpha);
+  }
+
+  /** Whether someone has turned, tilted, moved or zoomed the view from above. */
+  get askew(): boolean {
+    const { alpha, beta, lowerBetaLimit, radius, target } = this.overhead;
+    if (Math.abs(between(this.heading, alpha)) > STRAIGHT.turn || beta > lowerBetaLimit! + STRAIGHT.turn) return true;
+    return Math.abs(radius - this.framedRadius) > STRAIGHT.distance || Vector3.Distance(target, this.middle) > STRAIGHT.distance;
+  }
+
+  /** Back to straight above, with the whole plan in view. */
+  straighten(): void {
+    const { overhead, scene, middle } = this;
+    this.stopStraightening();
+    overhead.inertialAlphaOffset = overhead.inertialBetaOffset = overhead.inertialRadiusOffset = 0;
+    overhead.inertialPanningX = overhead.inertialPanningY = 0;
+    const from = { alpha: overhead.alpha, beta: overhead.beta, radius: overhead.radius, target: overhead.target.clone() };
+    this.framedRadius = overhead.radius;
+    this.frame(); // the window may have changed since
+    const turned = between(this.heading, from.alpha);
+    const began = performance.now() - (window.matchMedia(CALM).matches ? STRAIGHTEN : 0);
+    const step = () => {
+      const left = Math.max(0, 1 - (performance.now() - began) / STRAIGHTEN) ** 3;
+      const straight = overhead.lowerBetaLimit!;
+      overhead.alpha = this.heading + turned * left;
+      overhead.beta = straight + (from.beta - straight) * left;
+      overhead.radius = this.framedRadius + (from.radius - this.framedRadius) * left;
+      Vector3.LerpToRef(middle, from.target, left, overhead.target);
+      if (!left) this.stopStraightening();
+    };
+    this.straightening = scene.onBeforeRenderObservable.add(step);
+    step();
+  }
+
+  private stopStraightening(): void {
+    this.straightening?.remove();
+    this.straightening = null;
   }
 
   /** Moves the camera above so far away that the wall tops look `times` smaller. */
@@ -226,3 +290,6 @@ export class Cameras {
     window.removeEventListener("blur", this.onBlur);
   }
 }
+
+/** From one angle to another, the short way round (radians). */
+const between = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));

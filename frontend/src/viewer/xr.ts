@@ -17,6 +17,7 @@ import {
   WebXRState,
 } from "@babylonjs/core";
 import { eyeHeightOf } from "./height";
+import { lettered, lettering } from "./lettering";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
 import { type Board, XrBoard } from "./xrBoard";
 import { ComfortVignette, TabletopStand } from "./xrComfort";
@@ -101,6 +102,9 @@ const GUIDE_WALK_AWAY = 2;
 const GUIDE_DISTANCE = 1.3;
 const GUIDE_WIDTH = 0.8;
 const GUIDE_HEIGHT = 0.5;
+/** Its text, in pixels of a card of 1024 × 640: the controls stand in one column, what they do in another. */
+const CARD = { margin: 56, top: 146, gap: 65, column: 392 };
+type Guide = "start" | "table" | "life size";
 const STICK_CLICK = 3;
 
 export async function detectXrSupport(): Promise<XrSupport> {
@@ -159,6 +163,11 @@ export class XrSession {
   onCycleHeight: (() => void) | null = null;
   /** Right-stick click: the viewer switches between meters and feet. */
   onToggleUnits: (() => void) | null = null;
+  /** The trigger, pointing at the model on the table: a page that builds may use it (true), else it opens doors. `mesh`: what
+   * the laser hits. */
+  onModel: ((ray: Ray, mesh: AbstractMesh | null) => boolean) | null = null;
+  /** What that does, for the card with the controls. */
+  modelHint: string | null = null;
   /** Called whenever the headset session starts, ends or changes (tabletop, vignette). */
   onChange: ((status: XrStatus | null) => void) | null = null;
 
@@ -229,6 +238,7 @@ export class XrSession {
   }
 
   private async create(): Promise<WebXRDefaultExperience> {
+    void lettered(); // the cards and boards are drawn in the site's typeface
     const helper = await WebXRDefaultExperience.CreateAsync(this.host.scene, {
       disableDefaultUI: true,
       // Thumbstick walking with collisions instead of teleporting through walls.
@@ -300,7 +310,7 @@ export class XrSession {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
-    this.queued.push(() => this.showGuide(this.status?.mode === "mr" ? "Mixed reality" : "Walk the plan", GUIDE_MS));
+    this.queued.push(() => this.showGuide("start", GUIDE_MS));
     this.host.sync();
     this.onChange?.(this.status);
   }
@@ -367,7 +377,7 @@ export class XrSession {
     this.status = { ...status, tabletop: on };
     this.queued.push(() => {
       this.placeTabletop(on);
-      this.showGuide(on ? "Tabletop model" : "Life size", GUIDE_TABLETOP_MS);
+      this.showGuide(on ? "table" : "life size", GUIDE_TABLETOP_MS);
     });
     this.host.sync();
     this.onChange?.(this.status);
@@ -410,25 +420,35 @@ export class XrSession {
     }
   }
 
-  /** What the onboarding card says, for the current mode. */
-  private guideLines(title: string): string[] {
-    const status = this.status;
-    if (title === "Tabletop model") {
-      return ["The building as a model on a table.", "Walk around it for real, or use the left stick.", "A / X: back to life size, where you stood."];
+  /** What the card says: a title, and what each control does. */
+  private guideOf(kind: Guide): { title: string; controls: [string, string][] } {
+    if (kind === "table") {
+      return {
+        title: "The plan as a model",
+        controls: [
+          ["Walk around it", "or use the left stick"],
+          ["Trigger", this.modelHint ?? "open or close a door"],
+          ["A or X", "back to life size, where you stood"],
+        ],
+      };
     }
-    if (title === "Life size") return ["Back at real scale, where you stood.", "A / X: the tabletop model again."];
-    return [
-      status?.mode === "mr" ? "The building over your real room (passthrough)." : "You are standing in the plan at real scale.",
-      "Left stick: walk where you look  ·  Grip: run",
-      "Right stick: turn 30°",
-      "Trigger or pinch at a door: open / close it",
-      "A / X: tabletop model  ·  B / Y: leave",
-      "Stick click: left vignette, right meters / feet",
-    ];
+    if (kind === "life size") return { title: "Life size again", controls: [["A or X", "the model on the table"]] };
+    return {
+      title: this.status?.mode === "mr" ? "The plan in your room" : "Walk the plan",
+      controls: [
+        ["Left stick", "walk where you look (grip: run)"],
+        ["Right stick", "turn"],
+        ["Trigger or pinch", "open or close a door"],
+        ["A or X", "see the plan as a model on a table"],
+        ["B or Y", "leave"],
+        ["Click left stick", "dark edges while walking, on or off"],
+        ["Click right stick", "meters or feet"],
+      ],
+    };
   }
 
   /** Puts the onboarding card in front of you, at eye level, for `ms`. */
-  private showGuide(title: string, ms: number): void {
+  private showGuide(kind: Guide, ms: number): void {
     const camera = this.camera;
     if (!camera || !this.helper) return;
     const scene = this.host.scene;
@@ -452,26 +472,26 @@ export class XrSession {
       this.guide = plane;
       this.guideTexture = texture;
     }
-    const lines = this.guideLines(title);
+    const { title, controls } = this.guideOf(kind);
     const ctx = this.guideTexture.getContext() as CanvasRenderingContext2D;
-    const { width, height } = this.guideTexture.getSize();
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = "rgba(17, 24, 39, 0.88)";
-    ctx.beginPath();
-    ctx.roundRect(8, 8, width - 16, height - 16, 48);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.fillStyle = "#ffffff";
-    ctx.textAlign = "center";
+    const { width } = this.guideTexture.getSize();
+    const { margin, top, gap, column } = CARD;
+    ctx.clearRect(0, 0, width, this.guideTexture.getSize().height);
+    ctx.fillStyle = "rgba(9, 38, 72, 0.94)"; // as the page's panels
+    ctx.fillRect(0, 0, width, top + controls.length * gap + margin * 0.6);
     ctx.textBaseline = "middle";
-    ctx.font = "bold 64px system-ui, sans-serif";
-    ctx.fillText(title, width / 2, 100);
-    ctx.font = "40px system-ui, sans-serif";
-    const top = 190;
-    const gap = Math.min(80, (height - top - 70) / Math.max(1, lines.length - 1));
-    lines.forEach((line, i) => ctx.fillText(line, width / 2, top + i * gap, width - 80));
+    ctx.fillStyle = "#eef5ff";
+    ctx.font = lettering(62, 700);
+    ctx.fillText(title, margin, top * 0.56);
+    controls.forEach(([control, does], i) => {
+      const y = top + (i + 0.5) * gap;
+      ctx.font = lettering(37, 500);
+      ctx.fillStyle = "#eef5ff";
+      ctx.fillText(control, margin, y);
+      ctx.font = lettering(37);
+      ctx.fillStyle = "#c3d5ea";
+      ctx.fillText(does, column, y, width - column - margin / 2);
+    });
     this.guideTexture.update();
 
     const scale = this.helper.baseExperience.sessionManager.worldScalingFactor;
@@ -715,6 +735,7 @@ export class XrSession {
       this.onAnswer?.(answer);
       return;
     }
+    if (this.status.tabletop && pick?.ray && this.onModel?.(pick.ray, pick.pickedMesh)) return;
     const id = this.host.doorOf(pick?.pickedMesh);
     if (!id) return;
     if (!this.status.tabletop && (pick?.distance ?? Infinity) > DOOR_REACH) return;

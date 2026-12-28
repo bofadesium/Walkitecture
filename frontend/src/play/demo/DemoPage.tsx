@@ -5,7 +5,7 @@ import { sizeLines } from "../../viewer/load/labels";
 import type { RoomSize } from "../../viewer/roomSizes";
 import type { SceneResponse } from "../../viewer/types";
 import { useUnits } from "../../viewer/units";
-import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
+import { CALM, TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
 import ViewerPage, { type ViewControls } from "../../viewer/ViewerPage";
 import { Floor } from "../floor";
 import { sceneOf } from "../plans/build";
@@ -59,7 +59,7 @@ export default function DemoPage() {
   const [round, setRound] = useState(0); // counts the presets shown, so that the same one can begin again
   const units = useUnits();
   const touch = useMediaQuery(TOUCH);
-  const calm = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const calm = useMediaQuery(CALM);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const mouse = useMouse(viewer, touch);

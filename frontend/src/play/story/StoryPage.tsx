@@ -5,15 +5,18 @@ import type { Point } from "../../viewer/roomSizes";
 import { inUnits, useUnits } from "../../viewer/units";
 import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
 import ViewerPage, { type ViewControls } from "../../viewer/ViewerPage";
-import { Floor } from "../floor";
+import type { Outcome } from "../career/career";
+import Standing from "../career/Standing";
+import { handIn, startCareer, useCareer } from "../career/store";
+import { nextUnpaid, WORK, workById } from "../career/work";
+import { doorsteps, Floor } from "../floor";
 import "../play.css";
 import PlanMap from "../PlanMap";
 import PlayTools from "../PlayTools";
 import { Track } from "../track";
-import { doorsteps, useGuide, useKeys, useMouse, useSample, useTrack } from "../usePlay";
+import { useGuide, useKeys, useMouse, useSample, useTrack } from "../usePlay";
 import { boardFor } from "./board";
-import { type Job, jobById, JOBS } from "./jobs";
-import { nextJob, saveJob, useProgress } from "./progress";
+import { type Job, jobById } from "./jobs";
 import Result from "./Result";
 import Ruler from "./Ruler";
 import { act, begin, destination, type Event, hasLooked, type Run, stepOf } from "./run";
@@ -24,12 +27,14 @@ const FROM_ABOVE = { alpha: -Math.PI / 2 - 0.5, beta: 0.95, farther: 1.22 };
 const ALARM_EVERY = 1100; // ms
 const LINE = 11_000; // ms that Ines's words stay when there is nothing to answer
 
-/** `/play/story/:job`; without a job, the next one that isn't done. */
+const WALKS = WORK.filter(({ mode }) => mode === "story");
+
+/** `/play/story/:job`; without a job, the next one that hasn't been paid. */
 export default function StoryPage() {
   const { job: id } = useParams();
   const job = jobById(id);
-  const next = nextJob(useProgress());
-  if (!job) return <Navigate to={`/play/story/${(next ?? JOBS[0]).id}`} replace />;
+  const next = nextUnpaid(useCareer(), WALKS);
+  if (!job) return <Navigate to={(next ?? WALKS[0]).to} replace />;
   return <JobPage key={job.id} job={job} />;
 }
 
@@ -47,6 +52,9 @@ function JobPage({ job }: { job: Job }) {
   // The run changes many times a second at most, and is read from the render loop: kept in a ref, shown from state.
   const [run, setRun] = useState<Run>(() => begin(job));
   const latest = useRef(run);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const career = useCareer();
+  const work = workById(job.id);
   const began = useRef(0); // seconds on the track when this step began
   const send = useCallback(
     (event: Event) => {
@@ -54,16 +62,17 @@ function JobPage({ job }: { job: Job }) {
       const after = act(before, event);
       if (after === before) return;
       latest.current = after;
+      if (event.type === "start" && event.level) startCareer(event.level);
       if (after.index !== before.index || before.moment === "brief") began.current = track?.seconds ?? 0;
-      if (viewer) {
-        if (after.moment === "result") {
-          viewer.sounds.stamp();
-          saveJob(job.id, { stamp: after.stamp!, corrections: after.corrections.length });
-        } else if (after.index > before.index || (after.moment !== before.moment && after.moment === "question")) viewer.sounds.tick();
-      }
+      if (after.moment === "result") {
+        const settled = handIn(work, after.corrections, after.stamp!);
+        setOutcome(settled);
+        viewer?.sounds.stamp();
+        viewer?.sounds.settled(settled.kind);
+      } else if (after.index > before.index || (after.moment !== before.moment && after.moment === "question")) viewer?.sounds.tick();
       setRun(after);
     },
-    [job, track, viewer],
+    [work, track, viewer],
   );
 
   const step = stepOf(run);
@@ -114,7 +123,7 @@ function JobPage({ job }: { job: Job }) {
     };
   }, [roof, viewer]);
 
-  const drill = walking && step.kind === "outside" && !!step.within;
+  const drill = walking && step.kind === "drill";
   useEffect(() => {
     if (!drill || !viewer) return;
     viewer.sounds.alarm();
@@ -127,8 +136,9 @@ function JobPage({ job }: { job: Job }) {
   const [inHeadset, setInHeadset] = useState(false);
   useEffect(() => setGuided(false), [run.index]);
   const goals = useMemo<Point[]>(() => {
-    if (!floor || !walking || !("room" in step || step.kind === "outside")) return [];
-    if (step.kind === "outside") return doorsteps(floor);
+    if (!floor || !walking) return [];
+    if (step.kind === "outside" || step.kind === "drill") return doorsteps(floor);
+    if (!("room" in step)) return [];
     const room = floor.room(step.room);
     return room ? [room.spot] : [];
   }, [floor, walking, step]);
@@ -150,7 +160,7 @@ function JobPage({ job }: { job: Job }) {
   // Someone in a headset doesn't see the page: the same words and answers on a board in front of them.
   useEffect(() => {
     if (!viewer || !inHeadset) return;
-    const asking = boardFor(run, units, actual, here);
+    const asking = boardFor(run, { units, actual, here, career, outcome });
     viewer.xr.onAnswer = (index) => {
       const event = asking?.events[index];
       if (event?.type === "answer" && latest.current.moment === "question") choose(event.index);
@@ -163,7 +173,7 @@ function JobPage({ job }: { job: Job }) {
       viewer.xr.say(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new board only for something new to say
-  }, [viewer, inHeadset, run, units, step.kind === "stand" ? here : null]);
+  }, [viewer, inHeadset, run, outcome, units, step.kind === "stand" ? here : null]);
 
   const again = () => {
     latest.current = begin(job);
@@ -180,6 +190,7 @@ function JobPage({ job }: { job: Job }) {
       {!over && (
         <section className="play-goal" aria-label="What to do">
           <h1>{job.title}</h1>
+          <Standing />
           <p className="play-now" role="status">
             {step.goal}
           </p>
@@ -262,7 +273,10 @@ function JobPage({ job }: { job: Job }) {
           )}
           {run.moment === "reply" && (
             <div className="play-ask" role="status">
-              <p className={`play-reply${run.reply!.right === false ? " wrong" : ""}`}>{say(run.reply!.text)}</p>
+              <p className={`play-reply${run.reply!.right === false ? " wrong" : ""}`}>
+                {say(run.reply!.text)}
+                {run.reply!.cost > 0 && <span className="correction-cost">−{run.reply!.cost} points</span>}
+              </p>
               <div className="play-answers">
                 <button type="button" className="play-go" onClick={() => goOn({ type: "next" })}>
                   Go on
@@ -274,14 +288,15 @@ function JobPage({ job }: { job: Job }) {
       )}
       {over && (
         <Result
-          job={job}
+          work={work}
           run={run}
+          outcome={outcome}
           floor={floor}
           track={track}
           touch={view.touch}
           compact={view.compact}
           headset={view.headset}
-          onStart={() => goOn({ type: "start" })}
+          onStart={(level) => goOn({ type: "start", level })}
           onAgain={again}
         />
       )}

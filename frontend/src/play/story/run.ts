@@ -1,3 +1,4 @@
+import type { Correction, LevelId, Stamp } from "../career/career.ts";
 import type { Answer, Job, Step } from "./jobs.ts";
 
 /** What a job shows at the moment. */
@@ -14,18 +15,16 @@ export type Moment =
   /** The stamp is on the plan. */
   | "result";
 
-export type Stamp = "approved" | "returned";
-
 /** One go at a job. Everything that happens in it is `act`, so a whole job can be played without a screen. */
 export interface Run {
   job: Job;
   /** The step they are at. */
   index: number;
   moment: Moment;
-  /** Ines's reply to the last answer, and whether that was right (null: a matter of taste). */
-  reply: { text: string; right: boolean | null } | null;
+  /** Ines's reply to the last answer, whether that was right (null: a matter of taste), and the points it cost. */
+  reply: { text: string; right: boolean | null; cost: number } | null;
   /** What went wrong, in red on the finished plan. None is a perfect job. */
-  corrections: string[];
+  corrections: Correction[];
   /** From which spots they looked for it (`search`). */
   looked: number[];
   /** Ines's words when they gave up too soon. */
@@ -35,7 +34,8 @@ export interface Run {
 }
 
 export type Event =
-  | { type: "start" }
+  /** `level`: for the career that begins with this job. */
+  | { type: "start"; level?: LevelId }
   /** Where they are, whenever that changes; `seconds` since the step began. */
   | { type: "at"; space: string | null; x: number; z: number; outside: boolean; seconds: number }
   /** They have seen enough for the question. */
@@ -47,8 +47,9 @@ export type Event =
   | { type: "decide"; approve: boolean }
   | { type: "next" };
 
-/** A guess this close (share of the length) needs no correction. */
+/** A guess this close (share of the length) needs no correction. One that is FAR off costs all the points. */
 export const CLOSE = 0.12;
+const FAR = 0.4;
 const SPOT_ON = 0.03;
 const NEAR = 1.8; // m
 const ENOUGH = 2; // spots to look from before "there's no way in" counts
@@ -86,12 +87,13 @@ export function act(run: Run, event: Event): Run {
         const spot = step.around.findIndex(([x, z]) => Math.hypot(event.x - x, event.z - z) < NEAR);
         return spot < 0 || run.looked.includes(spot) ? run : { ...run, looked: [...run.looked, spot], nudge: null };
       }
-      if (step.kind === "outside" && event.outside) {
-        if (!step.within) return enter(run, run.index + 1);
+      if (step.kind === "outside" && event.outside) return enter(run, run.index + 1);
+      if (step.kind === "drill" && event.outside) {
+        const { within, points } = step;
         const took = Math.round(event.seconds);
-        return took <= step.within
-          ? answered(run, `Out in ${took} seconds. That's everybody safe, and the balloons too.`, true)
-          : answered(run, `That took ${took} seconds. It should be ${step.within} at most, so the exits need better signs.`, false, `The way out took ${took} seconds, not ${step.within}.`);
+        if (took <= within) return answered(run, `Out in ${took} seconds. That's everybody safe, and the balloons too.`, true);
+        const correction = { text: `The way out took ${took} seconds, not ${within}.`, cost: Math.min(points, took - within) };
+        return answered(run, `That took ${took} seconds. It should be ${within} at most, so the exits need better signs.`, false, correction);
       }
       return run;
     }
@@ -101,14 +103,13 @@ export function act(run: Run, event: Event): Run {
 
     case "answer": {
       if (run.moment === "reasons" && step.kind === "verdict") {
-        const right = !!step.reasons[event.index]?.right;
-        return finish(run, "returned", right ? step.endings.right : (step.endings.wrongReason ?? step.endings.wrong), right ? null : step.correction);
+        if (step.reasons[event.index]?.right) return finish(run, "returned", step.endings.right);
+        return finish(run, "returned", step.endings.wrongReason ?? step.endings.wrong, { text: step.correction, cost: step.points / 2 });
       }
       if (run.moment !== "question") return run;
       if (step.kind === "pick") return answered(run, step.answers[event.index].reply, null);
       if (step.kind !== "ask") return run;
-      const answer: Answer = step.answers[event.index];
-      return answered(run, answer.reply, !!answer.right, step.correction);
+      return judged(run, step.answers[event.index], step);
     }
 
     case "measure": {
@@ -116,7 +117,10 @@ export function act(run: Run, event: Event): Run {
       const off = Math.abs(event.meters - event.actual) / event.actual;
       const length = `${event.actual.toFixed(2)} m`;
       const verdict = off <= SPOT_ON ? `${length}. You have a tape measure for an eye.` : off <= CLOSE ? `${length}, so you were close.` : `It's ${length}.`;
-      return answered(run, `${verdict} ${step.then}`, off <= CLOSE, `${roomName(step)} is ${length} long, not ${event.meters.toFixed(2)} m.`);
+      const reply = `${verdict} ${step.then}`;
+      if (off <= CLOSE) return answered(run, reply, true);
+      const cost = Math.ceil(step.points * Math.min(1, (off - CLOSE) / (FAR - CLOSE)));
+      return answered(run, reply, false, { text: `${roomName(step)} is ${length} long, not ${event.meters.toFixed(2)} m.`, cost });
     }
 
     case "give up":
@@ -126,13 +130,15 @@ export function act(run: Run, event: Event): Run {
     case "here": {
       if (run.moment !== "walk" || step.kind !== "stand") return run;
       const room = event.space ? step.rooms[event.space] : undefined;
-      return room ? answered(run, room.reply, !!room.right, step.correction) : run;
+      return room ? judged(run, room, step) : run;
     }
 
     case "decide":
       if (run.moment !== "question" || step.kind !== "verdict") return run;
-      if (event.approve) return finish(run, "approved", step.approve ? step.endings.right : step.endings.wrong, step.approve ? null : step.correction);
-      return step.approve ? finish(run, "returned", step.endings.wrong, step.correction) : { ...run, moment: "reasons" };
+      if (event.approve !== step.approve) {
+        return finish(run, event.approve ? "approved" : "returned", step.endings.wrong, { text: step.correction, cost: step.points });
+      }
+      return event.approve ? finish(run, "approved", step.endings.right) : { ...run, moment: "reasons" };
 
     case "next":
       return run.moment === "reply" ? enter(run, run.index + 1) : run;
@@ -150,10 +156,19 @@ function enter(run: Run, index: number): Run {
   return { ...run, index, moment: asks ? "question" : "walk", reply: null, looked: [], nudge: null };
 }
 
-function answered(run: Run, text: string, right: boolean | null, correction = ""): Run {
-  return { ...run, moment: "reply", nudge: null, reply: { text, right }, corrections: right === false ? [...run.corrections, correction] : run.corrections };
+/** One of the answers a step knows: right, or worth its correction. */
+function judged(run: Run, { reply, right }: Answer, { correction, points }: { correction: string; points: number }): Run {
+  return right ? answered(run, reply, true) : answered(run, reply, false, { text: correction, cost: points });
 }
 
-function finish(run: Run, stamp: Stamp, ending: string, correction: string | null): Run {
-  return { ...run, moment: "result", stamp, ending, reply: null, corrections: correction ? [...run.corrections, correction] : run.corrections };
+function answered(run: Run, text: string, right: boolean | null, correction?: Correction): Run {
+  return { ...run, moment: "reply", nudge: null, reply: { text, right, cost: correction?.cost ?? 0 }, corrections: corrected(run, correction) };
+}
+
+function finish(run: Run, stamp: Stamp, ending: string, correction?: Correction): Run {
+  return { ...run, moment: "result", stamp, ending, reply: null, corrections: corrected(run, correction) };
+}
+
+function corrected({ corrections }: Run, correction?: Correction): Correction[] {
+  return correction ? [...corrections, correction] : corrections;
 }

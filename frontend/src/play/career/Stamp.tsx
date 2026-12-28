@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { Stamp as Kind } from "./run";
+import type { Stamp as Kind } from "./career";
 
 const WORDS: Record<Kind, string> = { approved: "APPROVED", returned: "SENT BACK" };
 

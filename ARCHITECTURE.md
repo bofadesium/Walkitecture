@@ -36,6 +36,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D14 | Finishes and the roof | The scene spec stays plain boxes with one floor and one ceiling rectangle; how the building looks is the viewer's choice, remembered in the browser (`viewer/finishes.ts`). The viewer works out the real outline (`viewer/footprint.ts`: every cell that can't be reached from outside, closing gaps up to 4 m if it has to) and gives it a floor, a ceiling and a roof (`viewer/roof.ts`: gables over the largest rectangles, each wing running into the roof before it). Dividers (`viewer/dividers.ts`) go between rooms in one space: along drawn outlines, else on the shortest cut between the two names, which is a guess. None of it is solid; the spec's boxes still stop the walker | Drawings carry no materials, roof or, mostly, room outlines, and edits must keep working without the server knowing about looks | Finishes stored per plan (needs a database change; can be added later); a hip roof over the bounding rectangle (covers the notch of an L) |
 | D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on the contract fixtures and on plans drawn in code, without an account or the backend. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
 | D16 | Reading uploaded files | `dwg2dxf`, OpenCV and PDFium run in a **sandbox** (`services/sandbox.py`): one short-lived process per file that starts without the server's environment, locks itself with Linux's **Landlock** (reads only system libraries and its temp folder, no view of other processes and, from Linux 6.7, no TCP) and has limits on memory, CPU time and file size. Results come back as plain files, checked before use | They are C and C++ code reading files from strangers, next to the OpenAI key and the database password. A picture of 1.6 MB could also fill the server's memory. This needs no extra container or rights; without Landlock (Linux before 5.13, Docker before late 2022) the empty environment, the hidden server process and the limits remain | A second container without network or secrets: stronger, since not even the kernel's process list is shared, but another service to deploy and a protocol to keep; the next step if this grows beyond a demo. The parse workers alone: they inherit the secrets, and answer with pickles, which can run code in the server |
+| D17 | The career: money, levels and lives | One set of rules over story and creative mode (`play/career/career.ts`, pure functions): a plan starts with 100 points, corrections cost points, and the level says how many must be left (easy 60, medium 75, hard 90) and how many lives there are (5, 4, 3). A plan that passes pays once, one that doesn't costs a life. What it pays is a month of a real starting salary (`pay.ts`: U.S. Bureau of Labor Statistics, May 2025, 10th percentile, each with its source). In creative mode three clients (`play/creative/clients.ts`, data like story mode's jobs) hand over a wish list; `survey.ts` measures the drawn plan (rooms, doors, windows, ways, what stands where) and `check.ts` compares the two. The same input always gives the same points, and every point lost has a sentence that says why. Kept in localStorage, next to the plans | Points need something to be measured against: a list of wishes is that, and a player can read it before drawing. Fixed rules can be tested: `npm test` draws a plan with 100 points for every client | An AI as the judge (costs money, needs the backend, and two tries at one plan could get two scores); points for the plans people draw for themselves (nobody asked for anything there); accounts and a leaderboard on the server (needs a database change, and scores from a browser can't be trusted) |
 
 ## 3. System overview
 
@@ -286,7 +287,7 @@ frontend/
   test/                     unit tests of the modules that need no browser (`npm test`)
   src/
     App.tsx                 routes: /login /register /plans /plans/:id /viewer /play /play/story/:job? /play/creative
-                            /play/demo/:preset?; RequireAuth
+                            (?for=<client> for paid work) /play/demo/:preset?; RequireAuth
     api/client.ts           fetch wrapper: JWT header, ApiError {status, code, message, problems}, 401 → logout
     api/endpoints.ts        one typed function per route used; api/schema.ts aliases over api/types.ts
     api/types.ts            generated from contracts/openapi.json (`npm run gen:types`)
@@ -319,11 +320,15 @@ frontend/
       xrBoard.ts            a page's words and questions in the headset, answered with the trigger
     play/                   story, creative and demo mode (D15)
       modes/                /play: the modes as a floor plan to walk into, also on the landing page
+      career/               career.ts (levels, points, lives and pay), pay.ts (starting salaries and their sources), work.ts
+                            (the jobs that pay), store.ts (the career in localStorage), and what both modes show of it: the
+                            job sheet, the score, the paycheck, the hearts (D17)
       story/                jobs.ts (the jobs, as data), run.ts (plays them), board.ts (the same moment for a headset),
-                            progress.ts (what is signed off, in localStorage), StoryPage, Result
+                            StoryPage, Result
       creative/             fit.ts (where a held thing goes, or why it can't), edit.ts and history.ts (changes and undo),
                             hands.ts and useHands.ts (holding things with mouse, crosshair or finger), Stencil.tsx (the
-                            drawing template), saved.ts (the plan in localStorage)
+                            drawing template), saved.ts (the plan in localStorage); for paid work clients.ts (who wants what,
+                            as data), survey.ts (measures a plan), check.ts (compares the two), Wishes, ClientSheet
       demo/                 presets.ts, tour.ts (works out a tour through any plan), turntable.ts (the dollhouse)
       plans/                build.ts (plan ⇄ scene spec), drawn.ts (plans drawn in code), catalogue.ts and symbols.ts
                             (furniture, and how a plan draws it), rooms.ts (names rooms by what is in them)
@@ -637,10 +642,12 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 - **Unit tests:** `cd frontend && npm test` (node's own runner, no browser): room sizes, outlines, roofs and dividers;
   creative mode builds the same scene as the backend for every contract fixture, and its rules for where things go; demo
   tours walk through open doors and no walls; story mode's jobs can be walked to the end on their plans, and what is said
-  about the plans is true.
+  about the plans is true; the career's rules, and for every client a plan that is drawn by the same rules as with the mouse
+  and reaches 100 points, and what each missing thing costs.
 - **Play test:** `npm run e2e:play -- <baseUrl> [part]` plays all three modes with the mouse, the keyboard and a finger, and
-  in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger. No backend needed. The parts are
-  listed at the top of `e2e/play.mjs`.
+  in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger. In the part `career` it hands in an
+  empty plan, loses a life, draws what is missing with the mouse and gets paid. No backend needed. The parts are listed at the
+  top of `e2e/play.mjs`.
 - **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
   fence on all four sides, grass in the yard but not in the house or on paths, clear doors, how much there is to draw,
   how the grass follows the device's speed, and that the fence and trees stop the walker. No backend needed.

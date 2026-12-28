@@ -1,13 +1,13 @@
 import { type CSSProperties, type MouseEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
+import Jobs from "../career/Jobs";
+import { useCareer } from "../career/store";
+import { nextUnpaid, WORK } from "../career/work";
 import { hasBuild } from "../creative/saved";
 import { presetsNow } from "../demo/presets";
 import { type Mode, PAGES } from "../pages";
 import "../play.css";
-import { JOBS } from "../story/jobs";
-import { nextJob, useProgress } from "../story/progress";
-import Stamp from "../story/Stamp";
 import Furniture, { LOUNGE, STUDIO } from "./Furniture";
 import "./modes.css";
 import Template from "./Template";
@@ -43,7 +43,7 @@ interface Props {
 export default function Modes({ heading: Heading = "h2", from }: Props) {
   const id = useId();
   const navigate = useNavigate();
-  const progress = useProgress();
+  const career = useCareer();
   const [presets] = useState(presetsNow);
   const [building] = useState(hasBuild);
   const calm = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -103,8 +103,9 @@ export default function Modes({ heading: Heading = "h2", from }: Props) {
   };
   const walker = useWalker(plan, at, entering);
 
-  const next = nextJob(progress);
-  const started = JOBS.some((job) => progress[job.id]);
+  const walks = WORK.filter((work) => work.mode === "story");
+  const next = nextUnpaid(career, walks);
+  const story = !next ? "Walk them again" : next === walks[0] ? "Start the first job" : `Next: ${next.title}`;
   const room = (mode: Mode, name: string, to: string, go: string, children: ReactNode) => (
     <section
       className="mode-room"
@@ -126,25 +127,17 @@ export default function Modes({ heading: Heading = "h2", from }: Props) {
 
   return (
     <div className="modes" ref={plan}>
-      {room("story", "Story mode", `/play/story/${(next ?? JOBS[0]).id}`, started ? (next ? `Next: ${next.title}` : "Walk them again") : "Start the first job", (
+      {room("story", "Story mode", (next ?? walks[0]).to, story, (
         <>
           <p>You're new at a small architecture studio. Walk three buildings before anyone builds them, and sign them off.</p>
-          <ul className="mode-list">
-            {JOBS.map((job) => (
-              <li key={job.id}>
-                <Link to={`/play/story/${job.id}`} onClick={enter("story")}>
-                  {job.title}
-                </Link>
-                {progress[job.id] && <Stamp kind={progress[job.id]!.stamp} small />}
-              </li>
-            ))}
-          </ul>
+          <Jobs mode="story" onClick={enter("story")} />
           <Furniture pieces={STUDIO} width={8.45} depth={4.3} />
         </>
       ))}
       {room("creative", "Creative mode", "/play/creative", building ? "Keep building" : "Start building", (
         <>
-          <p>Put up walls, hang doors and furnish the rooms. A room with a bed in it becomes a bedroom.</p>
+          <p>Put up walls, hang doors, furnish the rooms. Do it for yourself, or for a client who pays.</p>
+          <Jobs mode="creative" onClick={enter("creative")} />
           <Template />
         </>
       ))}

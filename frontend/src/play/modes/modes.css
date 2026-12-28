@@ -2,7 +2,7 @@
    looks around is the yellow dot in the hall; the room they point at gets its door opened and its light turned on. */
 
 .modes-page {
-  padding: 30px 0 56px;
+  padding: 24px 0 56px;
 }
 
 .modes-page h1 {
@@ -18,7 +18,7 @@
 }
 
 .modes-page .modes {
-  margin-top: 22px;
+  margin-top: 18px;
 }
 
 .pick {
@@ -38,8 +38,8 @@
   position: relative;
   display: grid;
   grid-template:
-    "story creative" minmax(222px, auto)
-    "story hall" 98px
+    "story creative" auto
+    "story hall" 86px
     "story demo" auto
     / minmax(0, 0.66fr) minmax(0, 1fr);
   gap: var(--inner);
@@ -131,9 +131,13 @@
   color: #d3e2f5;
 }
 
-.mode-list {
+.mode-list,
+.mode-room .jobs {
   position: relative;
   z-index: 1; /* over the link that fills the room */
+}
+
+.mode-list {
   display: grid;
   gap: 2px;
   margin: 0;
@@ -191,6 +195,13 @@
   flex-wrap: wrap;
   gap: 2px 24px;
   max-width: calc(100% - 186px); /* beside the sofa */
+}
+
+/* Below the template, beside the jobs. */
+.mode-room[data-mode="creative"] .mode-go {
+  position: absolute;
+  right: 28px;
+  bottom: 28px;
 }
 
 .mode-template {
@@ -409,6 +420,10 @@
 
   .mode-room[data-mode="demo"] .mode-list {
     max-width: none;
+  }
+
+  .mode-room[data-mode="creative"] .mode-go {
+    position: static;
   }
 
   .mode-template {

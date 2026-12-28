@@ -15,20 +15,24 @@ interface Base {
   goal: string;
 }
 
-/** One thing to do in a job. Answers never block: a wrong one becomes a correction in red, and the job goes on. */
+/**
+ * One thing to do in a job. Answers never block: a wrong one becomes a correction in red, and the job goes on.
+ * `points`: the most that it can cost. In every job they add up to 100.
+ */
 export type Step = Base &
   (
     | { kind: "visit"; room: string; /** Neither the map nor the dots on the floor give the place away. */ secret?: boolean }
-    /** Leave the building; `within`: against the clock (s). */
-    | { kind: "outside"; within?: number }
+    | { kind: "outside" }
+    /** Leave the building against the clock (s): a point for every second over. */
+    | { kind: "drill"; within: number; points: number }
     /** `ready`: they look around first, and say so. `correction`: what a wrong answer puts on the plan. */
-    | { kind: "ask"; ready?: string; question: string; answers: Answer[]; correction: string }
+    | { kind: "ask"; ready?: string; question: string; answers: Answer[]; correction: string; points: number }
     /** Judge a room's length by eye, on a ruler `from` … `to` (m). `then`: what Ines adds to the right length. */
-    | { kind: "measure"; room: string; question: string; from: number; to: number; then: string }
+    | { kind: "measure"; room: string; question: string; from: number; to: number; then: string; points: number }
     /** Look for something that isn't there. They have to look from two of the spots `around` it before giving up. */
     | { kind: "search"; around: [number, number][]; tooSoon: string; giveUp: string; reply: string }
     /** Stand in one of these rooms and say so. */
-    | { kind: "stand"; rooms: Record<string, Answer>; confirm: string; correction: string }
+    | { kind: "stand"; rooms: Record<string, Answer>; confirm: string; correction: string; points: number }
     /** Pure taste: every answer is fine and shows at once. A roof is chosen looking at the whole house from above. */
     | { kind: "pick"; question: string; change: "floor" | "roof"; answers: (Answer & { value: "planks" | "tiles" | "gabled" | "flat" })[] }
     | Verdict
@@ -40,9 +44,10 @@ export interface Verdict {
   question: string;
   /** Whether the plan is any good. */
   approve: boolean;
-  /** Why it goes back: one of these is right, unless there is nothing wrong with the plan. */
+  /** Why it goes back: one of these is right, unless there is nothing wrong with the plan. A wrong one costs half. */
   reasons: { label: string; right?: boolean }[];
   correction: string;
+  points: number;
   /** What comes of it: the right decision, the plan built although it shouldn't be (or the other way around), or
    * sent back for the wrong reason. */
   endings: { right: string; wrong: string; wrongReason?: string };
@@ -81,6 +86,7 @@ export const JOBS: Job[] = [
           { label: "Nobody, they're the same", reply: "To the centimeter: 3.85 × 3.85 m each. You can be the one to tell them.", right: true },
         ],
         correction: "The bedrooms are the same size, 3.85 × 3.85 m each.",
+        points: 20,
       },
       {
         kind: "measure",
@@ -91,6 +97,7 @@ export const JOBS: Job[] = [
         from: 3,
         to: 12,
         then: "The sofa fits, with room to argue.",
+        points: 30,
       },
       {
         kind: "pick",
@@ -115,6 +122,7 @@ export const JOBS: Job[] = [
           { label: "The front door is in the wrong wall" },
         ],
         correction: "There's no bathroom and no kitchen.",
+        points: 50,
         endings: {
           right: "Two equal bedrooms and nowhere to brush your teeth. Good thing somebody walked it first.",
           wrong: "They moved in on Friday. By Saturday they were asking the neighbors if they could shower.",
@@ -143,6 +151,7 @@ export const JOBS: Job[] = [
           { label: "Six", reply: "The sixth is behind the desk. That one belongs to the receptionist." },
         ],
         correction: "Reception has five seats for people who wait.",
+        points: 15,
       },
       {
         kind: "visit",
@@ -159,6 +168,7 @@ export const JOBS: Job[] = [
         from: 2,
         to: 9,
         then: "Three desks need 4.80 m. They fit, as long as nobody brings a bag.",
+        points: 15,
       },
       {
         kind: "search",
@@ -170,10 +180,11 @@ export const JOBS: Job[] = [
         reply: "Oh no. It has one door, and that opens right onto a wall. How did I draw that?",
       },
       {
-        kind: "outside",
+        kind: "drill",
         within: 20,
         say: "Fire drill! Everybody out!",
         goal: "Get out of the building",
+        points: 20,
       },
       {
         kind: "verdict",
@@ -187,6 +198,7 @@ export const JOBS: Job[] = [
           { label: "Nobody can get into the kitchen", right: true },
         ],
         correction: "Nobody can get into the kitchen.",
+        points: 50,
         endings: {
           right: "One kitchen, no way in. I'll move that door before Teo sees it.",
           wrong: "They built it. Nobody there has had a coffee since.",
@@ -222,6 +234,7 @@ export const JOBS: Job[] = [
           room_7: { label: "bedroom 3", reply: "From here it's 6.0 m, and the twins got here first. In bedroom 2 it would be 3.6 m." },
         },
         correction: "Pilar's shortest walk is from bedroom 2, 3.6 m.",
+        points: 20,
       },
       {
         kind: "measure",
@@ -232,6 +245,7 @@ export const JOBS: Job[] = [
         from: 1.5,
         to: 6,
         then: "Cozy, on a Sunday. They like it that way.",
+        points: 30,
       },
       {
         kind: "outside",
@@ -261,6 +275,7 @@ export const JOBS: Job[] = [
           { label: "There's no bathroom" },
         ],
         correction: "There was nothing wrong with this plan.",
+        points: 50,
         endings: {
           right: "Nothing to add, not even a comma. They break ground in spring.",
           wrong: "There was nothing wrong with it. The Serranos spend another winter at their cousin's.",

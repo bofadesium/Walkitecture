@@ -101,6 +101,19 @@ export class WalkSounds {
     this.burst(0.005, 900, 1.2, 0.07, 0.4);
   }
 
+  /** What the stamp comes to, just after it: a cash drawer and its bell, or two steps down for a lost life. */
+  settled(kind: "paid" | "failed" | "practice"): void {
+    if (kind === "paid") {
+      this.burst(0.75, 420, 1, 0.14, 0.4, "lowpass");
+      this.burst(0.8, 3800, 4, 0.05, 0.3);
+      this.tone(0.86, 1568, 0.45, 0.08, "triangle");
+      this.tone(0.95, 2093, 0.8, 0.09, "triangle");
+    } else if (kind === "failed") {
+      this.tone(0.75, 311, 0.2, 0.1, "triangle");
+      this.tone(0.97, 220, 0.5, 0.1, "triangle");
+    }
+  }
+
   /** Something is put down on a wooden floor. */
   putDown(): void {
     this.burst(0, 170, 1.2, 0.13, 0.5, "lowpass");

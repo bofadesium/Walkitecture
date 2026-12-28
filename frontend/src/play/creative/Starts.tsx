@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Jobs from "../career/Jobs";
 import { type Plan, sceneOf } from "../plans/build";
 import { type Start, STARTS } from "../plans/starts";
 import { Floor } from "../floor";
@@ -6,9 +7,9 @@ import PlanMap from "../PlanMap";
 
 const PAPER = 1.4; // m that a map adds around its plan
 /** Pixels per meter: all plans are drawn at one scale, so that one sees how large they are. Two rows of them fit most
- * windows: 22 m of plans, and 430 px of everything else. */
-const SCALE = { most: 22, least: 13, narrow: 15 };
-const TWO_ROWS = { meters: 22, rest: 430 };
+ * windows: 22 m of plans, and 500 px of everything else. */
+const SCALE = { most: 22, least: 11, narrow: 15 };
+const TWO_ROWS = { meters: 22, rest: 500 };
 
 interface Props {
   compact: boolean;
@@ -52,6 +53,8 @@ export default function Starts({ compact, onPick, onBack }: Props) {
             );
           })}
         </div>
+        <h2>Or draw for a client who pays</h2>
+        <Jobs mode="creative" />
         {onBack && (
           <p>
             <button type="button" onClick={onBack}>

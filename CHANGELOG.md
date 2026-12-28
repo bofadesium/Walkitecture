@@ -2,6 +2,39 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — A lost life is easier to see
+
+- The red stroke through a lost heart was drawn at half strength, because the heart around it is faded. It has its full
+  color now, and the picture of `/play` in the README shows it.
+- Tested: the build and the part `career` of `npm run e2e:play` pass. Only one line of CSS changed.
+
+## 2026-12-28 — A career: money, three levels and lives
+
+- **Plans pay.** The three jobs in story mode and three new clients in creative mode are one career. A plan that passes pays
+  one month of the real starting salary of whoever does that work for a living: building inspector $3,928, drafter $3,892,
+  interior designer $3,452, architect $5,192 (U.S. Bureau of Labor Statistics, May 2025). All six pay $24,320. The bureau has
+  no figures for starting salaries as such, so these are what the lowest-paid tenth stays below. `/play` shows the table with
+  its sources.
+- **Easy, medium or hard.** Every plan starts with 100 points, and whatever is wrong with it costs some. Easy passes with 60
+  points and has 5 lives, medium needs 75 and has 4, hard needs 90 and has 3. A plan below that costs a life. Without lives
+  the career is over, and the next one starts from zero. Demo mode and drawing for yourself are never at stake.
+- **Three clients to draw for:** a bathroom and a kitchen for Kit and Noor, a kitchen Teo's people can get into, and a little
+  house for Grandma Pilar. Each has a wish list with the points on it. Hand the plan in, and it is measured: what is in which
+  room, daylight, ways through doors, the walk from the bed to the toilet. Every point lost comes with a sentence that says
+  why. It works the same way every time, without AI or the server.
+- **On screen:** hearts and money while you work, a paycheck for a plan that passes, a crossed-out heart for one that
+  doesn't, each with its sound. The same is on the board in a headset. Your own plan in creative mode stays apart from the
+  clients' plans.
+- **Stamps from before this update are gone.** Story mode kept your best go at each job; those jobs can be done again, for
+  money. Everything is still kept in this browser only.
+- In the office plan two chairs no longer stand in the way to the bathroom.
+- How it works: `frontend/src/play/career/`, `play/creative/clients.ts` and `check.ts` (ARCHITECTURE.md, D17).
+- Tested: all 93 unit tests, ESLint, type check and build pass. New ones draw a plan with 100 points for every client, by the
+  rules the mouse follows, and check what each missing thing costs. All eight parts of `npm run e2e:play` pass, with the new
+  part `career` (hand in an empty plan, lose a life, draw it with the mouse, get paid; the last life; a phone), and so do the
+  layout, outdoors and finishes tests, and the headset test in a 740 × 300 window. The smoke test was not run (it needs the
+  backend and database). Not tried on a real phone or headset yet.
+
 ## 2026-12-25 — The README explains how to run and share your own copy
 
 - **New section "Run your own copy and share it":** the `.env` file, GreenPT instead of OpenAI, the demo password and a

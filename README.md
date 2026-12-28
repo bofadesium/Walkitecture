@@ -114,16 +114,50 @@ nothing to upload, and you don't need an account.
 
 - **Story mode:** You are new at a small architecture studio. Ines draws the plans, and you walk them before anybody builds
   them. Find the rooms, count the seats, judge a length by eye, get everybody out in a fire drill, then approve the plan or
-  send it back. There are three jobs, on the sample plans. A wrong answer never stops you; it ends up on the plan in red.
+  send it back. There are three jobs, on the sample plans. A wrong answer never stops you; it ends up on the plan in red and
+  costs points.
 - **Creative mode:** Build a plan of your own, from an empty room or from a cabin, a family house or an office. Walls, doors,
   windows and furniture come off a drawing template. Furniture turns its back to the wall, and a room with a bed in it
-  becomes the bedroom. Press T to walk through what you have so far. The plan stays in your browser.
+  becomes the bedroom. Press T to walk through what you have so far. The plan stays in your browser. Or draw for one of three
+  clients, who hand you a wish list and pay.
 - **Demo mode:** Sit back and watch. A house, a cabin and an office rise from their drawings and show you around, and a
   dollhouse turns while its walls and roof change. What you are building in creative mode is a preset too. Press W at any
   moment to walk on by yourself.
 
 All three work with a mouse and keyboard and on phones. In a headset you can walk through all of them, and story mode's
 questions hang in front of you: point at an answer and pull the trigger. Building needs a screen.
+
+### A career: money, lives and three levels
+
+![A client's plan that was handed in: 95 points, one correction in red, the stamp "Approved" and a paycheck of $3,892](examples/play-paycheck.jpg)
+
+The three jobs in story mode and the three clients in creative mode are one career. Every plan starts with 100 points, and
+whatever is wrong with it costs some. You pick a level, and it decides how many must be left for the plan to pass:
+
+| Level | Points to pass | Lives |
+| --- | --- | --- |
+| Easy | 60 | 5 |
+| Medium | 75 | 4 |
+| Hard | 90 | 3 |
+
+A plan that passes is paid, once. One that doesn't costs a life, and you can try again. Without lives the career is over, and
+the next one starts from zero. Drawing for yourself and demo mode are never at stake.
+
+**What a plan pays is a month of a real starting salary**, that of whoever does this work for a living:
+
+| You work as | Starting salary (U.S.) | A plan pays | Plans |
+| --- | --- | --- | --- |
+| Building inspector | [$47,140](https://www.bls.gov/ooh/construction-and-extraction/construction-and-building-inspectors.htm) | $3,928 | the three in story mode |
+| Drafter | [$46,700](https://www.bls.gov/ooh/architecture-and-engineering/drafters.htm) | $3,892 | A place to brush your teeth |
+| Interior designer | [$41,420](https://www.bls.gov/ooh/arts-and-design/interior-designers.htm) | $3,452 | Coffee by nine |
+| Architect | [$62,300](https://www.bls.gov/ooh/architecture-and-engineering/architects.htm) | $5,192 | A little house for Pilar |
+
+The numbers are from the U.S. Bureau of Labor Statistics, May 2025. It has no figures for starting salaries as such, but
+[tells newcomers](https://www.bls.gov/oes/earnings.htm) to expect pay near the 10th or 25th percentile. These are the 10th:
+one in ten people in that profession earns less.
+
+The wish lists are part of a game, not a building-code check, although two of their numbers come from the International
+Residential Code 2024: a bedroom of at least 6.5 m² (70 ft²), and windows of at least 8% of the floor.
 
 ## What makes Walkitecture different?
 
@@ -238,12 +272,12 @@ Live deployment: **https://walkitecture.severyn.xyz** (API docs at `/docs`; a sa
 docker compose up --build          # app + Postgres: http://localhost:8000 (login demo / walkitecture-demo)
 cd frontend && npm install && npm run dev   # SPA with hot reload: http://localhost:5173 (proxies /api)
 cd frontend && npm run e2e -- http://localhost:5173  # browser smoke test (needs Google Chrome)
-cd frontend && npm test                                     # room sizes, roofs, the rules of the three modes (no browser needed)
+cd frontend && npm test                                     # room sizes, roofs, the rules of the three modes and the career (no browser needed)
 cd frontend && npm run lint                                 # ESLint, with the rules for React hooks
 cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone layout (no backend needed)
 cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
 cd frontend && npm run e2e:finishes -- http://localhost:5173  # wall, floor and roof choices, floor dividers (no backend needed)
-cd frontend && npm run e2e:play -- http://localhost:5173    # story, creative and demo mode (no backend needed)
+cd frontend && npm run e2e:play -- http://localhost:5173    # story, creative and demo mode, and the career (no backend needed)
 ```
 
 **Controls:** click the view to look around, WASD / arrows to walk, hold Shift to run, T for top-down, click an object to select it

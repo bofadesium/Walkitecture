@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { LEVELS, newCareer, settle } from "../src/play/career/career.ts";
 import { Floor } from "../src/play/floor.ts";
 import { Walkways } from "../src/play/paths.ts";
 import { boardFor } from "../src/play/story/board.ts";
@@ -75,7 +76,7 @@ class Player {
     if (run.moment === "walk") {
       this.seconds = 0;
       if ("room" in step) return this.walk(floor.room(step.room).spot);
-      if (step.kind === "outside") return this.walk(this.exit());
+      if (step.kind === "outside" || step.kind === "drill") return this.walk(this.exit());
       if (step.kind === "ask") return this.act({ type: "ready" });
       if (step.kind === "search") {
         for (const spot of step.around) if (!hasLooked(this.run)) this.walk(spot);
@@ -124,28 +125,33 @@ for (const job of JOBS) {
     const replies = player.play();
     const wrong = replies.filter((reply) => reply.right === false).length;
     assert.equal(player.run.corrections.length, wrong + 1, "one for each wrong answer and one for the decision");
-    assert.ok(wrong >= 2 && player.run.corrections.every((correction) => correction.length > 10), player.run.corrections.join(" / "));
+    assert.ok(wrong >= 2 && player.run.corrections.every(({ text, cost }) => text.length > 10 && cost > 0), JSON.stringify(player.run.corrections));
     assert.equal(player.run.stamp, verdict.approve ? "returned" : "approved");
     assert.equal(player.run.ending, verdict.endings.wrong);
   });
 
   test(`${job.title}: the board in a headset asks everything the page does, and one of its answers is right`, () => {
     const player = new Player(job, true);
+    const career = newCareer("medium");
+    const board = (run, more) => boardFor(run, { units: "metric", actual: null, here: null, career, outcome: null, ...more });
     for (let turns = 0; player.run.moment !== "result"; turns++) {
       const { run, floor, at } = player;
       const step = stepOf(run);
       const actual = step.kind === "measure" ? floor.room(step.room).length : null;
-      const { board, events } = boardFor(run, "metric", actual, floor.spaceAt(...at));
-      assert.ok(board.title && (board.lines.length || run.moment === "reasons"));
-      assert.equal(board.choices?.length ?? 0, events.length);
-      assert.ok(events.length <= 3 && new Set(board.choices).size === events.length, `${board.choices}`);
+      const { board: asked, events } = board(run, { actual, here: floor.spaceAt(...at) });
+      assert.ok(asked.title && (asked.lines.length || run.moment === "reasons"));
+      assert.equal(asked.choices?.length ?? 0, events.length);
+      assert.ok(events.length <= 3 && new Set(asked.choices).size === events.length, `${asked.choices}`);
       // No answers: they have to go somewhere first. An answer without an event only puts the board away: look further.
       const good = events.filter((event) => !event || act(run, event).corrections.length === 0);
-      if (events.length) assert.ok(good.length, `${job.id}: nothing right to pick at "${board.title}"`);
+      if (events.length) assert.ok(good.length, `${job.id}: nothing right to pick at "${asked.title}"`);
       player.go();
       assert.ok(turns < 40);
     }
-    assert.equal(boardFor(player.run, "metric", null, null).board.title, verdict.approve ? "Approved" : "Sent back");
+    const { career: after, outcome } = settle(career, { id: job.id, role: "inspector" }, player.run.corrections, player.run.stamp);
+    const { title, lines } = board(player.run, { career: after, outcome }).board;
+    assert.equal(title, verdict.approve ? "Approved" : "Sent back");
+    assert.ok(lines.includes("100 of 100 points. You earned $3,928."), lines.join(" / "));
   });
 
   test(`${job.title}: every length is told in feet too`, () => {
@@ -157,12 +163,31 @@ for (const job of JOBS) {
     collect(job);
     for (const right of [true, false]) {
       const player = new Player(job, right);
-      texts.push(...player.play().map((reply) => reply.text), ...player.run.corrections);
+      texts.push(...player.play().map((reply) => reply.text), ...player.run.corrections.map((correction) => correction.text));
     }
     const metric = texts.map((text) => inUnits(text, "imperial")).filter((text) => /\d ?(m|cm|mm)\b/.test(text));
     assert.deepEqual(metric, []);
   });
 }
+
+test("the board in a headset lets them pick a level when there is no career, or none with lives left", () => {
+  const { board, events } = boardFor(begin(JOBS[0]), { units: "metric", actual: null, here: null, career: null, outcome: null });
+  assert.deepEqual(board.choices, ["Easy: 60 points to pass, 5 lives", "Medium: 75 points to pass, 4 lives", "Hard: 90 points to pass, 3 lives"]);
+  assert.deepEqual(events.map(({ type, level }) => [type, level]), LEVELS.map(({ id }) => ["start", id]));
+  const over = { ...newCareer("hard"), lives: 0 };
+  assert.equal(boardFor(begin(JOBS[0]), { units: "metric", actual: null, here: null, career: over, outcome: null }).events.length, 3);
+});
+
+test("the board in a headset tells of a lost life, and of the last one", () => {
+  const player = new Player(JOBS[0], false);
+  player.play();
+  const told = (lives) => {
+    const { career, outcome } = settle({ ...newCareer("medium"), lives }, { id: JOBS[0].id, role: "inspector" }, player.run.corrections, player.run.stamp);
+    return boardFor(player.run, { units: "metric", actual: null, here: null, career, outcome }).board.lines.join(" ");
+  };
+  assert.match(told(4), /0 of 100 points, and it takes 75\. You lost a life: 3 left\./);
+  assert.match(told(1), /That was your last life\./);
+});
 
 test("sent back for the wrong reason: the decision was right, so Ines says to look again", () => {
   const player = new Player(JOBS[0], true);
@@ -171,7 +196,7 @@ test("sent back for the wrong reason: the decision was right, so Ines says to lo
   player.act({ type: "answer", index: verdict.reasons.findIndex((reason) => !reason.right) });
   assert.equal(player.run.stamp, "returned");
   assert.equal(player.run.ending, verdict.endings.wrongReason);
-  assert.deepEqual(player.run.corrections, [verdict.correction]);
+  assert.deepEqual(player.run.corrections, [{ text: verdict.correction, cost: verdict.points / 2 }]);
 });
 
 test("giving up before looking around gets a nudge, not a correction", () => {
@@ -183,13 +208,24 @@ test("giving up before looking around gets a nudge, not a correction", () => {
   assert.deepEqual(player.run.corrections, []);
 });
 
-test("lengths judged within 12 percent need no correction", () => {
+test("lengths judged within 12 percent need no correction, and others cost more the farther off they are", () => {
   const player = new Player(JOBS[0], true);
   while (stepOf(player.run).kind !== "measure" || player.run.moment !== "question") player.go();
   const guess = (share) => act(player.run, { type: "measure", meters: 7.85 * share, actual: 7.85 });
   for (const share of [0.89, 1, 1.11]) assert.deepEqual(guess(share).corrections, []);
   for (const share of [0.86, 1.14]) assert.equal(guess(share).corrections.length, 1);
-  assert.equal(guess(1.2).corrections[0], "The living room is 7.85 m long, not 9.42 m.");
+  assert.equal(guess(1.2).corrections[0].text, "The living room is 7.85 m long, not 9.42 m.");
+  const costs = [1.14, 1.2, 1.3, 1.4, 1.6].map((share) => guess(share).corrections[0].cost);
+  assert.deepEqual(costs, [3, 9, 20, 30, 30]);
+});
+
+test("the fire drill costs a point for every second over", () => {
+  const player = new Player(JOBS[1], true);
+  while (stepOf(player.run).kind !== "drill") player.go();
+  const out = (seconds) => act(player.run, { type: "at", space: null, x: 0, z: 0, outside: true, seconds });
+  const { within, points } = stepOf(player.run);
+  for (const [seconds, cost] of [[within, 0], [within + 1, 1], [within + 9, 9], [within + 200, points]]) assert.equal(out(seconds).reply.cost, cost);
+  assert.equal(out(within + 9).corrections[0].text, `The way out took ${within + 9} seconds, not ${within}.`);
 });
 
 // What the texts say about the plans.

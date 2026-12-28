@@ -1,5 +1,6 @@
 import { corners, FloorGrid, measureRooms, type Point, type RoomSize, type Strip, wallStrips } from "../viewer/roomSizes.ts";
 import type { SceneResponse } from "../viewer/types";
+import { NARROWEST_DOOR } from "./paths.ts";
 import { footprint } from "./plans/build.ts";
 import { pieceOf } from "./plans/catalogue.ts";
 import { pieceSymbol, type Symbol } from "./plans/symbols.ts";
@@ -10,6 +11,7 @@ const NEAR_NAME = 1.5;
 /** A closed-in piece of floor without a name counts as a space (a hallway) from this size (m²). */
 const LEAST_SPACE = 0.5;
 const SPOTS_EVERY = 0.25; // m
+const DOORSTEP = 1.3; // m from the middle of a door to a spot in front of it
 
 /** A door or a window as a plan shows it. */
 export interface PlanOpening {
@@ -159,6 +161,12 @@ export class Floor {
     return spots;
   }
 
+  /** How much floor a space has, furniture included (m²). */
+  area(space: string): number {
+    const wanted = this.spaces.indexOf(space) + 1;
+    return wanted ? this.owner.reduce((cells, owner) => (owner === wanted ? cells + 1 : cells), 0) * CELL ** 2 : 0;
+  }
+
   /** Whether there is no wall, door or window between two spots. */
   sees([x, z]: Point, [tx, tz]: Point): boolean {
     const steps = Math.ceil(Math.hypot(tx - x, tz - z) / CELL);
@@ -228,6 +236,22 @@ export class Floor {
     }
     return parts.join("");
   }
+}
+
+/** The spots on both sides of an opening, `away` from its middle (m). */
+export function sidesOf({ strip: { x, z, angle } }: PlanOpening, away: number): [Point, Point] {
+  const [nx, nz] = [-Math.sin(angle) * away, Math.cos(angle) * away];
+  return [[x + nx, z + nz], [x - nx, z - nz]];
+}
+
+/** The spots right outside the building's doors. */
+export function doorsteps(floor: Floor): Point[] {
+  return floor.openings.flatMap((opening) => {
+    if (opening.type !== "door" || opening.strip.length < NARROWEST_DOOR) return [];
+    const [a, b] = sidesOf(opening, DOORSTEP);
+    const [outA, outB] = [floor.isOutside(...a), floor.isOutside(...b)];
+    return outA === outB ? [] : [outA ? a : b];
+  });
 }
 
 /** Scene (x, z) to the map's coordinates: meters, with north (+z) up as in the view from above. */

@@ -8,7 +8,7 @@ const CLEAR = 0.285;
 const ROOMY = 0.65;
 const CROWDED = 5; // how many times longer, right against the wall
 /** A doorway narrower than this lets nobody through (m). */
-const NARROWEST_DOOR = 0.62;
+export const NARROWEST_DOOR = 0.62;
 const NEAREST = 1.5; // m: how far a wanted spot may be moved to where the walker fits
 const STEP = 0.1; // m between the points of a finished route
 const ROUNDING = 4; // steps on both sides that a corner is rounded over
@@ -67,9 +67,14 @@ export class Walkways {
     return [this.x0 + (c + 0.5) * CELL, this.z0 + ((index - c) / this.columns + 0.5) * CELL];
   }
 
-  private clearAt([x, z]: Point): number {
+  private cellAt([x, z]: Point): number | null {
     const [c, r] = [Math.floor((x - this.x0) / CELL), Math.floor((z - this.z0) / CELL)];
-    return c < 0 || r < 0 || c >= this.columns || r >= this.rows ? 0 : this.clearance[r * this.columns + c];
+    return c < 0 || r < 0 || c >= this.columns || r >= this.rows ? null : r * this.columns + c;
+  }
+
+  private clearAt(point: Point): number {
+    const cell = this.cellAt(point);
+    return cell === null ? 0 : this.clearance[cell];
   }
 
   /** The nearest cell the walker fits in, or null when there is none close by. */
@@ -121,6 +126,11 @@ export class Walkways {
       }
     }
     return {
+      at: this.at(start),
+      reaches: (point) => {
+        const cell = this.cellAt(point);
+        return cell !== null && cost[cell] < Infinity;
+      },
       from: (point) => {
         const first = this.nearest(point);
         if (first === null || cost[first] === Infinity) return null;
@@ -176,7 +186,12 @@ export class Walkways {
 }
 
 export interface Destination {
+  /** Where it is: the spot asked for, or the nearest one that the walker fits in. */
+  at: Point;
+  /** The way there from a spot, or from the nearest one that the walker fits in. */
   from(point: Point): Point[] | null;
+  /** Whether the walker fits in this very spot and can go there from it. */
+  reaches(point: Point): boolean;
 }
 
 /** Everything in the scene spec that stops the walker, doors that open aside. */

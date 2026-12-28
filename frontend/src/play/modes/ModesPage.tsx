@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import SiteHeader from "../../brand/SiteHeader";
+import CareerBlock from "../career/CareerBlock";
+import PaySchedule from "../career/PaySchedule";
 import { type Mode, PAGES } from "../pages";
 import Modes from "./Modes";
 
@@ -14,9 +16,15 @@ export default function ModesPage() {
     <div className="landing">
       <SiteHeader />
       <main className="modes-page">
-        <h1>Pick a door</h1>
-        <p className="lede">Each room is a different way to explore a floor plan. You don't need an account.</p>
+        <header className="modes-top">
+          <div>
+            <h1>Pick a door</h1>
+            <p className="lede">Each room is a different way to explore a floor plan. You don't need an account.</p>
+          </div>
+          <CareerBlock />
+        </header>
         <Modes from={from} />
+        <PaySchedule />
       </main>
     </div>
   );

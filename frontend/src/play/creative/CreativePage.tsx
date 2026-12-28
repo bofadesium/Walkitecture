@@ -6,6 +6,9 @@ import type { SceneResponse } from "../../viewer/types";
 import { formatLength, type Units, useUnits } from "../../viewer/units";
 import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
 import ViewerPage, { type ViewControls } from "../../viewer/ViewerPage";
+import { levelOf, passes, pointsOf } from "../career/career";
+import { handIn, startCareer, useCareer } from "../career/store";
+import { workById } from "../career/work";
 import { type Plan, sceneOf } from "../plans/build";
 import { type Library, type SheetId } from "../plans/catalogue";
 import { nameRooms } from "../plans/rooms";
@@ -13,6 +16,9 @@ import { loadLibrary, type Start, startById } from "../plans/starts";
 import "../play.css";
 import PlayTools from "../PlayTools";
 import { useKeys, useMouse } from "../usePlay";
+import { check, type Finding } from "./check";
+import { type Client, clientById } from "./clients";
+import ClientSheet, { type Checked } from "./ClientSheet";
 import "./creative.css";
 import { changedIds, withCeiling } from "./edit";
 import { begin, change, type History, redo, undo } from "./history";
@@ -21,6 +27,7 @@ import { type Build, loadBuild, saveBuild } from "./saved";
 import Starts from "./Starts";
 import Stencil, { cutsOf } from "./Stencil";
 import { type Hands, useHands } from "./useHands";
+import Wishes from "./Wishes";
 
 const STEP = { metric: 0.25, imperial: 0.3048 }; // m: the grid for walls, 25 cm or a foot
 const LENS = 0.36; // radians: from above through a long lens, walls hide less of what stands beside them
@@ -36,15 +43,28 @@ interface Named {
   rooms: RoomSize[];
 }
 
-/** `/play/creative`; with `?from=<start>`, that plan to begin with. */
+/** `/play/creative`; with `?from=<start>`, that plan to begin with; with `?for=<client>`, a plan for them. */
 export default function CreativePage() {
+  const [query] = useSearchParams();
+  const client = clientById(query.get("for"));
+  return <Bench key={client?.id} client={client} />;
+}
+
+/** Where plans are drawn: whatever they like, or what a client pays for. Each of them has a plan of its own. */
+function Bench({ client }: { client?: Client }) {
   const [query, setQuery] = useSearchParams();
-  const from = startById(query.get("from"));
+  const from = startById(client ? client.start : query.get("from"));
   const [builds, setBuilds] = useState<History<Build> | null>(() => {
-    const saved = loadBuild();
+    const saved = loadBuild(client?.id);
     return saved && begin(saved);
   });
   const [choosing, setChoosing] = useState(false);
+  // Paid work begins and ends on the client's sheet.
+  const career = useCareer();
+  const [sheetOut, setSheetOut] = useState(!!client);
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [listOut, setListOut] = useState(false);
   const [library, setLibrary] = useState<Library | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
@@ -57,6 +77,7 @@ export default function CreativePage() {
   const touch = useMediaQuery(TOUCH);
   const mouse = useMouse(viewer, touch);
   const now = builds?.now ?? null;
+  const [begun] = useState(!!now);
 
   const start = (one: Start, plan: Plan) => {
     setBuilds((history) => {
@@ -64,6 +85,7 @@ export default function CreativePage() {
       return history ? change(history, next) : begin(next); // undo goes back to the plan before
     });
     setChoosing(false);
+    setFindings(null);
     setSheet(plan.furniture.length ? "living" : "building");
   };
 
@@ -76,30 +98,34 @@ export default function CreativePage() {
     return () => void (alive = false);
   }, []);
 
-  // A link from somewhere else says what to build on. Taken off the address, so that a reload goes on with the plan.
-  useEffect(() => {
-    if (!from) return;
+  const load = (one: Start, then?: () => void) => {
     let alive = true;
-    from.load().then(
+    one.load().then(
       (plan) => {
         if (!alive) return;
-        start(from, plan);
-        setQuery({}, { replace: true });
+        start(one, plan);
+        then?.();
       },
       () => alive && setError("That plan didn't load. Check your connection and open this page again."),
     );
     return () => void (alive = false);
+  };
+  // A client gives them a plan to draw on, once. A link from somewhere else says what to build on, and is taken off the
+  // address, so that a reload goes on with the plan.
+  useEffect(() => {
+    if (!from || (client && builds)) return;
+    return load(from, client ? undefined : () => setQuery({}, { replace: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
   }, [from]);
 
   useEffect(() => {
     if (!now) return;
-    const timer = window.setTimeout(() => saveBuild(now), SAVE_AFTER);
+    const timer = window.setTimeout(() => saveBuild(now, client?.id), SAVE_AFTER);
     return () => window.clearTimeout(timer);
-  }, [now]);
+  }, [now, client]);
 
   const commit = (plan: Plan) => setBuilds((history) => history && change(history, { ...history.now, plan }));
-  const sheetOpen = choosing || (!now && !from);
+  const sheetOpen = client ? sheetOut : choosing || (!now && !from);
   const hands = useHands({ viewer, plan: now?.plan ?? null, library, step: STEP[units], touch, off: sheetOpen || inHeadset, commit });
   const { held, shown } = hands;
 
@@ -188,17 +214,41 @@ export default function CreativePage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  /** Ines checks the plan against the client's list. */
+  const handItIn = () => {
+    if (!client || !now || !career) return;
+    hands.cancel();
+    const found = check(client, now.plan);
+    const corrections = found.flatMap(({ correction }) => correction ?? []);
+    const stamp = passes(pointsOf(corrections), career.level) ? "approved" : "returned";
+    const outcome = handIn(workById(client.id), corrections, stamp);
+    viewer?.sounds.stamp();
+    viewer?.sounds.settled(outcome.kind);
+    setFindings(found);
+    setChecked({ corrections, stamp, outcome });
+    setSheetOut(true);
+    setListOut(false);
+    mouse.free();
+  };
+
   const built = !!builds && (builds.past.length > 0 || builds.future.length > 0);
   const overlay = (view: ViewControls) => (
-    <div className={`play creative${view.compact ? " compact" : ""}`}>
+    <div className={`play creative${view.compact ? " compact" : ""}${client ? " for-client" : ""}`}>
       <Watch view={view} onChange={setSeen} />
       {!sheetOpen && now && (
         <div className="creative-tools">
-          <h1 className="unseen-title">Creative mode</h1>
+          {!client && <h1 className="unseen">Creative mode</h1>}
           <div className="row">
-            <button type="button" onClick={() => setChoosing(true)}>
-              New plan
-            </button>
+            {!client && (
+              <button type="button" onClick={() => setChoosing(true)}>
+                New plan
+              </button>
+            )}
+            {client && view.compact && (
+              <button type="button" aria-expanded={listOut} onClick={() => setListOut(!listOut)}>
+                Wish list
+              </button>
+            )}
             <button type="button" disabled={!builds?.past.length} onClick={() => step(undo)}>
               Undo
             </button>
@@ -221,6 +271,9 @@ export default function CreativePage() {
         </div>
       )}
       {!sheetOpen && <PlayTools view={view} />}
+      {!sheetOpen && client && career && (!view.compact || listOut) && (
+        <Wishes client={client} level={levelOf(career.level)} findings={findings} onHandIn={handItIn} onReset={() => load(from!)} />
+      )}
       <div className="play-stage" data-stage />
       {!sheetOpen && now && !view.xr && (
         <div className="creative-bench">
@@ -258,7 +311,26 @@ export default function CreativePage() {
           {hands.tag.trouble && <span className="trouble">{hands.tag.trouble}</span>}
         </div>
       )}
-      {sheetOpen && <Starts compact={view.compact} onPick={start} onBack={now ? () => setChoosing(false) : undefined} />}
+      {sheetOpen && !client && <Starts compact={view.compact} onPick={start} onBack={now ? () => setChoosing(false) : undefined} />}
+      {sheetOpen && client && (
+        <ClientSheet
+          client={client}
+          work={workById(client.id)}
+          scene={named?.scene ?? null}
+          checked={checked}
+          begun={begun}
+          compact={view.compact}
+          headset={view.headset}
+          onStart={(level) => {
+            if (level) startCareer(level);
+            setSheetOut(false);
+          }}
+          onBack={() => {
+            setSheetOut(false);
+            setChecked(null);
+          }}
+        />
+      )}
     </div>
   );
 

@@ -3,13 +3,11 @@ import type { Viewer } from "../viewer/engine";
 import { loadFixture } from "../viewer/fixtures";
 import type { Point } from "../viewer/roomSizes";
 import type { SceneResponse } from "../viewer/types";
-import type { Floor } from "./floor";
 import { type Destination, lengthOf, Walkways } from "./paths";
 import type { Track } from "./track";
 
 const PAUSED = 1; // s without a frame: the tab was in the background, so that time doesn't count
 const GUIDE_EVERY = 250; // ms
-const DOORSTEP = 1.3; // m from the middle of a door to a spot in front of it
 
 /** One of the sample plans, by name. */
 export function useSample(name: string): { scene: SceneResponse | null; error: string | null } {
@@ -78,17 +76,6 @@ export function useGuide(viewer: Viewer | null, scene: SceneResponse | null, goa
       viewer.trail.show(null);
     };
   }, [viewer, scene, key, on]);
-}
-
-/** The spots right outside the building's doors. */
-export function doorsteps(floor: Floor): Point[] {
-  return floor.openings.flatMap(({ type, strip: { x, z, angle, length } }) => {
-    if (type !== "door" || length < 0.6) return [];
-    const [nx, nz] = [-Math.sin(angle) * DOORSTEP, Math.cos(angle) * DOORSTEP];
-    const [a, b]: Point[] = [[x + nx, z + nz], [x - nx, z - nz]];
-    const [outA, outB] = [floor.isOutside(...a), floor.isOutside(...b)];
-    return outA === outB ? [] : [outA ? a : b];
-  });
 }
 
 /** Takes and gives back the mouse: looking around needs it, answering needs it free. */

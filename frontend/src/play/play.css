@@ -404,7 +404,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 500px;
+  width: min(500px, 42vw - 42px);
   min-height: 300px;
 }
 
@@ -431,21 +431,6 @@
   font-size: 1.2rem;
   line-height: 1.45;
   text-wrap: pretty;
-}
-
-.job-corrections {
-  color: var(--redline);
-}
-
-.job-corrections h2 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.job-corrections ul {
-  margin: 4px 0 0;
-  padding-left: 1.1em;
 }
 
 .stamp {

@@ -4,10 +4,11 @@
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
 // Checks:
-//   story     every job can be played from the start to the stamp without a correction, and what was signed off is
-//             remembered.
-//   mistakes  wrong answers never block and leave their corrections, the best go counts, "Show the way" lays dots to the
-//             right room; on a phone the questions fit and the answers are large enough for a finger.
+//   story     every job can be played from the start to the stamp without a correction, passes on hard and is paid.
+//   mistakes  wrong answers never block and leave their corrections, too many cost a life but not a second try, "Show the
+//             way" lays dots to the right room; on a phone the questions fit and the answers are large enough for a finger.
+//   career    a client's plan fails without what is on the list, and is paid once it is drawn; the last life ends the
+//             career and another level begins a new one; levels and money on the page with the modes; a phone.
 //   creative  walls are drawn, moved and refused where a door is, doors go into them, furniture is dragged off the
 //             template, turned and removed, rooms get their names, undo and redo, the plan is there after a reload, and
 //             things can be built while walking and with a finger.
@@ -22,7 +23,7 @@ import { frames, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
 
 const [base, only] = process.argv.slice(2);
 if (!base) {
-  console.error("usage: npm run e2e:play -- <baseUrl> [story|mistakes|creative|fingers|demo|modes|headset]");
+  console.error("usage: npm run e2e:play -- <baseUrl> [story|mistakes|career|creative|fingers|demo|modes|headset]");
   process.exit(2);
 }
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -41,17 +42,22 @@ const browser = await puppeteer.launch({
 });
 
 /** Each page gets a browser profile of its own: a second tab of the same one would be in the background and not draw. */
-async function open(path, { width = 900, height = 560, phone = false, calm = false, headset = false } = {}) {
+async function open(path, { width = 900, height = 560, phone = false, calm = false, headset = false, career = null } = {}) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setViewport({ width, height, isMobile: phone, hasTouch: phone });
   if (calm) await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   if (headset) await wearHeadset(page);
-  page.on("pageerror", (e) => !(headset && modelMissing(e.message)) && problems.push(`${path}: ${e.message}`));
-  await page.evaluateOnNewDocument(() => {
+  page.on("pageerror", (error) => {
+    const message = error?.message ?? String(error); // a failed download may be a mere string
+    if (!(headset && modelMissing(message))) problems.push(`${path}: ${message}`);
+  });
+  await page.evaluateOnNewDocument((career) => {
     localStorage.setItem("walkitecture.e2e", "1");
     localStorage.setItem("walkitecture.units", "metric");
-  });
+    if (career && !sessionStorage.getItem("began")) localStorage.setItem("walkitecture.career", JSON.stringify(career));
+    sessionStorage.setItem("began", "1");
+  }, career);
   await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
   const shot = (name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve());
   return { page, shot, close: () => context.close() };
@@ -62,9 +68,12 @@ const loaded = async (page) => {
   await page.waitForFunction(() => !!window.__viewer?.spec && window.__viewer.scene.isReady(), { timeout: 60000 });
   await page.evaluate(() => window.__viewer.engine.setHardwareScalingLevel(3));
 };
+/** The career as it is remembered. */
+const careerOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("walkitecture.career")));
+const PAID = { dollars: 3928, points: 100, stamp: "returned" };
 const text = (page, selector) => page.evaluate((s) => document.querySelector(s)?.textContent.trim() ?? null, selector);
 const press = async (page, label) => {
-  const handle = await page.waitForSelector(`::-p-xpath(//button[starts-with(normalize-space(.),"${label}")])`, { timeout: 15000 });
+  const handle = await page.waitForSelector(`::-p-xpath(//button[starts-with(normalize-space(.),"${label}") and not(@disabled)])`, { timeout: 15000 });
   await handle.evaluate((button) => button.click());
 };
 const stand = async (page, [x, z], [tx, tz] = [x, z + 1]) => {
@@ -86,6 +95,20 @@ const waitFor = async (page, selector, wanted, what) => {
     throw new Error(`${what}: "${selector}" says "${await text(page, selector)}", not "${wanted}"`);
   }
 };
+
+/** What doesn't fit a phone: a page that is wider, and buttons that are off the screen or too small for a finger. */
+const misfits = (page, when) =>
+  page
+    .evaluate(() => {
+      const wide = document.documentElement.scrollWidth - innerWidth;
+      const buttons = [...document.querySelectorAll(".play button, .play a.button")].filter((button) => button.offsetParent && !button.closest(".stencil"));
+      const bad = buttons.filter((button) => {
+        const { left, right, top, bottom } = button.getBoundingClientRect();
+        return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight || bottom - top < 43.5;
+      });
+      return [...(wide > 0 ? [`${wide} px too wide`] : []), ...bad.map((button) => `"${button.textContent.trim()}"`)];
+    })
+    .then((found) => check(!found.length, `on a phone, ${when}: ${found.join(", ")} doesn't fit`));
 
 /** Plays a job by standing where it wants you and pressing what it asks. */
 async function playJob(page, moves) {
@@ -147,21 +170,22 @@ const PLAYS = {
 };
 
 async function story() {
-  log("story: three perfect jobs");
+  log("story: three perfect jobs, on hard");
   await Promise.all(
     Object.entries(PLAYS).map(async ([job, moves]) => {
-      const { page, shot, close } = await open(`/play/story/${job}`);
+      const { page, shot, close } = await open(`/play/story/${job}`, { career: { level: "hard", lives: 3, paid: {} } });
       try {
         await loaded(page);
         await shot(`story-${job}-brief`);
         await press(page, "Start walking");
         await playJob(page, moves);
         await page.waitForSelector(".stamp", { timeout: 15000 });
-        check((await text(page, ".job-perfect")) === "Not a single correction.", `${job}: corrections in a perfect job: ${await text(page, ".job-corrections")}`);
+        check((await text(page, ".no-corrections")) === "Not a single correction.", `${job}: corrections in a perfect job: ${await text(page, ".corrections")}`);
+        check((await text(page, ".paycheck strong")) === "$3,928", `${job}: it pays ${await text(page, ".paycheck strong")}`);
         await sleep(2500);
         await shot(`story-${job}-result`);
-        const saved = await page.evaluate((id) => JSON.parse(localStorage.getItem("walkitecture.story") ?? "{}")[id], job);
-        check(saved?.corrections === 0, `${job}: not remembered (${JSON.stringify(saved)})`);
+        const { lives, paid } = await careerOf(page);
+        check(lives === 3 && paid[job]?.points === 100, `${job}: not remembered (${lives} lives, ${JSON.stringify(paid)})`);
       } catch (error) {
         problems.push(`${job}: ${error.message}`);
         await shot(`story-${job}-stuck`);
@@ -187,7 +211,7 @@ async function wrong() {
     });
   try {
     await loaded(page);
-    await press(page, "Start walking");
+    await press(page, "Medium");
     await waitFor(page, ".play-now", "Bedroom 1", "goal");
     check(!(await way()), "story: the way shows before anybody asks");
     await press(page, "Show the way");
@@ -208,20 +232,21 @@ async function wrong() {
       { press: "Approve it" },
     ]);
     await page.waitForSelector(".stamp.approved", { timeout: 15000 });
-    const corrections = await page.$$eval(".job-corrections li", (items) => items.map((item) => item.textContent));
-    const wanted = ["The bedrooms are the same size, 3.85 × 3.85 m each.", "The living room is 7.85 m long, not 11.00 m.", "There's no bathroom and no kitchen."];
+    const corrections = await page.$$eval(".corrections li", (items) => items.map((item) => item.textContent));
+    const wanted = ["−20 The bedrooms are the same size, 3.85 × 3.85 m each.", "−30 The living room is 7.85 m long, not 11.00 m.", "−50 There's no bathroom and no kitchen."];
     check(corrections.join() === wanted.join(), `story: wrong answers leave these corrections: ${corrections.join(" / ")}`);
+    await waitFor(page, ".life-lost", "You lost a life. 3 are left.", "story: 0 points on medium");
     await sleep(2500);
     await shot("story-corrections");
-    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("walkitecture.story"))["the-bigger-bedroom"].corrections);
-    check((await saved()) === 3, `story: ${await saved()} corrections are remembered, not 3`);
+    check(JSON.stringify(await careerOf(page)) === JSON.stringify({ level: "medium", lives: 3, paid: {} }), `story: a failed job leaves ${JSON.stringify(await careerOf(page))}`);
 
     await press(page, "Walk it again");
     await loaded(page);
     await press(page, "Start walking");
     await playJob(page, PLAYS["the-bigger-bedroom"]);
-    await page.waitForSelector(".job-perfect", { timeout: 15000 });
-    check((await saved()) === 0, "story: a better go doesn't count");
+    await page.waitForSelector(".paycheck", { timeout: 15000 });
+    const saved = await careerOf(page);
+    check(saved.lives === 3 && saved.paid["the-bigger-bedroom"].points === 100, `story: the second try leaves ${JSON.stringify(saved)}`);
   } catch (error) {
     problems.push(`story, wrong answers: ${error.message}`);
     await shot("story-wrong-stuck");
@@ -232,38 +257,25 @@ async function wrong() {
 async function storyOnPhone() {
   log("story: on a phone");
   const { page, shot, close } = await open("/play/story/monday-nine-oclock", { width: 360, height: 640, phone: true });
-  /** What doesn't fit: a page wider than the phone, and buttons off the screen or too small for a finger. */
-  const misfits = (when) =>
-    page
-      .evaluate(() => {
-        const wide = document.documentElement.scrollWidth - innerWidth;
-        const buttons = [...document.querySelectorAll(".play button, .play a.button")].filter((button) => button.offsetParent);
-        const bad = buttons.filter((button) => {
-          const { left, right, top, bottom } = button.getBoundingClientRect();
-          return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight || bottom - top < 43.5;
-        });
-        return [...(wide > 0 ? [`${wide} px too wide`] : []), ...bad.map((button) => `"${button.textContent.trim()}"`)];
-      })
-      .then((found) => check(!found.length, `story on a phone, ${when}: ${found.join(", ")} doesn't fit`));
   try {
     await loaded(page);
-    await misfits("the job");
+    await misfits(page, "a job to pick a level for");
     await shot("story-phone-brief");
-    await press(page, "Start walking");
+    await press(page, "Easy");
     await waitFor(page, ".play-now", "Count the seats", "goal");
-    await misfits("walking");
+    await misfits(page, "walking");
     await shot("story-phone-walk");
     await press(page, "I counted them");
     await page.waitForSelector(".play-answers");
-    await misfits("a question");
+    await misfits(page, "a question");
     await shot("story-phone-question");
     await press(page, "Four");
-    await waitFor(page, ".play-reply", "there are five", "reply");
-    await misfits("the reply");
+    await waitFor(page, ".play-reply", "that's the receptionist's.−15 points", "reply");
+    await misfits(page, "the reply");
     await press(page, "Go on");
     await stand(page, [14.1, 8.9]);
     await page.waitForSelector(".ruler input", { timeout: 15000 });
-    await misfits("the ruler");
+    await misfits(page, "the ruler");
     await shot("story-phone-ruler");
   } catch (error) {
     problems.push(`story on a phone: ${error.message}`);
@@ -396,6 +408,125 @@ async function creative() {
   } catch (error) {
     problems.push(`creative: ${error.message}`);
     await shot("creative-stuck");
+  }
+  await close();
+}
+
+async function career() {
+  await Promise.all([paidWork(), lastLife(), paidWorkOnPhone()]);
+}
+
+/** What stands in the wish list: "−45" for what is missing or not checked yet, "Done" for what is there. */
+const wishes = (page) => page.$$eval(".wishes li", (items) => items.map((item) => item.querySelector("svg")?.getAttribute("aria-label") ?? item.querySelector(".wish-points").textContent).join(" "));
+
+async function paidWork() {
+  log("career: a client's plan, handed in empty and then drawn");
+  const { page, shot, close } = await open("/play/creative?for=a-place-to-brush-your-teeth", { width: 1100, height: 760 });
+  const put = async (spot, height = 0) => {
+    const [x, y] = await pixel(page, spot, height);
+    await page.mouse.move(x, y, { steps: 3 });
+    await sleep(150);
+    await page.mouse.click(x, y);
+    await sleep(100);
+  };
+  const tab = async (name) => (await page.waitForSelector(`::-p-xpath(//button[@role="tab"][.="${name}"])`)).click();
+  const take = (symbol) => page.click(`.cut[data-symbol="${symbol}"]`);
+  try {
+    await press(page, "Medium");
+    await loaded(page);
+    await page.waitForSelector(".cut");
+    check((await wishes(page)) === "−45 −45 −15 −10 −5 −20 −10", `career: the list says ${await wishes(page)}`);
+    await press(page, "Hand it in");
+    await waitFor(page, ".life-lost", "You lost a life. 3 are left.", "career: an empty flat");
+    await page.waitForSelector(".stamp.returned");
+    await shot("career-sent-back");
+    await press(page, "Back to the drawing board");
+    check((await wishes(page)) === "−45 −45 −15 Done −5 Done Done", `career: after the check the list says ${await wishes(page)}`);
+    await sleep(500);
+
+    await take("wall");
+    for (const corner of [[3.5, 0], [3.5, 2.25], [6, 2.25]]) await put(corner, 3);
+    await page.keyboard.press("Escape");
+    await take("door");
+    await put([3.5, 1.2], 3);
+    await tab("Bathroom");
+    for (const [symbol, spot] of [["shower", [5.5, 1.7]], ["toilet", [4.9, 0.4]], ["bathroom_sink", [4.2, 0.3]]]) {
+      await take(symbol);
+      await put(spot);
+    }
+    await tab("Kitchen");
+    for (const [symbol, spot] of [["kitchen_fridge", [0.5, 7.5]], ["kitchen_sink", [0.4, 6.85]], ["kitchen_cabinet", [0.4, 6.2]], ["kitchen_cabinet", [0.4, 5.6]]]) {
+      await take(symbol);
+      await put(spot);
+    }
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem("walkitecture.build.a-place-to-brush-your-teeth"))?.plan.furniture.length === 7,
+      { timeout: 8000 },
+    );
+    await shot("career-drawn");
+    await press(page, "Hand it in");
+    await page.waitForSelector(".stamp.approved", { timeout: 8000 });
+    check((await text(page, ".score strong")) === "80", `career: a bathroom and a kitchen, but no bed and no sofa, is worth ${await text(page, ".score strong")} points`);
+    check((await text(page, ".paycheck strong")) === "$3,892", `career: it pays ${await text(page, ".paycheck strong")}`);
+    await sleep(1500);
+    await shot("career-paid");
+    const saved = JSON.stringify(await careerOf(page));
+    check(saved === JSON.stringify({ level: "medium", lives: 3, paid: { "a-place-to-brush-your-teeth": { dollars: 3892, points: 80, stamp: "approved" } } }), `career: remembered as ${saved}`);
+    check(await page.evaluate(() => !localStorage.getItem("walkitecture.build")), "career: paid work takes the place of the person's own plan");
+
+    await press(page, "Keep drawing");
+    await press(page, "Hand it in");
+    await waitFor(page, ".job-text", "You were paid for this one before", "career: handed in once more");
+    check(JSON.stringify(await careerOf(page)) === saved, "career: a job is paid twice");
+  } catch (error) {
+    problems.push(`career: ${error.message}`);
+    await shot("career-stuck");
+  }
+  await close();
+}
+
+async function lastLife() {
+  log("career: the last life");
+  const { page, shot, close } = await open("/play/creative?for=coffee-by-nine", { career: { level: "hard", lives: 1, paid: { "monday-nine-oclock": PAID } } });
+  try {
+    await waitFor(page, ".stakes-lives", "Your last life", "career: the brief");
+    await press(page, "Start drawing");
+    await press(page, "Hand it in");
+    await waitFor(page, ".life-lost", "That was your last life. This career ends with $3,928.", "career: no lives left");
+    check(!(await page.$(".job-sheet .play-go")), "career: it goes on without lives");
+    await sleep(600);
+    await shot("career-over");
+    await press(page, "Easy");
+    await page.waitForSelector(".wishes", { timeout: 8000 });
+    check(JSON.stringify(await careerOf(page)) === JSON.stringify({ level: "easy", lives: 5, paid: {} }), `career: a new one begins with ${JSON.stringify(await careerOf(page))}`);
+  } catch (error) {
+    problems.push(`career, last life: ${error.message}`);
+    await shot("career-over-stuck");
+  }
+  await close();
+}
+
+async function paidWorkOnPhone() {
+  log("career: on a phone");
+  const { page, shot, close } = await open("/play/creative?for=a-little-house-for-pilar", { width: 360, height: 640, phone: true });
+  try {
+    await page.waitForSelector(".level:not(:disabled)", { timeout: 30000 });
+    await misfits(page, "paid work to pick a level for");
+    await shot("career-phone-brief");
+    await press(page, "Hard");
+    await page.waitForSelector(".cut", { timeout: 15000 });
+    await misfits(page, "drawing for a client");
+    await press(page, "Wish list");
+    await misfits(page, "the wish list");
+    await shot("career-phone-list");
+    await press(page, "Hand it in");
+    await waitFor(page, ".life-lost", "2 are left", "career: four walls");
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "career: the sheet is wider than a phone");
+    await sleep(1500);
+    await shot("career-phone-sent-back");
+  } catch (error) {
+    problems.push(`career on a phone: ${error.message}`);
+    await shot("career-phone-stuck");
   }
   await close();
 }
@@ -597,6 +728,8 @@ async function modes() {
   try {
     await page.waitForSelector(".mode-walker");
     await shot("modes");
+    const pays = await page.$$eval(".job-pay", (pays) => pays.map((pay) => pay.textContent).join(" "));
+    check(pays === "$3,928 $3,928 $3,928 $3,892 $3,452 $5,192", `modes: the jobs pay ${pays}`);
     for (const mode of ["story", "creative", "demo"]) {
       await page.hover(`[data-mode="${mode}"] .mode-go`);
       await sleep(600);
@@ -611,15 +744,24 @@ async function modes() {
     check(await page.$('[data-mode="creative"][data-lit]'), "modes: the keyboard doesn't turn the light on");
     // Anywhere in the room, not only on its button.
     const room = await (await page.$('[data-mode="story"]')).boundingBox();
-    await page.mouse.click(room.x + room.width / 2, room.y + room.height - 20);
+    await page.mouse.click(room.x + room.width / 2, room.y + room.height / 2);
     await page.waitForFunction(() => location.pathname === "/play/story/the-bigger-bedroom", { timeout: 15000 });
     await loaded(page);
-    await page.evaluate(() => localStorage.setItem("walkitecture.story", JSON.stringify({ "monday-nine-oclock": { stamp: "returned", corrections: 0 } })));
+    await page.evaluate((paid) => localStorage.setItem("walkitecture.career", JSON.stringify({ level: "medium", lives: 2, paid: { "monday-nine-oclock": paid } })), PAID);
     await (await page.waitForSelector('::-p-xpath(//a[.="Back"])', { timeout: 30000 })).evaluate((link) => link.click());
     await page.waitForSelector(".mode-walker", { timeout: 15000 });
     check((await awayFrom("story")) < 60, "modes: whoever leaves story mode doesn't come out of its door");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".mode-list .stamp.returned", { timeout: 15000 });
+    await page.waitForSelector(".jobs .stamp.returned", { timeout: 15000 });
+    const block = async () => (await page.$$eval(".career-block dd", (cells) => cells.map((cell) => cell.querySelector("svg")?.getAttribute("aria-label") ?? cell.textContent))).join(", ");
+    check((await block()) === "Medium, 2 of 4 lives, 1 of 6, $3,928", `modes: the career is "${await block()}"`);
+    await press(page, "Start over");
+    await press(page, "Go on with this career");
+    check(!(await page.$(".career .level")), "modes: starting over can't be called off");
+    await press(page, "Start over");
+    await press(page, "Hard");
+    await page.waitForFunction(() => !document.querySelector(".career .level"), { timeout: 5000 });
+    check((await block()) === "Hard, 3 of 3 lives, 0 of 6, $0" && !(await page.$(".jobs .stamp")), `modes: after starting over the career is "${await block()}"`);
   } catch (error) {
     problems.push(`modes: ${error.message}`);
     await shot("modes-stuck");
@@ -705,7 +847,7 @@ async function storyInHeadset() {
     await walkInVr(page, 1.2);
     await says("The bigger bedroom");
     await shot("headset-story-brief");
-    await pick("The bigger bedroom", "Start walking");
+    await pick("The bigger bedroom", "Medium");
     check(!(await says("Walk into Bedroom 1")).choices, "headset: a walk has answers");
     await page.waitForFunction(() => window.__viewer.trail.visible, { timeout: 5000 }).catch(() => problems.push("headset: no dots on the floor, although there is no map"));
     await standInVr(8, 2);
@@ -724,11 +866,13 @@ async function storyInHeadset() {
     await pick("Ines", "Go on");
     await pick("Does this plan go to the builder?", "Send it back");
     await pick("What's wrong with it?", "There's no bathroom");
-    await says("Sent back");
+    const { lines } = await says("Sent back");
+    check(lines.includes("80 of 100 points. You earned $3,928."), `headset: the end of the job says "${lines.join(" / ")}"`);
     await page.evaluate(() => window.__viewer.xr.exit());
     await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
-    const corrections = await page.$$eval(".job-corrections li", (items) => items.map((item) => item.textContent));
-    check(corrections.length === 1 && corrections[0].startsWith("The bedrooms are the same size"), `headset: the plan has these corrections: ${corrections.join(" / ")}`);
+    const corrections = await page.$$eval(".corrections li", (items) => items.map((item) => item.textContent));
+    check(corrections.length === 1 && corrections[0].startsWith("−20 The bedrooms are the same size"), `headset: the plan has these corrections: ${corrections.join(" / ")}`);
+    check((await careerOf(page)).paid["the-bigger-bedroom"].points === 80, "headset: the job isn't paid");
   } catch (error) {
     problems.push(`story in a headset: ${error.message}`);
     await shot("headset-story-stuck");
@@ -766,7 +910,7 @@ async function othersInHeadset() {
   }
 }
 
-const PARTS = { story, mistakes, creative, fingers, demo, modes, headset };
+const PARTS = { story, mistakes, career, creative, fingers, demo, modes, headset };
 const started = Date.now();
 await Promise.all(Object.entries(PARTS).filter(([name]) => !only || name === only).map(([, part]) => part()));
 await browser.close();

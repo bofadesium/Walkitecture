@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models import Plan, User
 from app.services.sample_plan import build_demo_dxf
-from app.services.seed import run_seed
+from app.services.seed import REPO_EXAMPLES, run_seed, sample_files
 
 
 @pytest.fixture
@@ -81,3 +81,16 @@ async def test_seed_rejects_weak_credentials(sessions, settings):
 async def test_seed_without_plans(sessions, seed_settings):
     report = await run_seed(sessions, seed_settings.model_copy(update={"seed_sample_plans": False}))
     assert report.user_created and report.plans_created == []
+
+
+@pytest.mark.skipif(not REPO_EXAMPLES.is_dir(), reason="examples/ not present")
+def test_only_floor_plans_are_seeded_from_the_examples(settings):
+    """Every picture in examples/ becomes a plan of the demo account: pictures for the README go to docs/."""
+    assert [name for name, _ in sample_files(settings)] == [
+        "demo-apartment.dxf",
+        "Bilocale-dwg-18.dwg",
+        "Bilocale-dwg-19.dwg",
+        "apartments-140202.dwg",
+        "call-center-offices.dwg",
+        "floor-plan-darkmode.png",
+    ]

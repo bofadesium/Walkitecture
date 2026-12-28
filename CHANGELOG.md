@@ -2,6 +2,19 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — No more README pictures among the demo account's plans
+
+- **The demo account had two plans that aren't floor plans:** `play-modes.jpg` and `play-paycheck.jpg`. When the Docker
+  site starts, every picture in `examples/` becomes a plan of that account, and those two were only there for the README.
+  They are in the new folder `docs/` now.
+- **On a site that already ran with them, they stay until you delete them** under "Your plans". After this update they
+  don't come back.
+- A backend test lists the files that become sample plans, so that the next picture for the README isn't one of them.
+- Tested: the seed tests pass with a real PostgreSQL, and the new one fails with a README picture in `examples/`. The site
+  was started in Docker with an empty database: only the real sample plans are created. On the way, the career was played on
+  that Docker site, over https on another address too (as through a tunnel): the parts `career`, `modes` and `headset` of
+  `npm run e2e:play` pass there.
+
 ## 2026-12-28 — A lost life is easier to see
 
 - The red stroke through a lost heart was drawn at half strength, because the heart around it is faded. It has its full

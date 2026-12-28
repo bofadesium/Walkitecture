@@ -3,7 +3,8 @@
 Runs on every container start (after migrations) and via `python scripts/seed.py`.
 * The account is created once; an existing account is never modified (its password is kept).
 * Each sample plan is created once per account (matched by filename) and fully processed:
-  the built-in demo apartment plus every .dwg/.dxf in the examples directory.
+  the built-in demo apartment plus every drawing, PDF and picture in the examples directory
+  (so only floor plans belong there; the README's own pictures are in docs/).
 A sample that fails (e.g. DWG without `dwg2dxf`) is reported and skipped, never fatal.
 """
 

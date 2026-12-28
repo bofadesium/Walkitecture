@@ -107,7 +107,7 @@ The goal is **spatial understanding and rapid design iteration**, not photoreali
 
 ## Three ways to play
 
-![The page to choose a mode: a floor plan with a room each for story, creative and demo mode around one hall](examples/play-modes.jpg)
+![The page to choose a mode: a floor plan with a room each for story, creative and demo mode around one hall](docs/play-modes.jpg)
 
 `/play` is a floor plan with a room for each mode. Point at a room and its door opens; click and you walk in. There is
 nothing to upload, and you don't need an account.
@@ -129,7 +129,7 @@ questions hang in front of you: point at an answer and pull the trigger. Buildin
 
 ### A career: money, lives and three levels
 
-![A client's plan that was handed in: 95 points, one correction in red, the stamp "Approved" and a paycheck of $3,892](examples/play-paycheck.jpg)
+![A client's plan that was handed in: 95 points, one correction in red, the stamp "Approved" and a paycheck of $3,892](docs/play-paycheck.jpg)
 
 The three jobs in story mode and the three clients in creative mode are one career. Every plan starts with 100 points, and
 whatever is wrong with it costs some. You pick a level, and it decides how many must be left for the plan to pass:

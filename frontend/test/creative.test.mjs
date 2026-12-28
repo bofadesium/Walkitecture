@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { addressWith, broughtAlong } from "../src/play/creative/address.ts";
 import { changedIds, usualThickness, without, withFurniture, withOpening, withSwing, withWall, withWallMoved } from "../src/play/creative/edit.ts";
 import { fitFurniture, fitOpening, freeWall, gripOf, wallEnd, wallStart, wallTrouble } from "../src/play/creative/fit.ts";
 import { doorsOf, pickUp, placementOf, shownWhile, swingAt, swungOn, take, takeLeaf, thingAt, turned } from "../src/play/creative/hands.ts";
 import * as history from "../src/play/creative/history.ts";
-import { addressWith, broughtAlong } from "../src/play/creative/saved.ts";
 import { footprint, lengthOfWall, planOf, sceneOf, wallBox } from "../src/play/plans/build.ts";
 import { HOLES, libraryOf, PIECES } from "../src/play/plans/catalogue.ts";
 import { cabin, emptyRoom } from "../src/play/plans/drawn.ts";
@@ -307,20 +307,38 @@ test("from above, a door's swing can be pointed at: its lines before what lies u
   assert.equal(at(width * 0.4, width * 0.4, null, { ...above(x + width * 0.4, z + width * 0.4), above: false }), null);
 });
 
-test("a plan travels in an address, whatever its rooms are called, and only with our own furniture", () => {
-  const plan = planOf(sample("demo-apartment"));
-  const build = { key: 1, plan: { ...plan, rooms: [{ id: "r1", name: "Kid’s Küche 🛁", polygon: null }] }, look: { finishes: { wall: "wood" }, surroundings: "countryside" } };
+test("a plan travels in an address, whatever its rooms are called", () => {
+  const look = { finishes: { walls: "wood", pattern: "none", floor: "tiles", roof: "flat", roofFromAbove: false }, surroundings: "rural" };
+  const build = { key: 1, plan: { ...planOf(sample("demo-apartment")), rooms: [{ id: "r1", name: "Kid’s Küche 🛁", polygon: null }] }, look };
   const address = addressWith(build, "http://localhost:8377/play/creative?for=teo#plan=old");
   assert.match(address, /^http:\/\/localhost:8377\/play\/creative\?for=teo#plan=[\w-]+$/);
   const { hash } = new URL(address);
   const { key, ...brought } = broughtAlong(hash);
-  assert.deepEqual(brought, { plan: build.plan, look: build.look });
+  assert.deepEqual(brought, { plan: build.plan, look });
   assert.ok(key > 1, "another plan than the one before");
-
-  const [first, ...others] = plan.furniture;
-  for (const url of ["https://elsewhere.example/bed.glb", "/furniture/../../secret.glb", "//elsewhere.example/furniture/bed.glb"]) {
-    const foreign = { ...build, plan: { ...plan, furniture: [{ ...first, url }, ...others] } };
-    assert.equal(broughtAlong(new URL(addressWith(foreign, address)).hash), null, url);
-  }
   for (const broken of ["", "#", "#plan=", "#plan=%%%", hash.slice(0, -40), `#plan=${btoa("{}")}`, "#rooms"]) assert.equal(broughtAlong(broken), null, broken.slice(0, 20));
+});
+
+test("a plan from an address is one that the view can show, with our own models only", () => {
+  const plan = planOf(sample("demo-apartment"));
+  const look = { finishes: {}, surroundings: "rural" };
+  const bring = (changes, looks = look) => broughtAlong(new URL(addressWith({ key: 1, plan: { ...plan, ...changes }, look: looks }, "http://localhost/")).hash);
+  assert.ok(bring({}));
+  const [first, ...others] = plan.furniture;
+  const [door, leaf] = Object.entries(plan.leaves)[0];
+  for (const url of ["https://elsewhere.example/bed.glb", "/furniture/../../secret.glb", "//elsewhere.example/furniture/bed.glb"]) {
+    assert.equal(bring({ furniture: [{ ...first, url }, ...others] }), null, `furniture from ${url}`);
+    assert.equal(bring({ leaves: { ...plan.leaves, [door]: { ...leaf, url } } }), null, `a door from ${url}`);
+  }
+  const [wall] = plan.walls;
+  for (const [what, changes] of Object.entries({
+    "a wall without ends": { walls: [{ id: "w1", openings: [] }] },
+    "a wall without openings": { walls: [{ ...wall, openings: undefined }] },
+    "a wall as long as a city": { walls: [{ ...wall, end: [1e5, 0] }] },
+    "no height": { ceiling: null },
+    "no start": { start: undefined },
+    "no doors": { leaves: undefined },
+  })) assert.equal(bring(changes), null, what);
+  // Materials that this version of the site doesn't have.
+  assert.deepEqual(bring({}, { ...look, finishes: { walls: "gold", floor: "tiles" } }).look.finishes, { walls: "plaster", pattern: "none", floor: "tiles", roof: "gabled", roofFromAbove: false });
 });

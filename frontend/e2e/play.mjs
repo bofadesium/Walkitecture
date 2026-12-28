@@ -406,6 +406,21 @@ async function creative() {
     check(!(await page.$(".starts")), "creative: a reload asks again what to build on");
     check((await page.evaluate(() => window.__viewer.spec.furniture.length)) === 1, "creative: the bed is gone after a reload");
 
+    await page.waitForSelector(".cut");
+    await sleep(500);
+    await drag([6, 1.2], [8, 1.2], 3);
+    now = await plan(page, "plan.walls.some(({ start, end }) => start[0] === 8 && end[0] === 8)", "the outer wall doesn't move");
+    await page.mouse.wheel({ deltaY: 400 });
+    await (await page.waitForSelector('::-p-xpath(//button[normalize-space(.)="Straighten"])')).click();
+    await sleep(600);
+    const off = await page.evaluate(() => {
+      const { min, max } = window.__viewer.spec.bounds;
+      const { left, top, width, height } = document.querySelector("[data-stage]").getBoundingClientRect();
+      const [x, y] = window.__viewer.project([(min[0] + max[0]) / 2, (min[2] + max[2]) / 2], max[1]);
+      return Math.hypot(x - left - width / 2, y - top - height / 2);
+    });
+    check(off < 5, `creative: "Straighten" leaves a plan that has grown ${Math.round(off)} px off the middle`);
+
     log("creative: building while walking");
     await press("t");
     await page.waitForSelector(".template-out", { timeout: 15000 });

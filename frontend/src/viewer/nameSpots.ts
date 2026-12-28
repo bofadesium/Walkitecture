@@ -39,7 +39,7 @@ export class NameSpots {
   private readonly furniture: Uint8Array;
   private readonly swings: Uint8Array;
   /** Per cell of the floor: the room's place in `rooms` plus one, or 0. */
-  private readonly owner: Uint8Array;
+  private readonly owner: Uint16Array;
   private readonly wallHeight: number;
 
   constructor(rooms: readonly RoomSize[], spec: Spec) {
@@ -53,7 +53,7 @@ export class NameSpots {
     this.furniture = new FloorGrid(spec.furniture.map(standsOn), spec.bounds, CELL).solid;
     const leaves = spec.openings.flatMap(({ leaf }) => leaf ?? []);
     this.swings = Uint8Array.from(grid.solid, (_, cell) => (isSwept(grid.at(cell), leaves) ? 1 : 0));
-    this.owner = new Uint8Array(grid.solid.length);
+    this.owner = new Uint16Array(grid.solid.length);
     rooms.forEach((room, i) => {
       if (room.repeated) return;
       const start = grid.floorNear(room.spot);
@@ -69,7 +69,7 @@ export class NameSpots {
   look({ width, height, line }: Sight): Picture {
     const size = Math.max(SQUARE, Math.sqrt((width * height) / MOST_SQUARES));
     const [columns, rows] = [Math.floor(width / size), Math.floor(height / size)];
-    const owner = new Uint8Array(columns * rows);
+    const owner = new Uint16Array(columns * rows);
     const bad = new Float32Array(columns * rows);
     const { floor, walls, furniture, swings } = this;
     for (let r = 0; r < rows; r++) {
@@ -96,7 +96,7 @@ class Picture {
   private readonly size: number;
   private readonly areas = new Map<string, { c0: number; r0: number; columns: number; rows: number; cost: Float64Array }>();
 
-  constructor(rooms: readonly RoomSize[], sight: Sight, size: number, columns: number, rows: number, owner: Uint8Array, bad: Float32Array) {
+  constructor(rooms: readonly RoomSize[], sight: Sight, size: number, columns: number, rows: number, owner: Uint16Array, bad: Float32Array) {
     this.sight = sight;
     this.size = size;
     const boxes = rooms.map(() => [Infinity, Infinity, -1, -1]);

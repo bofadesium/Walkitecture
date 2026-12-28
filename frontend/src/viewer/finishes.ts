@@ -40,14 +40,8 @@ export interface Finishes {
 
 const KEY = "walkitecture.finishes";
 
-/** The remembered choices; the first of each list where there is none (or one that no longer exists). */
-export function loadFinishes(): Finishes {
-  let saved: Partial<Finishes> | null = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Finishes> | null;
-  } catch {
-    // private mode, or not ours: the defaults
-  }
+/** These choices, with the first of each list where there is none (or one that no longer exists). */
+export function knownFinishes(saved: Partial<Finishes> | null): Finishes {
   const pick = <Id extends string>(options: readonly { id: Id }[], id: Id | undefined): Id =>
     (options.find((option) => option.id === id) ?? options[0]).id;
   return {
@@ -57,6 +51,17 @@ export function loadFinishes(): Finishes {
     roof: pick(ROOFS, saved?.roof),
     roofFromAbove: saved?.roofFromAbove === true,
   };
+}
+
+/** The remembered choices. */
+export function loadFinishes(): Finishes {
+  let saved: Partial<Finishes> | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Finishes> | null;
+  } catch {
+    // private mode, or not ours: the defaults
+  }
+  return knownFinishes(saved);
 }
 
 export function saveFinishes(finishes: Finishes): void {

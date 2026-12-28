@@ -2,6 +2,17 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — "Straighten" shows a plan that has grown, and links with a plan in them are checked
+
+- **"Straighten" shows the whole plan as it is now.** When walls were added outside the first ones, or an outer wall was moved,
+  it went back to where the plan had been, and part of it stayed off the screen.
+- **A bad link can't break creative mode.** A plan that comes along in the address, as from the PICO app, is only taken if it can
+  be shown, and its doors come from our own library like its furniture. Otherwise the plan that is there stays.
+- **After "New plan", room names start out in their own rooms,** not where the last plan had its rooms.
+- How it works: `play/creative/address.ts` (new, out of `saved.ts`), `Cameras.update` in `viewer/cameras.ts`.
+- Tested: 103 unit tests, ESLint, type check and build; the parts `creative` (which now straightens a plan that has grown) and
+  `headset` of `npm run e2e:play`, the layout, finishes and outdoors tests, and the headset test in a 740 × 300 window.
+
 ## 2026-12-28 — The README shows the new look
 
 - **New pictures** of "Pick a door" and of a paycheck, and a moving one of a door that opens another way with every click. The

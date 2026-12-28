@@ -277,7 +277,7 @@ export class Viewer {
     this.buildBoxes();
     for (const item of spec.furniture) void this.furniture.place(item, this.registry);
     if (saved) {
-      this.cameras.setBodySize(spec);
+      this.cameras.update(spec);
       walker.position.copyFrom(saved.position);
       walker.rotation.copyFrom(saved.rotation);
     } else {
@@ -317,6 +317,7 @@ export class Viewer {
     if (grown) affected.add("building");
     for (const id of affected) this.registry.dispose(id);
     this.spec = spec;
+    this.cameras.update(spec);
     if (building) this.buildShell(spec, footprint);
     this.buildBoxes(affected);
     for (const item of spec.furniture) if (affected.has(item.id)) void this.furniture.place(item, this.registry);

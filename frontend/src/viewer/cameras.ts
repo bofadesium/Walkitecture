@@ -55,6 +55,8 @@ export class Cameras {
   private framedRadius = 0;
   /** The middle of the plan. */
   private readonly middle = new Vector3();
+  /** The plan as it is by now, once an edit has changed it. */
+  private edited: BabylonSceneSpec | null = null;
   private straightening: Observer<Scene> | null = null;
   /** Shift of the plan from the canvas center, per meter of camera distance. */
   private shift = { x: 0, y: 0 };
@@ -126,17 +128,29 @@ export class Cameras {
     this.walker.position.set(spec.camera.position[0], eye, spec.camera.position[2]);
     this.walker.setTarget(new Vector3(spec.camera.target[0], eye, spec.camera.target[2]));
 
-    const [x0, , z0] = spec.bounds.min;
-    const [x1, y1, z1] = spec.bounds.max;
-    this.middle.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    this.measure(spec);
     this.stopStraightening();
     this.overhead.target = this.middle.clone();
     this.overhead.alpha = this.heading;
     this.overhead.beta = 0.01;
     this.overhead.lowerRadiusLimit = 2;
-    this.size = { width: Math.max(x1 - x0, 5), depth: Math.max(z1 - z0, 5), height: y1 };
     this.framedRadius = this.overhead.radius;
     this.frame();
+  }
+
+  private measure(spec: BabylonSceneSpec): void {
+    const [x0, , z0] = spec.bounds.min;
+    const [x1, y1, z1] = spec.bounds.max;
+    this.middle.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    this.size = { width: Math.max(x1 - x0, 5), depth: Math.max(z1 - z0, 5), height: y1 };
+    this.edited = null;
+  }
+
+  /** After an edit: what is seen stays where it is, even if the plan has grown out of it. `straighten` brings all of it back. */
+  update(spec: BabylonSceneSpec): void {
+    this.setBodySize(spec);
+    this.edited = spec;
+    if (this.size) this.size.height = spec.bounds.max[1];
   }
 
   /** Puts the walker at a chosen spot, facing a chosen point at eye level (after `fit`). */
@@ -215,6 +229,7 @@ export class Cameras {
     overhead.inertialAlphaOffset = overhead.inertialBetaOffset = overhead.inertialRadiusOffset = 0;
     overhead.inertialPanningX = overhead.inertialPanningY = 0;
     const from = { alpha: overhead.alpha, beta: overhead.beta, radius: overhead.radius, target: overhead.target.clone() };
+    if (this.edited) this.measure(this.edited);
     this.framedRadius = overhead.radius;
     this.frame(); // the window may have changed since
     const turned = between(this.heading, from.alpha);

@@ -280,7 +280,7 @@ export default function ViewerPage({
   return (
     <div className={`viewer${compact ? " compact" : ""}`}>
       <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onClick={onClick} className="viewer-canvas" />
-      <RoomNames viewer={loaded} scene={scene} rooms={rooms} units={units} sizes={roomSizes} />
+      <RoomNames key={loadKey} viewer={loaded} scene={scene} rooms={rooms} units={units} sizes={roomSizes} />
       {mode === "first-person" && locked && <div className="crosshair" aria-hidden />}
       {mode === "first-person" && door && touch && (
         <button type="button" className="door-hint door-button" onClick={() => viewerRef.current?.toggleDoor()}>

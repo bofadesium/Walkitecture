@@ -110,7 +110,8 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
     const { x, y } = pointer.current;
     const meta = document.pointerLockElement ? viewer.pick() : viewer.pick(x, y);
     const near = touch ? NEAR.touch : NEAR.mouse;
-    if (swung.current && Math.hypot(x - swung.current.x, y - swung.current.y) > near) swung.current = null;
+    const last = swung.current;
+    if (last && (Math.hypot(x - last.x, y - last.y) > near || !doors.some(({ id }) => id === last.door))) swung.current = null;
     const swinging = swung.current?.door ?? swingAt(at, meta, plan, doors, near / viewer.cameras.pixelsPerMeter());
     const id = swinging ?? thingAt(at, meta, plan);
     const wall = plan.walls.some((one) => one.id === id);

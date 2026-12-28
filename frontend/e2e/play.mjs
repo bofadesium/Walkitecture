@@ -15,7 +15,8 @@
 //   demo      the walls stand on their drawing, the tour lands and walks through open doors, Space pauses, W takes over,
 //             the tour goes on and the next preset follows; the dollhouse changes; a phone, and less motion.
 //   modes     pointing at a room opens its door and brings the walker there, a click walks in, leaving a mode comes out
-//             of its door, done jobs carry their stamp; on a phone, scrolling walks down the hall.
+//             of its door, done jobs carry their stamp; on a phone, scrolling walks down the hall; a page whose files
+//             don't arrive says so, and can be loaded again.
 //   headset   (emulated) a whole job is played on the board that hangs in front of you, answered with the trigger;
 //             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk.
 import puppeteer from "puppeteer-core";
@@ -787,6 +788,28 @@ async function modes() {
     problems.push(`modes on a phone: ${error.message}`);
   }
   await phone.close();
+
+  log("modes: a page whose files don't arrive");
+  const lost = await open("/play");
+  try {
+    let gone = true;
+    await lost.page.setRequestInterception(true);
+    lost.page.on("request", (request) => (gone && request.url().includes("CreativePage") ? request.abort() : request.continue()));
+    await (await lost.page.waitForSelector('[data-mode="creative"] .mode-go')).click();
+    await waitFor(lost.page, ".loading", "This page didn't load.", "modes: a page without its files");
+    await lost.shot("modes-lost");
+    await lost.page.goBack();
+    await lost.page.waitForSelector(".mode-walker", { timeout: 15000 });
+    await lost.page.goForward();
+    await waitFor(lost.page, ".loading", "This page didn't load.", "modes: back at the page without its files");
+    gone = false;
+    await press(lost.page, "Load it again");
+    await waitFor(lost.page, "#starts-title", "What do you want to build on?", "modes: loaded again");
+  } catch (error) {
+    problems.push(`modes, a page without its files: ${error.message}`);
+    await lost.shot("modes-lost-stuck");
+  }
+  await lost.close();
 }
 
 async function headset() {

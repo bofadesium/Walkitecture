@@ -387,7 +387,8 @@ You need Docker. On Linux, put `sudo` in front of the `docker` commands if you g
 3. To let others visit, install [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
    and run `cloudflared tunnel --url http://localhost:8000`. It prints a temporary `trycloudflare.com` address. The site
    is up while that command runs and the computer is awake, and each start gives a new address. This is for trying it
-   out, not for production.
+   out, not for production: Cloudflare lets 200 requests through at a time, those of all visitors together. That is enough
+   for about a dozen people who open a 3D page at the same moment.
 
 Anyone with the address can make an account and use your AI credit, up to the limits in `.env.example`. Set a
 spending limit, or turn off automatic top-up, at your AI provider.

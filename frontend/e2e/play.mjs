@@ -853,14 +853,21 @@ async function modes() {
 }
 
 async function headset() {
-  await Promise.all([storyInHeadset(), othersInHeadset()]);
+  await Promise.all([storyInHeadset(), othersInHeadset(), doorsInHeadset()]);
 }
 
 const WORN = { width: 760, height: 420, headset: true };
-/** Presses the button and waits for the headset's view. The emulator's own picture covers the page after that. */
+/** Presses the button and waits for the headset's view, and until both hands have their laser. The emulator's own picture covers the page after that. */
 const enterVr = async (page) => {
   await press(page, "Enter VR");
   await page.waitForFunction(() => !!window.__viewer.xr.current, { timeout: 30000 });
+  await page.waitForFunction(
+    () => {
+      const { controllers } = window.__viewer.xr.helper.input;
+      return controllers.length === 2 && controllers.every(({ motionController }) => motionController);
+    },
+    { timeout: 20000 },
+  );
 };
 /** Walks with the left stick for a moment, which also puts the card with the controls away. */
 const walkInVr = async (page, seconds) => {
@@ -971,6 +978,60 @@ async function othersInHeadset() {
     }
     await close();
   }
+}
+
+/** Creative mode as a model on the table. */
+async function doorsInHeadset() {
+  log("headset: a door on the model opens another way");
+  const { page, shot, close } = await open("/play/creative?from=cabin", WORN);
+  try {
+    await loaded(page);
+    await page.waitForSelector(".cut");
+    await enterVr(page);
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => window.__viewer.xr.current?.tabletop, { timeout: 10000 });
+    await sleep(500);
+    const drawn = await page.evaluate(() => window.__viewer.scene.meshes.some((mesh) => mesh.name.startsWith("swings") && mesh.isEnabled() && mesh.isVisible));
+    check(drawn, "headset: the model doesn't show how the doors swing");
+    await shot("headset-model");
+    const doors = await page.evaluate(() => window.__viewer.spec.openings.filter(({ leaf }) => leaf).map(({ id }) => id));
+    /** Pulls the trigger on a door four times, and says which ways it opened. */
+    const waysOf = async (door, spotOf) => {
+      const ways = [await wayOf(page, door)];
+      for (let i = 0; i < 4; i++) {
+        await pullTrigger(page, await spotOf(door));
+        await sleep(150);
+        ways.push(await wayOf(page, door));
+      }
+      return ways;
+    };
+    const leaf = (door) =>
+      page.evaluate((id) => {
+        const { hinge, rotationY, size } = window.__viewer.spec.openings.find((opening) => opening.id === id).leaf;
+        return [hinge[0] + (Math.cos(rotationY) * size[0]) / 2, 1.6, hinge[2] - (Math.sin(rotationY) * size[0]) / 2];
+      }, door);
+    for (const door of doors) {
+      const ways = await waysOf(door, leaf);
+      check(new Set(ways).size === 4 && ways[4] === ways[0], `headset: pointed at in the model, ${door} opens like this: ${ways.join(", ")}`);
+    }
+    await shot("headset-model-doors");
+    // The same on what is drawn on the floor. From where they stand, no wall is in front of this one.
+    const arcs = await waysOf(doors[1], async (door) => {
+      const [x, z] = await onArc(page, door);
+      return [x, 0, z];
+    });
+    check(new Set(arcs).size > 1, `headset: pointed at its arc in the model, ${doors[1]} opens like this: ${arcs.join(", ")}`);
+    const tops = () => page.evaluate(() => Math.max(...window.__viewer.scene.meshes.filter(({ metadata }) => metadata?.kind === "wall").map((mesh) => mesh.getBoundingInfo().boundingBox.maximumWorld.y)));
+    const cut = await tops();
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => window.__viewer.xr.current && !window.__viewer.xr.current.tabletop, { timeout: 10000 });
+    await sleep(300);
+    check(cut < 1.2 && (await tops()) > 2, `headset: the walls are ${cut} m high in the model and ${await tops()} m at life size`);
+  } catch (error) {
+    problems.push(`doors in a headset: ${error.message}`);
+    await shot("headset-doors-stuck");
+  }
+  await close();
 }
 
 const PARTS = { story, mistakes, career, creative, fingers, demo, modes, headset };

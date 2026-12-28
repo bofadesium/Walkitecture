@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — In a headset: a model you can look into, and doors that open the other way
+
+- **The model on the table has low walls,** 1.1 m instead of 3 m, like an architect's model. The full walls hid the rooms, the
+  furniture and the doors. At life size nothing changes.
+- **The model shows how every door opens,** as the view from above does on a screen. In creative mode, point at a door or at its
+  quarter circle and pull the trigger, and the door opens another way.
+- How it works: `viewer/cut.ts` cuts the walls, `Viewer.standAsModel` swaps them when the model comes out.
+- Tested: 101 unit tests, ESLint and type check. In the emulated headset: the headset test in a 740 × 300 window, and the part
+  `headset` of `npm run e2e:play`, which now opens three doors on the model all four ways. Not tried on a real PICO yet.
+
 ## 2026-12-28 — A front page that shows it, and plans you can recognize
 
 - **The front page shows what Walkitecture does:** one cabin as a drawing and in 3D, one exactly on the other, with a line

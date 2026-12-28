@@ -15,6 +15,7 @@ import {
   StandardMaterial,
   Vector3,
 } from "@babylonjs/core";
+import { cutAt, MODEL_WALLS } from "./cut";
 import type { Divider } from "./dividers";
 import { type Finishes, loadFinishes, saveFinishes } from "./finishes";
 import { Footprint } from "./footprint";
@@ -187,6 +188,8 @@ export class Viewer {
   private readonly highlight: HighlightLayer;
   private readonly selectionMaterial: StandardMaterial;
   private spec: BabylonSceneSpec | null = null;
+  /** The walls stand as the model on the table has them: cut, so that one can look into the rooms. */
+  private asModel = false;
   private selectedId: string | null = null;
   private readonly onResize = () => {
     this.engine.resize();
@@ -271,8 +274,7 @@ export class Viewer {
     if (!keepCamera) this.doors.reset();
     this.spec = spec;
     this.buildShell(spec, new Footprint(spec));
-    for (const box of spec.meshes) createBox(this.scene, box, spec, this.materials, this.footprint!, this.registry);
-    for (const opening of spec.openings) if (opening.leaf) void this.doors.place(opening, this.registry);
+    this.buildBoxes();
     for (const item of spec.furniture) void this.furniture.place(item, this.registry);
     if (saved) {
       this.cameras.setBodySize(spec);
@@ -316,12 +318,7 @@ export class Viewer {
     for (const id of affected) this.registry.dispose(id);
     this.spec = spec;
     if (building) this.buildShell(spec, footprint);
-    for (const box of spec.meshes) {
-      if (affected.has(boxObjectId(box))) createBox(this.scene, box, spec, this.materials, footprint, this.registry);
-    }
-    for (const opening of spec.openings) {
-      if (opening.leaf && affected.has(opening.wallId)) void this.doors.place(opening, this.registry);
-    }
+    this.buildBoxes(affected);
     for (const item of spec.furniture) if (affected.has(item.id)) void this.furniture.place(item, this.registry);
     this.syncMode();
     this.select(this.selectedId);
@@ -394,6 +391,26 @@ export class Viewer {
     // On the wall tops, so that no wall covers them; the model on the table is looked at from the side: on the floor.
     const height = this.xr.current ? 0 : wallHeight;
     this.swings.show(openings.flatMap(({ id, leaf }) => (leaf ? [{ id, leaf, blocked: this.blocked.has(id) }] : [])), height);
+  }
+
+  /** Builds the walls with their doors, and the ground: all of it, or only the walls (or "building") in `only`. */
+  private buildBoxes(only?: ReadonlySet<string>): void {
+    const spec = this.asModel ? cutAt(this.spec!, MODEL_WALLS) : this.spec!;
+    for (const box of spec.meshes) {
+      if (!only || only.has(boxObjectId(box))) createBox(this.scene, box, spec, this.materials, this.footprint!, this.registry);
+    }
+    for (const opening of spec.openings) {
+      if (opening.leaf && (!only || only.has(opening.wallId))) void this.doors.place(opening, this.registry);
+    }
+  }
+
+  /** Cuts the walls for the model on the table, or puts them back up. */
+  private standAsModel(on: boolean): void {
+    if (this.asModel === on) return;
+    this.asModel = on;
+    const walls = new Set(this.spec?.meshes.flatMap(({ wallId }) => wallId ?? []));
+    for (const id of walls) this.registry.dispose(id);
+    if (this.spec) this.buildBoxes(walls);
   }
 
   private buildShell(spec: BabylonSceneSpec, footprint: Footprint): void {
@@ -641,6 +658,7 @@ export class Viewer {
   private syncMode(): void {
     const firstPerson = this.cameras.mode === "first-person";
     const xr = this.xr.current;
+    this.standAsModel(!!xr?.tabletop);
     this.showSwings();
     this.swings.setVisible(xr ? xr.tabletop : !firstPerson);
     // Mixed reality shows the real room instead of the sky and landscape, and no ceiling (the real one is

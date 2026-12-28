@@ -30,7 +30,7 @@ function script() {
  * internet the controllers still work (gamepad input). */
 export const modelMissing = (message) => /controllers\.babylonjs\.com|webxr-input-profiles|LoadFileError/.test(message);
 
-/** Points the right controller at a spot of the scene [x, y, z] (at life size) and pulls its trigger. */
+/** Points the right controller at a spot of the scene [x, y, z], at life size or in the model on the table, and pulls its trigger. */
 export async function pullTrigger(page, spot) {
   await page.evaluate(([x, y, z]) => {
     const device = window.__xrDevice;
@@ -39,9 +39,10 @@ export async function pullTrigger(page, spot) {
     const [sin, cos] = [ahead, north].map((v) => v / Math.hypot(ahead, north));
     // The hand: right of the head, below it and in front of it. WebXR looks along -z, the scene along +z.
     const hand = { right: 0.2, up: -0.25, forward: 0.25 };
+    const scale = camera._xrSessionManager.worldScalingFactor; // meters of the plan in one of the room's
     const from = camera.globalPosition;
-    const [dx, up, dz] = [x - from.x, y - from.y - hand.up, z - from.z];
-    const [right, forward] = [dx * cos - dz * sin - hand.right, dx * sin + dz * cos - hand.forward];
+    const [dx, up, dz] = [x - from.x, y - from.y - hand.up * scale, z - from.z];
+    const [right, forward] = [dx * cos - dz * sin - hand.right * scale, dx * sin + dz * cos - hand.forward * scale];
     const turn = Math.atan2(-right, forward) / 2;
     const tilt = Math.asin(up / Math.hypot(right, up, forward)) / 2;
     const { position, quaternion } = device.controllers.right;

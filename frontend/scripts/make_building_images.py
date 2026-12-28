@@ -24,7 +24,7 @@ MATERIALS = {
     "planks": ("polyhaven", "wood_floor", 1024, 0.5, (0.60, 0.44, 0.30), False),
 }
 # name: (blur in px, how much of the unevenness that is left stays); without their colors
-SOFTENED = {"plaster": (1.6, 0.55)}
+SOFTENED = {"plaster": (1.6, 0.4)}
 
 
 def load(source: str, asset: str, cache: Path) -> tuple[Image.Image, Image.Image]:

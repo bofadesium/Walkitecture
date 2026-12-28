@@ -361,7 +361,7 @@ function Steps({ count, at }: { count: number; at: number }) {
       {Array.from({ length: count + 1 }, (_, i) => (
         <path key={i} className={i <= at ? "done" : "ahead"} d={`M${place(i) - 4} 12l8 -8`} />
       ))}
-      <circle className="pd-dot" r="4.5" cy="8" style={{ cx: place(at + 0.5) }} />
+      <circle className="walker-dot" r="4.5" cy="8" style={{ cx: place(at + 0.5) }} />
     </svg>
   );
 }

@@ -94,7 +94,7 @@ try {
   log(`${process.env.E2E_USER ? "logged in" : "registered"} as ${username}`);
 
   // 3. Sample plan -> viewer
-  await clickButton("Add sample apartment");
+  await clickButton("Open a sample apartment");
   await page.waitForFunction(() => /^\/plans\/[0-9a-f-]+$/.test(location.pathname), { timeout: 30000 });
   await waitText("Ask for a change");
   await waitForScene();

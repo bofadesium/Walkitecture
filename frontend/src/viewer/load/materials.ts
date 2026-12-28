@@ -32,6 +32,8 @@ const SHELL = {
 } as const;
 export type ShellPart = keyof typeof SHELL;
 
+/** Clearer than the scenes say (0.35), or everything outside looks gray through a window. */
+const GLASS = 0.17;
 /** Light that a room throws back at itself, on top of the sun and the sky: without it, ceilings are the darkest thing indoors. */
 const BOUNCED: Record<string, number> = { wall: 0.12, ceiling: 0.46 };
 
@@ -76,7 +78,7 @@ export class Materials {
     if (existing) return existing;
     const def = spec.materials[name] ?? { color: "#cccccc", alpha: 1 };
     const material = this.make(name, def.color);
-    const alpha = def.alpha ?? 1;
+    const alpha = name === "glass" ? GLASS : (def.alpha ?? 1);
     if (alpha < 1) {
       material.alpha = alpha;
       material.backFaceCulling = false;

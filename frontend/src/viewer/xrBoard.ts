@@ -28,7 +28,6 @@ const LOOKED_AWAY = 1.2;
 const READ = 14;
 const PAPER = "#0b3260";
 const INK = "#eef5ff";
-const YELLOW = "#ffcf4a";
 
 /** A sheet floating in front of someone in a headset, with a text and up to a few answers. */
 export class XrBoard {
@@ -126,9 +125,7 @@ export class XrBoard {
     const total = sheet + choices.length * (CHOICE.height + CHOICE.apart);
 
     let top = total / 2;
-    this.panel(root, "xr-board:sheet", sheet, top, PAPER, (ctx, width) => {
-      ctx.fillStyle = YELLOW;
-      ctx.fillRect(0, 0, width, 6);
+    this.panel(root, "xr-board:sheet", sheet, top, PAPER, (ctx) => {
       let y = PADDING * PIXELS;
       const write = (text: string, size: number, gap: number, style: string) => {
         ctx.font = style;
@@ -142,7 +139,7 @@ export class XrBoard {
     top -= sheet;
     choices.forEach((choice, index) => {
       top -= CHOICE.apart;
-      const mesh = this.panel(root, `xr-board:choice:${index}`, CHOICE.height, top, INK, (ctx, _, height) => {
+      const mesh = this.panel(root, `xr-board:choice:${index}`, CHOICE.height, top, INK, (ctx, height) => {
         ctx.font = font(TEXT.size, 500);
         ctx.fillStyle = PAPER;
         ctx.fillText(choice, PADDING * PIXELS, height / 2, (WIDTH - 2 * PADDING) * PIXELS);
@@ -157,7 +154,7 @@ export class XrBoard {
 
   private panel(
     root: TransformNode, name: string, height: number, top: number, color: string,
-    paint: (ctx: CanvasRenderingContext2D, width: number, height: number) => void,
+    paint: (ctx: CanvasRenderingContext2D, height: number) => void,
   ): Mesh {
     const size = { width: Math.round(WIDTH * PIXELS), height: Math.round(height * PIXELS) };
     const texture = new DynamicTexture(name, size, this.scene, true);
@@ -165,7 +162,7 @@ export class XrBoard {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, size.width, size.height);
     ctx.textBaseline = "middle";
-    paint(ctx, size.width, size.height);
+    paint(ctx, size.height);
     texture.update();
     const material = new StandardMaterial(name, this.scene);
     material.emissiveTexture = texture;

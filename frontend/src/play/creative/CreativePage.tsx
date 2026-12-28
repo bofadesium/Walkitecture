@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { RedoIcon, UndoIcon } from "../../brand/Icons";
 import type { Viewer } from "../../viewer/engine";
+import HowTo from "../../viewer/HowTo";
 import type { RoomSize } from "../../viewer/roomSizes";
 import type { SceneResponse } from "../../viewer/types";
 import { formatLength, type Units, useUnits } from "../../viewer/units";
@@ -288,6 +289,7 @@ function Bench({ client }: { client?: Client }) {
         <div className="creative-bench">
           <div className="bench-line">
             <InHand hands={hands} touch={view.touch} units={units} news={news} tip={walking ? null : tip(view.touch, now.plan.walls.some(({ openings }) => openings.some(isHinged)))} />
+            {walking && !templateOut && !held && !view.touch && viewer && <HowTo viewer={viewer} locked={view.locked} />}
             {walking && !templateOut && !held && (
               <button type="button" className="template-out" onClick={toggleTemplate}>
                 Get the template {!view.touch && <kbd>Q</kbd>}

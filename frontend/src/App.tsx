@@ -20,7 +20,7 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <LoadAgain>
-          <Suspense fallback={<p className="loading">Loading 3D viewer…</p>}>
+          <Suspense fallback={<p className="loading">Loading the 3D view…</p>}>
             {/* Unknown paths go to the landing page; signed-in users reach their plans from there. */}
             <Routes>
               <Route path="/" element={<LandingPage />} />

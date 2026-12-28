@@ -2,7 +2,9 @@ import { type FormEvent, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
 import { Logo } from "../brand/Logo";
+import { SAMPLE } from "../viewer/fixtures";
 import { useAuth } from "./AuthContext";
+import "./auth.css";
 
 /** Login and registration share one form; `mode` picks the endpoint. */
 export default function AuthPage({ mode }: { mode: "login" | "register" }) {
@@ -35,13 +37,9 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
   const isLogin = mode === "login";
   return (
     <main className="auth">
-      <div className="card auth-card">
-        <div className="auth-head">
-          <Logo />
-          <span className="sheet-tag">{isLogin ? "A-002" : "A-003"}</span>
-        </div>
-        <p className="muted">Don't just see the floor plan. Walk it.</p>
-        <h1 className="auth-title">{isLogin ? "Log in" : "Create an account"}</h1>
+      <Logo />
+      <div className="sheet">
+        <h1>{isLogin ? "Log in" : "Create an account"}</h1>
         <form onSubmit={submit} className="stack">
           <label>
             Username
@@ -53,9 +51,10 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
               minLength={3}
               maxLength={64}
               pattern="[A-Za-z0-9_.@\-]+"
-              title="3–64 characters: letters, digits, _ . @ -"
+              title="3 to 64 characters: letters, digits, _ . @ and -"
               required
             />
+            {!isLogin && <span className="hint">At least 3 characters: letters, digits, _ . @ and -</span>}
           </label>
           <label>
             Password
@@ -68,28 +67,27 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
               maxLength={128}
               required
             />
+            {!isLogin && <span className="hint">At least 8 characters</span>}
           </label>
-          {!isLogin && <p className="hint">At least 8 characters.</p>}
-          {error && <p className="error" role="alert">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           <button className="primary" disabled={busy}>
-            {busy ? "Please wait…" : isLogin ? "Log in" : "Create account"}
+            {busy ? "One moment…" : isLogin ? "Log in" : "Create account"}
           </button>
         </form>
-        <p className="muted small">
-          {isLogin ? (
-            <>
-              No account? <Link to="/register" state={location.state}>Create one</Link>
-            </>
-          ) : (
-            <>
-              Already registered? <Link to="/login" state={location.state}>Log in</Link>
-            </>
-          )}
-        </p>
-        <p className="muted small">
-          Just looking? <a href="/viewer?fixture=call-center-offices">Walk a sample office</a> without an account.
+        <p>
+          {isLogin ? "No account yet? " : "Already have one? "}
+          <Link to={isLogin ? "/register" : "/login"} state={location.state}>
+            {isLogin ? "Create one" : "Log in"}
+          </Link>
         </p>
       </div>
+      <p>
+        Just looking? <a href={`/viewer?fixture=${SAMPLE}`}>Walk a sample office</a> or <Link to="/play">play</Link>, without an account.
+      </p>
     </main>
   );
 }

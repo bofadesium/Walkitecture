@@ -1,5 +1,5 @@
-// Layout test of the viewer and the landing page on a desktop, a phone and small phones. No backend needed: the plan's
-// API answers come from a committed fixture.
+// Layout test of the viewer, the front page and the list of plans on a desktop, a phone and small phones. No backend needed:
+// the plans' API answers come from committed fixtures.
 //
 //   npm run e2e:layout -- <baseUrl>              e.g. npm run e2e:layout -- http://localhost:5173
 //
@@ -7,7 +7,8 @@
 // Checks: the public sample opens on a view with furniture in it; seen from above, no panel covers the plan; the keys show
 // until someone has walked; on a phone the view stays clear until a menu or the sheet is opened, touch instructions show
 // until the first drag, a drag walks and turns, and a tap selects; room sizes show in the rooms and in the list, and switch
-// between meters and feet; Log in shows at every phone width.
+// between meters and feet; Log in shows at every phone width; the line between the drawing and the 3D picture on the front page
+// follows the mouse, a finger and the keys; the list of plans shows their drawings, and what became of an upload.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { openDrawer } from "./panel.mjs";
@@ -34,9 +35,15 @@ const plan = {
 const ANSWERS = {
   "/api/auth/me": { id: "u1", username: "e2e" },
   "/api/health": { status: "ok", interpreter: "rules" },
+  "/api/plans": [
+    plan,
+    { ...plan, id: "p2", filename: "a-house-from-a-very-long-file-name-2026-12-28.pdf", sourceFormat: "image", status: "processing", stage: "furniture", hasModel: false },
+    { ...plan, id: "p3", filename: "holiday.jpg", sourceFormat: "image", status: "failed", hasModel: false, error: "No walls were found in this picture." },
+  ],
   "/api/plans/p1": plan,
   "/api/plans/p1/scene": { ...fixture("demo-apartment"), planId: "p1" },
 };
+ANSWERS["/api/plans/p2"] = ANSWERS["/api/plans"][1];
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
@@ -44,7 +51,8 @@ const browser = await puppeteer.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", ...(process.env.CHROME_ARGS ? [process.env.CHROME_ARGS] : [])],
 });
 
-async function open(path, width, height, { phone = false, signedIn = false } = {}) {
+/** `flat`: a page without a 3D view. */
+async function open(path, width, height, { phone = false, signedIn = false, flat = false } = {}) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setViewport({ width, height, isMobile: phone, hasTouch: phone });
@@ -60,7 +68,7 @@ async function open(path, width, height, { phone = false, signedIn = false } = {
     else void request.continue();
   });
   await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
-  if (path !== "/") {
+  if (!flat) {
     await page.waitForFunction(() => !!window.__viewer?.spec && window.__viewer.scene.isReady(), { timeout: 60000 });
     await sleep(1500);
   }
@@ -286,7 +294,7 @@ async function phoneEditor(width, height) {
 
 async function landing() {
   for (const width of [320, 360, 390, 420]) {
-    const { page, shot, close } = await open("/", width, 800, { phone: true });
+    const { page, shot, close } = await open("/", width, 800, { phone: true, flat: true });
     await page.waitForSelector(".site-nav");
     await page.evaluate(() => document.fonts.ready);
     const nav = await page.evaluate(() => ({
@@ -302,10 +310,82 @@ async function landing() {
   log("Log in shows and fits at 320, 360, 390 and 420 px");
 }
 
+/** The front page's cabin: the line between its drawing and its 3D picture. */
+async function drawnAndBuilt(phone) {
+  const at = phone ? "a phone" : "a desktop";
+  const { page, shot, close } = await open("/", phone ? 390 : 1280, 800, { phone, flat: true });
+  await page.waitForSelector(".both input");
+  await page.evaluate(() => document.querySelector(".both-pictures").scrollIntoView({ block: "center" }));
+  await sleep(2600); // it is built once by itself
+  const look = () =>
+    page.evaluate(() => {
+      const box = document.querySelector(".both-pictures").getBoundingClientRect();
+      const line = document.querySelector(".both-line").getBoundingClientRect();
+      const x = line.x + line.width / 2;
+      const right = /calc\((.*)px\)|([\d.]+)px/.exec(getComputedStyle(document.querySelector(".both-built")).clipPath.split(" ")[1]);
+      return { x, y: box.y + box.height / 2, left: box.x, width: box.width, hidden: Number(right?.[1] ?? right?.[2]), value: document.querySelector(".both input").valueAsNumber };
+    });
+  const first = await look();
+  check(Math.abs((first.x - first.left) / first.width - 0.72) < 0.03, `cabin on ${at}: the line begins at ${JSON.stringify(first)}`);
+  const to = first.left + first.width * 0.3;
+  const steps = Array.from({ length: 8 }, (_, i) => first.x + ((to - first.x) * (i + 1)) / 8);
+  if (phone) {
+    await page.touchscreen.touchStart(first.x, first.y);
+    for (const x of steps) await page.touchscreen.touchMove(x, first.y);
+    await page.touchscreen.touchEnd();
+  } else {
+    await page.mouse.move(first.x, first.y);
+    await page.mouse.down();
+    for (const x of steps) await page.mouse.move(x, first.y);
+    await page.mouse.up();
+  }
+  await sleep(200);
+  const dragged = await look();
+  check(Math.abs(dragged.x - to) < first.width * 0.02, `cabin on ${at}: dragged to ${to.toFixed()} px, the line is at ${dragged.x.toFixed()} px`);
+  await shot(`layout-cabin-${phone ? "phone" : "desktop"}`);
+  await page.focus(".both input");
+  await page.keyboard.press("End");
+  await sleep(200);
+  const { value } = await look();
+  check(value === 100, `cabin on ${at}: the End key leaves it at ${value}`);
+  log(`the front page's cabin on ${at}: the line follows ${phone ? "a finger" : "the mouse"} and the keys`);
+  await close();
+}
+
+/** A person's own plans. */
+async function plans() {
+  for (const width of [1280, 320]) {
+    const { page, shot, close } = await open("/plans", width, 800, { phone: width < 700, signedIn: true, flat: true });
+    await page.waitForSelector(".plan-thumb svg path", { timeout: 10000 });
+    const cards = await page.$$eval(".plan", (all) => all.map((card) => card.innerText.replace(/\s+/g, " ")));
+    check(cards.length === 3 && /Walk through it Delete$/.test(cards[0]), `plans at ${width}: ${JSON.stringify(cards)}`);
+    check(/Finding walls.* See how far it is/.test(cards[1]), `plans at ${width}: one that is being built says "${cards[1]}"`);
+    check(/No walls were found.* Try again/.test(cards[2]), `plans at ${width}: one that failed says "${cards[2]}"`);
+    check((await page.evaluate(() => document.documentElement.scrollWidth)) <= width, `plans at ${width}: wider than the screen`);
+    await shot(`layout-plans-${width}`);
+    // Anywhere on a plan is the way in, except on Delete.
+    const [go, remove] = await page.evaluate(() =>
+      [".plan-thumb", ".quiet"].map((part) => {
+        const { x, y, width, height } = document.querySelector(`.plan ${part}`).getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.textContent;
+      }),
+    );
+    check(go === "Walk through it" && remove === "Delete", `plans at ${width}: a click on the drawing meets "${go}", one on Delete "${remove}"`);
+    await close();
+  }
+  const { page, shot, close } = await open("/plans/p2", 390, 800, { phone: true, signedIn: true, flat: true });
+  await page.waitForSelector(".stages .active", { timeout: 30000 });
+  const [before, active] = [await page.$$eval(".stages .done", (steps) => steps.length), await page.$eval(".stages .active", (step) => step.textContent)];
+  check(before === 1 && active.startsWith("Finding walls"), `an upload on its way: ${before} steps done, now "${active}"`);
+  await shot("layout-processing");
+  log("the list of plans: drawings, uploads on their way and failed ones, at 1280 and 320 px");
+  await close();
+}
+
 try {
-  await Promise.all([sample(), desktopEditor(), phoneEditor(390, 844), landing()]);
-  await roomSizes();
-  await phoneEditor(360, 640);
+  await Promise.all([landing(), drawnAndBuilt(false), drawnAndBuilt(true), plans()]);
+  await Promise.all([sample(), desktopEditor(), phoneEditor(390, 844)]);
+  await Promise.all([roomSizes(), phoneEditor(360, 640)]);
 } catch (error) {
   problems.push(`FAILED: ${error.message}`);
 } finally {

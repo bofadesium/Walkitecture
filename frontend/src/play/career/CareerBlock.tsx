@@ -50,13 +50,13 @@ export default function CareerBlock() {
               ? "Pick a level to start over, with all lives and no money."
               : career
                 ? "That was your last life. Pick a level to start a new career."
-                : "A plan that passes pays, one that doesn't costs a life. How strict are we?"}
+                : "A plan can get 100 points. With enough of them you are paid, with too few you lose a life. Pick a level:"}
           </p>
           <Levels onPick={pick} />
         </>
       )}
       {on && (
-        <button type="button" className="career-again" onClick={() => setRestarting(!restarting)}>
+        <button type="button" className="link" onClick={() => setRestarting(!restarting)}>
           {restarting ? "Go on with this career" : "Start over"}
         </button>
       )}

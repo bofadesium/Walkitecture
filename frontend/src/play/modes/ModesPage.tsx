@@ -13,7 +13,7 @@ export default function ModesPage() {
   // The 3D view that all three share is large: it loads while they look around.
   useEffect(() => void PAGES.story().catch(() => null), []);
   return (
-    <div className="landing">
+    <div className="site">
       <SiteHeader />
       <main className="modes-page">
         <header className="modes-top">

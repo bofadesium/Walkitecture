@@ -3,26 +3,27 @@ import { useAuth } from "../auth/AuthContext";
 import { Logo } from "../brand/Logo";
 import SiteHeader from "../brand/SiteHeader";
 import Modes from "../play/modes/Modes";
-import PlanDrawing from "./PlanDrawing";
+import { SAMPLE } from "../viewer/fixtures";
+import DrawnAndBuilt from "./DrawnAndBuilt";
+import "./landing.css";
 
-const SAMPLE_URL = "/viewer?fixture=call-center-offices";
-
-const STEPS = [
+/** What one does with a plan of one's own. */
+const WITH_A_PLAN = [
   {
-    title: "Upload the drawing",
-    body: "Drop in a .dwg straight from CAD, a PDF, or a picture of a plan, up to 25 MB. Nothing to install.",
+    title: "Upload it",
+    body: "A DWG or DXF from any CAD program, a PDF, or just a photo of the plan. Up to 25 MB.",
   },
   {
-    title: "We read the plan",
-    body: "Layers and blocks become walls, doors, windows, rooms and furniture, with AI to help tidy up messy drawings.",
+    title: "Get it in 3D",
+    body: "Walls, doors, windows, rooms and furniture are read from the drawing and built, in one to four minutes.",
   },
   {
-    title: "Walk it",
-    body: "Step inside at a 6 ft eye height. WASD to walk, Shift to run, T to look down on the whole plan.",
+    title: "Walk through it",
+    body: "At your own eye height, with the keyboard, a finger or a PICO headset. Doors open, and walls stop you.",
   },
   {
     title: "Change it",
-    body: "Resize windows, raise the ceiling, or just ask in plain words. Every change can be undone.",
+    body: "Make a window wider, move a wall, swap the sofa, or type what you want. Everything can be undone.",
   },
 ];
 
@@ -30,7 +31,7 @@ const STEPS = [
 export default function LandingPage() {
   const { user } = useAuth();
   return (
-    <div className="landing">
+    <div className="site front">
       <SiteHeader>
         <Link className="button ghost nav-play" to="/play">
           Play
@@ -40,85 +41,62 @@ export default function LandingPage() {
       <main>
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow">Sheet A-001 · DWG to walkable 3D</p>
-            <h1 className="hero-title">
-              Don't just see the floor plan. <span className="hero-walk">Walk it.</span>
+            <h1>
+              Don't just see the floor plan. <span>Walk it.</span>
             </h1>
             <p className="lede">
-              Upload an AutoCAD drawing and Walkitecture reads its walls, doors, windows and rooms, furnishes the space,
-              and lets you walk through it at eye level, right in your browser.
+              Walkitecture turns a CAD drawing, a PDF or a photo of a floor plan into a 3D building with its furniture in place. You
+              walk through it in your browser or a VR headset.
             </p>
-            <div className="row hero-actions">
+            <div className="hero-actions">
               <Link className="button primary lg" to={user ? "/plans" : "/register"}>
-                Upload a DWG
+                Upload a floor plan
               </Link>
-              <a className="button lg" href={SAMPLE_URL}>
-                Walk a sample office →
+              <a className="button lg" href={`/viewer?fixture=${SAMPLE}`}>
+                Walk a sample office
               </a>
             </div>
           </div>
-          <figure className="sheet hero-sheet">
-            <PlanDrawing />
-            <figcaption className="sheet-caption">
-              <span>Plan · Level 1</span>
-              <span>Walker eye height 6′-0″</span>
-            </figcaption>
-          </figure>
+          <DrawnAndBuilt />
         </section>
 
         <section className="pick" aria-labelledby="pick-title">
-          <header className="section-head">
-            <h2 id="pick-title" className="section-title">
-              Pick a door
-            </h2>
-            <p className="lede">Three ways to explore a floor plan, without an account or a drawing of your own.</p>
-          </header>
+          <h2 id="pick-title">Pick a door</h2>
+          <p className="lede">Three ways to explore a floor plan, without an account or a drawing of your own.</p>
           <Modes heading="h3" />
         </section>
 
-        <section className="steps" aria-labelledby="steps-title">
-          <header className="section-head">
-            <p className="eyebrow">Sequence</p>
-            <h2 id="steps-title" className="section-title">
-              From drawing to doorway
-            </h2>
-          </header>
-          <ol className="step-list">
-            {STEPS.map((step, i) => (
-              <li key={step.title} className="sheet step">
-                <span className="callout" aria-hidden>
-                  <span>{i + 1}</span>
-                  <span>A-{i + 2}</span>
-                </span>
-                <h3>{step.title}</h3>
-                <p className="muted">{step.body}</p>
-              </li>
-            ))}
-          </ol>
+        <section className="own-plan" aria-labelledby="own-plan-title">
+          <div>
+            <h2 id="own-plan-title">With a plan of your own</h2>
+            <dl>
+              {WITH_A_PLAN.map(({ title, body }) => (
+                <div key={title}>
+                  <dt>{title}</dt>
+                  <dd>{body}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <figure>
+            <img src="/landing/inside.webp" alt="The cabin's living room: sofa, table and chairs, and a wide window to the meadow" width={1200} height={900} loading="lazy" />
+            <figcaption>The cabin from the top of this page, seen by the yellow dot.</figcaption>
+          </figure>
         </section>
       </main>
 
-      <footer className="title-block" aria-label="Title block">
-        <div className="tb-cell tb-project">
-          <span className="tb-key">Project</span>
+      <footer className="title-block">
+        <div>
           <Logo to={null} />
         </div>
-        <div className="tb-cell">
-          <span className="tb-key">Drawing</span>
-          <span>Floor plan → walkthrough</span>
-        </div>
-        <div className="tb-cell">
-          <span className="tb-key">Scale</span>
-          <span>1 : 1, you're in it</span>
-        </div>
-        <div className="tb-cell">
-          <span className="tb-key">Issued</span>
-          <span>Capital Hacks 2026</span>
-        </div>
-        <div className="tb-cell">
-          <span className="tb-key">Sheet</span>
-          <span>A-001</span>
-        </div>
+        <dl>
+          <dt>Scale</dt>
+          <dd>1 : 1. You're in it.</dd>
+        </dl>
+        <dl>
+          <dt>First drawn at</dt>
+          <dd>Capital Hacks 2026</dd>
+        </dl>
       </footer>
     </div>
   );

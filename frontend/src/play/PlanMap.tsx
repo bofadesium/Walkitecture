@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from "react";
-import { type Floor, mapPath, toMap } from "./floor";
+import { type Floor, mapPath, type PlanLines, toMap } from "./floor";
 import type { Track } from "./track";
 
 interface Props {
@@ -29,13 +29,7 @@ const ROOM_DELAY = 0.16; // s between rooms when a finished map inks itself in
 /** The plan from above, small: pencil lines that turn to ink wherever someone has walked, their way, and where they are. */
 export default function PlanMap({ floor, track, width, height, goal = null, finished = false, names: named = true, label }: Props) {
   const id = useId();
-  const { bounds } = floor;
-  const box = {
-    x: bounds.x0 - MARGIN,
-    y: -bounds.z1 - MARGIN,
-    w: bounds.x1 - bounds.x0 + 2 * MARGIN,
-    h: bounds.z1 - bounds.z0 + 2 * MARGIN,
-  };
+  const box = paper(floor);
   const scale = Math.min(width / box.w, height / box.h);
   const view = `${box.x} ${box.y} ${box.w} ${box.h}`;
   const size = { width: Math.round(box.w * scale), height: Math.round(box.h * scale) };
@@ -45,7 +39,7 @@ export default function PlanMap({ floor, track, width, height, goal = null, fini
   useSyncExternalStore(track?.subscribe ?? nothing, () => track?.entered.size ?? 0);
   const walked = track ? [...track.entered] : [];
 
-  const drawing = useMemo(() => <Drawing floor={floor} px={1 / scale} />, [floor, scale]);
+  const drawing = useMemo(() => <Drawing lines={floor} px={1 / scale} />, [floor, scale]);
   const names = useMemo(
     () =>
       (named ? floor.rooms : []).map((room) => {
@@ -122,8 +116,8 @@ export default function PlanMap({ floor, track, width, height, goal = null, fini
           <path ref={line} className="pm-line" />
           {!finished && (
             <g ref={walker} visibility="hidden">
-              <path d="M0 0L-15 -30A34 34 0 0 1 15 -30Z" className="pd-fov" />
-              <circle r="5" className="pd-dot" />
+              <path d="M0 0L-15 -30A34 34 0 0 1 15 -30Z" className="walker-view" />
+              <circle r="5" className="walker-dot" />
             </g>
           )}
         </svg>
@@ -134,16 +128,21 @@ export default function PlanMap({ floor, track, width, height, goal = null, fini
 
 const nothing = () => () => {};
 
+/** The building with some paper around it, in the map's coordinates. */
+export function paper({ bounds: { x0, x1, z0, z1 } }: PlanLines) {
+  return { x: x0 - MARGIN, y: -z1 - MARGIN, w: x1 - x0 + 2 * MARGIN, h: z1 - z0 + 2 * MARGIN };
+}
+
 /** Walls, doors, windows and furniture. `px`: one CSS pixel in meters. */
-function Drawing({ floor, px }: { floor: Floor; px: number }) {
+export function Drawing({ lines, px }: { lines: PlanLines; px: number }) {
   return (
     <>
-      <path className="pm-wall" d={floor.walls.map((ring) => mapPath(ring, true)).join("")} strokeWidth={px * 0.6} />
+      <path className="pm-wall" d={lines.walls.map((ring) => mapPath(ring, true)).join("")} strokeWidth={px * 0.6} />
       <g className="pm-thin" strokeWidth={px}>
-        {floor.furniture.map(({ id, symbol, at: [x, y], degrees }) => (
+        {lines.furniture.map(({ id, symbol, at: [x, y], degrees }) => (
           <path key={id} d={symbol.hole + symbol.lines} transform={`translate(${x} ${y}) rotate(${degrees})`} opacity={0.6} />
         ))}
-        {floor.openings.map(({ id, type, strip, leaf }) => {
+        {lines.openings.map(({ id, type, strip, leaf }) => {
           if (type === "window") {
             const [dx, dz] = [(Math.cos(strip.angle) * strip.length) / 2, (Math.sin(strip.angle) * strip.length) / 2];
             const [nx, nz] = [(-Math.sin(strip.angle) * strip.thickness) / 2, (Math.cos(strip.angle) * strip.thickness) / 2];

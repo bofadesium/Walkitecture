@@ -35,7 +35,8 @@ interface Props {
 export default function ClientSheet({ client, work, scene, checked, begun, compact, headset, onStart, onBack }: Props) {
   const floor = useMemo(() => scene && new Floor(scene), [scene]);
   const passed = checked?.stamp === "approved";
-  const plan = floor && <PlanMap floor={floor} {...planSize(compact, !checked)} label={checked ? "Your plan" : "The plan so far"} />;
+  // Before the work begins it is a small picture on a phone, too small for the names of the rooms.
+  const plan = floor && <PlanMap floor={floor} {...planSize(compact, !checked)} names={!compact || !!checked} label={checked ? "Your plan" : "The plan so far"} />;
   return (
     <JobSheet title={client.title} plan={plan} stamp={checked?.stamp}>
       {checked ? (

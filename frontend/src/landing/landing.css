@@ -1,0 +1,283 @@
+/* The front page: a cabin that is drawn and built, the three modes, and what to do with a plan of one's own. */
+
+.front h2 {
+  margin: 0 0 6px;
+  font-size: clamp(1.7rem, 3.2vw, 2.4rem);
+  font-weight: 700;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+  padding: 48px 0 64px;
+}
+
+.hero h1 {
+  margin: 0 0 20px;
+  font-size: clamp(2.4rem, 4.6vw, 3.8rem);
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.hero h1 span {
+  display: block;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+/* ---- Drawn and built ------------------------------------------------------------------------ */
+
+/* Registered, so that it can move by itself: the cabin gets built once, when the page opens. */
+@property --built {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.74;
+}
+
+.both {
+  margin: 0;
+  animation: both-build 1.8s 0.4s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+.both[data-moved] {
+  animation: none;
+}
+
+@keyframes both-build {
+  from {
+    --built: 0;
+  }
+}
+
+.both-pictures {
+  --grip: 44px;
+  /* The middle of the slider's thumb. */
+  --line: calc(var(--grip) / 2 + (100% - var(--grip)) * var(--built));
+  position: relative;
+}
+
+.both-pictures > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.both-pictures > .both-drawn {
+  position: static;
+  display: block;
+  height: auto;
+  clip-path: inset(0 0 0 var(--line));
+}
+
+.both-pictures > .both-built {
+  clip-path: inset(0 calc(100% - var(--line)) 0 0);
+}
+
+.both-way {
+  fill: none;
+  stroke: var(--walk);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 7;
+  vector-effect: non-scaling-stroke;
+}
+
+.both .walker-view {
+  opacity: 0.45;
+}
+
+.both .walker-dot {
+  stroke-width: 0.04;
+}
+
+.both input {
+  appearance: none;
+  z-index: 1;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.both input::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+.both input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--grip);
+  height: 100%;
+}
+
+.both input::-moz-range-thumb {
+  width: var(--grip);
+  height: 100%;
+  border: 0;
+}
+
+.both-pictures > .both-line {
+  left: var(--line);
+  display: grid;
+  place-content: center;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+
+.both-line svg {
+  width: var(--grip);
+  height: var(--grip);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.both-line path {
+  fill: none;
+  stroke: var(--blueprint-deep);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.both input:focus-visible + .both-line svg {
+  outline: 2px solid var(--walk);
+  outline-offset: 3px;
+}
+
+.front figcaption {
+  margin-top: 8px;
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+}
+
+.both figcaption {
+  text-align: center;
+}
+
+.both[data-moved] figcaption {
+  visibility: hidden;
+}
+
+/* ---- With a plan of one's own ---------------------------------------------------------------- */
+
+.own-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  gap: 56px;
+  align-items: center;
+  padding: 0 0 80px;
+}
+
+.own-plan dl {
+  margin: 18px 0 0;
+}
+
+.own-plan dl > div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 15px 0;
+  border-top: 1px solid var(--line-faint);
+}
+
+.own-plan dt {
+  font-size: 1.14rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.own-plan dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.own-plan figure {
+  margin: 0;
+}
+
+.own-plan img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The corner of a drawing sheet that says what it is. */
+.title-block {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: 1px;
+  margin: 0 0 40px;
+  background: var(--line-faint);
+  border: 1.5px solid var(--line);
+}
+
+.title-block > * {
+  display: grid;
+  align-content: center;
+  margin: 0;
+  padding: 12px 18px;
+  background: var(--sheet);
+}
+
+.title-block dt {
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+}
+
+.title-block dd {
+  margin: 0;
+}
+
+/* The building ends where the page does; only its paper goes on. */
+@media (min-width: 1280px) {
+  .both {
+    margin-right: -46px;
+  }
+}
+
+@media (max-width: 880px) {
+  .hero,
+  .own-plan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .hero {
+    padding: 32px 0 48px;
+  }
+
+  .own-plan {
+    padding-bottom: 56px;
+  }
+}
+
+@media (max-width: 560px) {
+  .hero-actions .button {
+    flex: 1 1 100%;
+  }
+
+  .own-plan dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .title-block {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .title-block > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .both {
+    animation: none;
+  }
+}

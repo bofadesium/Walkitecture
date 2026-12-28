@@ -69,6 +69,13 @@
   flex: none;
 }
 
+.bench-line .how-to {
+  position: static;
+  max-width: 100%;
+  transform: none;
+  pointer-events: none;
+}
+
 .in-hand {
   display: flex;
   flex-wrap: wrap;
@@ -400,7 +407,7 @@
 
 .start:hover .pm-floor,
 .start:focus-visible .pm-floor {
-  fill: #1a5596;
+  fill: var(--lit);
 }
 
 .clients {

@@ -18,7 +18,7 @@ const REDLINE: Rgb = [1, 0.541, 0.478]; // --redline: something is in the way
 const EDGE: Rgb = [0.039, 0.169, 0.322]; // --blueprint-deep: lines show on light floors too
 /** Line widths on the screen (CSS px). */
 const PX = { arc: 1.8, leaf: 4, edge: 1.3 };
-const FILL = { usual: 0.2, marked: 0.5 };
+const FILL = { usual: 0.2, marked: 0.62 };
 const STEPS = 22; // of an arc
 const SWEEP = 260; // ms that a door takes to swing to its other side
 const ZOOMED = 0.08; // of the scale: from this change on, the lines get their width again

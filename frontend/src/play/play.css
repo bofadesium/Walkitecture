@@ -301,7 +301,7 @@
 }
 
 .pm-floor {
-  fill: #1a5596;
+  fill: var(--lit);
 }
 
 .pm-spread {

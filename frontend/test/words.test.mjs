@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { plainWords } from "../src/edit/plainWords.ts";
+import { planKind, planName } from "../src/plans/names.ts";
+import { STEP_LABELS, stepOf } from "../src/plans/steps.ts";
 
 test("what the server says about a change has no IDs in it", () => {
   const said = {
@@ -16,4 +19,22 @@ test("what the server says about a change has no IDs in it", () => {
     "Added wall wall_26 (0.87 m).": "Added wall (0.87 m).",
   };
   for (const [before, after] of Object.entries(said)) assert.equal(plainWords(before), after);
+});
+
+test("a plan is called what its file is called", () => {
+  assert.equal(planName("my house.v2.dwg"), "my house.v2");
+  assert.equal(planName("scan.JPEG"), "scan");
+  assert.equal(planName("no-ending"), "no-ending");
+  assert.deepEqual(["a.dwg", "a.dxf", "a.pdf", "a.webp"].map(planKind), ["CAD drawing", "CAD drawing", "PDF", "Picture"]);
+});
+
+test("every step of the backend's belongs to one that people see, and none goes back", () => {
+  const pipeline = readFileSync(new URL("../../backend/app/services/pipeline.py", import.meta.url), "utf8");
+  const stages = [.../^STAGES = \(([^)]*)\)/m.exec(pipeline)[1].matchAll(/"(\w+)"/g)].map(([, stage]) => stage);
+  const steps = stages.map(stepOf);
+  assert.deepEqual([...new Set(steps)], STEP_LABELS.map((_, step) => step));
+  assert.ok(stages.every((stage) => stage === "queued" || stage === "converting" || stepOf(stage) > 0));
+  assert.deepEqual(steps, steps.toSorted((a, b) => a - b));
+  // In a picture, the furniture is found before the walls.
+  assert.equal(stepOf("furniture"), stepOf("reading"));
 });

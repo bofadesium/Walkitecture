@@ -515,7 +515,7 @@ html.is-spatial .hud {
   justify-self: end;
   max-width: 88%;
   padding: 6px 12px 7px;
-  background: #1a5596;
+  background: var(--lit);
 }
 
 .msg.working {

@@ -2,6 +2,24 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — A front page that shows it, and plans you can recognize
+
+- **The front page shows what Walkitecture does:** one cabin as a drawing and in 3D, one exactly on the other, with a line
+  between them to drag. Under it, what to do with a plan of your own, and the cabin's living room as the yellow dot sees it.
+- **"Your plans" shows every plan's drawing** instead of a table of file names, sizes and seconds. Anywhere on a plan is the way
+  in. What went wrong with an upload stands in its place, with a button to try again.
+- **While a plan is built, the yellow dot walks along five steps** in plain words. It was a list of ten, such as "AI: classifying
+  the drawing's layers and blocks".
+- **Calmer pages:** sentences instead of small capital letters, sheet numbers and arrows, nothing smaller than 14 px, a fainter
+  grid behind the text, and one solid button per page. Creating an account says what a username and a password need before
+  you send it.
+- **"Pick a door" explains the levels** (points, pay and lives), and its pay table is easier to read.
+- Creative mode shows the walking keys too, the first time you step into your plan. Glass is clearer.
+- How it works: `landing/DrawnAndBuilt.tsx` (its pictures come from `scripts/make-landing-pictures.mjs`), `plans/PlanCard.tsx`,
+  `PlanThumb.tsx` and `steps.ts`. Each part of the site has its own style file now.
+- Tested: 100 unit tests, ESLint and type check. The layout test drags the line with a mouse, a finger and the keys, and looks at
+  the list of plans on a desktop and a small phone. The parts `modes` and `career` of `npm run e2e:play` pass too.
+
 ## 2026-12-28 — A 3D viewer that is easier to use, with clean rooms
 
 - **The viewer's panel is short.** One button switches between walking and the view from above. **Materials** has the walls,

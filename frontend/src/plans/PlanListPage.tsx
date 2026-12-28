@@ -3,14 +3,17 @@ import { Link, useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
 import * as endpoints from "../api/endpoints";
 import type { PlanSummary } from "../api/schema";
-import { useAuth } from "../auth/AuthContext";
-import { Logo } from "../brand/Logo";
-import { stageLabel } from "./Processing";
+import SiteHeader from "../brand/SiteHeader";
+import { TOUCH, useMediaQuery } from "../viewer/useMediaQuery";
+import { planName } from "./names";
+import PlanCard from "./PlanCard";
+import "./plans.css";
 
 const MAX_MB = 25;
 
+/** `/plans`: a person's own plans, and where new ones come in. */
 export default function PlanListPage() {
-  const { user, logout } = useAuth();
+  const touch = useMediaQuery(TOUCH);
   const navigate = useNavigate();
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +70,7 @@ export default function PlanListPage() {
 
   const addSample = async () => {
     setError(null);
-    setBusy("Creating the sample apartment…");
+    setBusy("Opening the sample apartment…");
     try {
       const result = await endpoints.createDemoPlan();
       navigate(`/plans/${result.plan.id}`);
@@ -79,7 +82,7 @@ export default function PlanListPage() {
   };
 
   const remove = async (plan: PlanSummary) => {
-    if (!window.confirm(`Delete "${plan.filename}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete "${planName(plan.filename)}"? This can't be undone.`)) return;
     try {
       await endpoints.deletePlan(plan.id);
       refresh();
@@ -88,85 +91,69 @@ export default function PlanListPage() {
     }
   };
 
+  const retry = async (plan: PlanSummary) => {
+    try {
+      await endpoints.processPlan(plan.id);
+      navigate(`/plans/${plan.id}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
   return (
-    <main className="page">
-      <header className="topbar">
-        <Logo />
-        <span className="spacer" />
+    <div className="site">
+      <SiteHeader own>
         <Link className="button ghost" to="/play">
           Play
         </Link>
-        <span className="muted user-chip">{user?.username}</span>
-        <button onClick={logout}>Log out</button>
-      </header>
+      </SiteHeader>
+      <main className="plans">
+        <h1>Your plans</h1>
+        <section
+          className="plan-upload"
+          data-over={dragging || undefined}
+          aria-labelledby="upload-title"
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+        >
+          <div>
+            <h2 id="upload-title">Upload a floor plan</h2>
+            <p className="muted">
+              A CAD drawing (DWG or DXF), a PDF or a photo of the plan.{!touch && " Drop it here or choose a file."} In a few minutes you can walk through
+              it.
+            </p>
+          </div>
+          <div className="row">
+            <button type="button" className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}>
+              Choose a file
+            </button>
+            <button type="button" disabled={!!busy} onClick={addSample}>
+              Open a sample apartment
+            </button>
+            <input ref={fileInput} type="file" accept=".dwg,.dxf,.pdf,.png,.jpg,.jpeg,.webp" hidden onChange={onPick} />
+          </div>
+          {busy && <p role="status">{busy}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </section>
 
-      <section
-        className={`card dropzone${dragging ? " dragging" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-      >
-        <span className="sheet-tag">A-101 · New drawing</span>
-        <h2>Upload a floor plan</h2>
-        <p className="muted">
-          Drop a <strong>.dwg</strong> drawing, a <strong>PDF</strong> or a <strong>picture</strong> of a floor plan here,
-          or choose one. Walls, doors, windows, rooms, and furniture are found and turned into a walkable 3D space.
-        </p>
-        <div className="row">
-          <button className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}>
-            Choose a plan
-          </button>
-          <button disabled={!!busy} onClick={addSample}>
-            Add sample apartment
-          </button>
-          <input ref={fileInput} type="file" accept=".dwg,.dxf,.pdf,.png,.jpg,.jpeg,.webp" hidden onChange={onPick} />
-        </div>
-        {busy && <p className="busy">{busy}</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-      </section>
-
-      <section className="card">
-        <span className="sheet-tag">A-102 · Drawing register</span>
-        <h2>Your plans</h2>
-        {plans === null && !error && <p className="muted">Loading…</p>}
-        {plans?.length === 0 && <p className="muted">No plans yet. Upload a DWG or add the sample apartment.</p>}
-        {plans && plans.length > 0 && (
+        {plans === null && !error && <p className="muted">Loading your plans…</p>}
+        {plans?.length === 0 && <p className="muted">Nothing here yet. The plans you upload will show up here.</p>}
+        {!!plans?.length && (
           <ul className="plan-list">
             {plans.map((plan) => (
-              <li key={plan.id}>
-                <div className="plan-main">
-                  <Link to={`/plans/${plan.id}`} className="plan-name">
-                    {plan.filename}
-                  </Link>
-                  <span className="muted small">
-                    {plan.sourceFormat.toUpperCase()} · {formatSize(plan.fileSize)} · {new Date(plan.createdAt).toLocaleString()}
-                  </span>
-                  {plan.status === "failed" && <span className="error small">{plan.error ?? "Could not be read."}</span>}
-                  {plan.status === "processing" && <span className="busy small">{stageLabel(plan.stage)}…</span>}
-                </div>
-                <span className={`badge ${plan.status}`}>{plan.status}</span>
-                {plan.hasModel && plan.status === "parsed" && (
-                  <Link className="button primary" to={`/plans/${plan.id}`}>
-                    Walk
-                  </Link>
-                )}
-                <button className="danger" onClick={() => remove(plan)} aria-label={`Delete ${plan.filename}`}>
-                  Delete
-                </button>
-              </li>
+              <PlanCard key={plan.id} plan={plan} onDelete={() => void remove(plan)} onRetry={() => void retry(plan)} />
             ))}
           </ul>
         )}
-      </section>
-    </main>
+      </main>
+    </div>
   );
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

@@ -31,16 +31,44 @@ export interface PlanPiece {
   degrees: number;
 }
 
-/** Which room every spot of the floor belongs to, and the plan as line work, for the map that fills in as you walk. */
-export class Floor {
-  /** Rooms with a name of their own (a name written twice in one space counts once). */
-  readonly rooms: RoomSize[];
-  /** Everything there is to walk into: the rooms' ids, then those of hallways and the like without a name. */
-  readonly spaces: string[];
+/** The plan as line work. */
+export interface PlanLines {
   readonly bounds: { x0: number; z0: number; x1: number; z1: number };
   readonly walls: Point[][];
   readonly openings: PlanOpening[];
   readonly furniture: PlanPiece[];
+}
+
+export function linesOf({ babylon: spec }: Pick<SceneResponse, "babylon">): PlanLines {
+  const strips = wallStrips(spec);
+  const walls = strips.length - spec.openings.length;
+  return {
+    bounds: { x0: spec.bounds.min[0], z0: spec.bounds.min[2], x1: spec.bounds.max[0], z1: spec.bounds.max[2] },
+    walls: strips.slice(0, walls).map(ring),
+    openings: spec.openings.map((opening, i) => ({
+      id: opening.id,
+      type: opening.type as "door" | "window",
+      strip: strips[walls + i],
+      leaf: opening.leaf ? leafOf(opening.leaf) : null,
+    })),
+    furniture: spec.furniture.map(({ id, model, footprintCenter: [x, , z], footprint: [width, depth], facing }) => {
+      const piece = pieceOf({ model });
+      const front = piece?.corner ? [-facing[0], -facing[1]] : facing;
+      return { id, symbol: pieceSymbol(piece?.id, width, depth), at: toMap([x, z]), degrees: (Math.atan2(-front[0], -front[1]) * 180) / Math.PI };
+    }),
+  };
+}
+
+/** Which room every spot of the floor belongs to, and the plan as line work, for the map that fills in as you walk. */
+export class Floor implements PlanLines {
+  /** Rooms with a name of their own (a name written twice in one space counts once). */
+  readonly rooms: RoomSize[];
+  /** Everything there is to walk into: the rooms' ids, then those of hallways and the like without a name. */
+  readonly spaces: string[];
+  readonly bounds: PlanLines["bounds"];
+  readonly walls: PlanLines["walls"];
+  readonly openings: PlanLines["openings"];
+  readonly furniture: PlanLines["furniture"];
   private readonly grid: FloorGrid;
   /** Per cell: the space's place in `spaces` plus one, or 0. */
   private readonly owner: Uint8Array;
@@ -52,26 +80,13 @@ export class Floor {
 
   constructor({ model, babylon: spec }: SceneResponse, rooms = measureRooms({ model, babylon: spec } as SceneResponse)) {
     this.rooms = rooms.filter((room) => !room.repeated);
-    const strips = wallStrips(spec);
-    this.grid = new FloorGrid(strips, spec.bounds, CELL);
+    this.grid = new FloorGrid(wallStrips(spec), spec.bounds, CELL);
     this.spaces = this.rooms.map((room) => room.id);
     this.owner = this.share(spec, model);
     this.outdoors = new Uint8Array(this.owner.length);
     this.findHallways();
     this.covered = new FloorGrid(spec.furniture.map(footprint), spec.bounds, CELL).solid;
-    this.bounds = { x0: spec.bounds.min[0], z0: spec.bounds.min[2], x1: spec.bounds.max[0], z1: spec.bounds.max[2] };
-    this.walls = strips.slice(0, strips.length - spec.openings.length).map(ring);
-    this.openings = spec.openings.map((opening, i) => ({
-      id: opening.id,
-      type: opening.type as "door" | "window",
-      strip: strips[strips.length - spec.openings.length + i],
-      leaf: opening.leaf ? leafOf(opening.leaf) : null,
-    }));
-    this.furniture = spec.furniture.map(({ id, model, footprintCenter: [x, , z], footprint: [width, depth], facing }) => {
-      const piece = pieceOf({ model });
-      const front = piece?.corner ? [-facing[0], -facing[1]] : facing;
-      return { id, symbol: pieceSymbol(piece?.id, width, depth), at: toMap([x, z]), degrees: (Math.atan2(-front[0], -front[1]) * 180) / Math.PI };
-    });
+    ({ bounds: this.bounds, walls: this.walls, openings: this.openings, furniture: this.furniture } = linesOf({ babylon: spec }));
   }
 
   /** Gives every cell to the room whose name you reach first from there without passing a wall, a door or a window. */

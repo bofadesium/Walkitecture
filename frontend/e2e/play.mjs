@@ -763,7 +763,7 @@ async function modes() {
         const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect();
         return [(left + right) / 2, (top + bottom) / 2];
       };
-      const [[x, y], [dx, dy]] = [middle(".mode-walker .pd-dot"), middle(`[data-to="${m}"] .mode-gap`)];
+      const [[x, y], [dx, dy]] = [middle(".mode-walker .walker-dot"), middle(`[data-to="${m}"] .mode-gap`)];
       return Math.hypot(dx - x, dy - y);
     }, mode);
   try {

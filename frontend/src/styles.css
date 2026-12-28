@@ -6,8 +6,10 @@
   --blueprint: #0f3d72;
   --blueprint-deep: #0a2b52;
   --sheet: #0b3260;
-  --grid-minor: rgba(170, 205, 255, 0.07);
-  --grid-major: rgba(170, 205, 255, 0.14);
+  /* A room with its light on: where the pointer is, and where one has been. */
+  --lit: #1a5596;
+  --grid-minor: rgba(170, 205, 255, 0.045);
+  --grid-major: rgba(170, 205, 255, 0.085);
 
   /* Ink */
   --ink: #eef5ff;
@@ -159,6 +161,17 @@ button.primary:hover:not(:disabled),
   border-color: transparent;
 }
 
+/* There when it is needed, such as deleting something. */
+button.quiet {
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
+button.quiet:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--ink);
+}
+
 .button.lg {
   min-height: 48px;
   padding: 11px 22px;
@@ -266,14 +279,22 @@ summary {
   color: var(--ink-soft);
 }
 
-.small {
-  font-size: 0.85rem;
+.small,
+.hint {
+  font-size: 0.9rem;
 }
 
 .hint {
-  font-size: 0.8rem;
-  color: var(--ink-soft);
   margin: 4px 0 0;
+  color: var(--ink-soft);
+}
+
+.lede {
+  margin: 0;
+  max-width: 32em;
+  color: var(--ink-soft);
+  font-size: 1.14rem;
+  text-wrap: pretty;
 }
 
 .error {
@@ -281,14 +302,9 @@ summary {
   white-space: pre-line;
 }
 
-.busy {
-  color: var(--walk);
-}
-
 .loading {
   padding: 24px;
   color: var(--ink-soft);
-  letter-spacing: 0.06em;
 }
 
 .row {
@@ -298,10 +314,6 @@ summary {
   gap: 8px;
 }
 
-.spacer {
-  flex: 1;
-}
-
 .stack {
   display: grid;
   gap: 14px;
@@ -309,7 +321,6 @@ summary {
 
 /* ---- Sheets: drafted panels with crop marks at the corners -------------------------------- */
 
-.card,
 .sheet {
   position: relative;
   background: var(--sheet);
@@ -318,7 +329,6 @@ summary {
   padding: 22px;
 }
 
-.card::before,
 .sheet::before {
   content: "";
   position: absolute;
@@ -334,36 +344,6 @@ summary {
     linear-gradient(var(--line), var(--line)) right bottom / 14px 1px,
     linear-gradient(var(--line), var(--line)) right bottom / 1px 14px;
   background-repeat: no-repeat;
-}
-
-.sheet-tag {
-  display: inline-block;
-  margin-bottom: 10px;
-  padding: 2px 8px;
-  border: 1px solid currentColor;
-  color: var(--walk);
-  font-size: 0.66rem;
-  font-weight: 500;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  color: var(--walk);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
-.eyebrow::before {
-  content: "";
-  width: 28px;
-  border-top: 1px solid currentColor;
 }
 
 /* ---- Logo ------------------------------------------------------------------------------- */
@@ -392,162 +372,10 @@ summary {
   color: var(--walk);
 }
 
-/* ---- App pages ---------------------------------------------------------------------------- */
+/* ---- Pages ------------------------------------------------------------------------------ */
 
-.page {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 16px 16px 48px;
-  display: grid;
-  gap: 24px;
-}
-
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 0 16px;
-  border-bottom: 1px solid var(--line-faint);
-}
-
-.user-chip {
-  font-size: 0.85rem;
-  letter-spacing: 0.06em;
-}
-
-.auth {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px 16px;
-}
-
-.auth-card {
-  width: min(420px, 100%);
-  padding: 26px;
-}
-
-.auth-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--line-faint);
-}
-
-.auth-head .sheet-tag {
-  margin: 4px 0 0;
-}
-
-.auth-card > .muted:first-of-type {
-  margin: 0;
-}
-
-.auth-title {
-  font-size: 1.75rem;
-  margin: 6px 0 16px;
-}
-
-.auth-card form + .muted {
-  margin-top: 18px;
-}
-
-.dropzone {
-  border-style: dashed;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-}
-
-.dropzone.dragging {
-  border-color: var(--walk);
-  background: color-mix(in srgb, var(--walk) 9%, var(--sheet));
-}
-
-.dropzone .row {
-  margin-top: 14px;
-}
-
-.plan-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-  counter-reset: plan;
-}
-
-.plan-list li {
-  counter-increment: plan;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius);
-  transition: border-color 0.15s;
-}
-
-.plan-list li:hover {
-  border-color: var(--line);
-}
-
-.plan-list li::before {
-  content: counter(plan, decimal-leading-zero);
-  color: var(--ink-faint);
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
-}
-
-.plan-main {
-  display: grid;
-  flex: 1;
-  min-width: 200px;
-}
-
-.plan-name {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-a.plan-name {
-  color: var(--ink);
-  text-decoration: none;
-}
-
-a.plan-name:hover {
-  color: var(--walk);
-}
-
-.badge {
-  font-size: 0.66rem;
-  padding: 2px 8px;
-  border-radius: var(--radius);
-  border: 1px solid currentColor;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-}
-
-.badge.parsed,
-.badge.openai {
-  color: var(--ok);
-}
-
-.badge.failed {
-  color: var(--redline);
-}
-
-.badge.uploaded,
-.badge.rules {
-  color: var(--warn);
-}
-
-/* ---- Landing ------------------------------------------------------------------------------ */
-
-.landing {
+/* Every page that isn't a 3D view. */
+.site {
   max-width: 1180px;
   margin: 0 auto;
   padding: 0 24px;
@@ -564,284 +392,53 @@ a.plan-name:hover {
 
 .site-nav {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: 56px;
-  align-items: center;
-  padding: 72px 0 64px;
-}
-
-.hero-title {
-  margin: 18px 0 20px;
-  font-size: clamp(2.4rem, 4.6vw, 3.8rem);
-  line-height: 1.04;
-  letter-spacing: -0.015em;
-  text-wrap: balance;
-}
-
-.hero-walk {
-  display: block;
-  color: var(--walk);
-}
-
-.lede {
-  margin: 0;
-  max-width: 32em;
+.site-user {
+  margin: 0 6px 0 8px;
   color: var(--ink-soft);
-  font-size: 1.08rem;
 }
 
-.hero-actions {
-  margin-top: 32px;
+/* In the place of a 3D view that didn't load. */
+.page {
+  display: grid;
   gap: 12px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 18vh 24px 48px;
 }
 
-.hero-sheet {
-  margin: 0;
-  padding: 18px 18px 12px;
+/* ---- The walker, on every plan ----------------------------------------------------------- */
+
+.walker-dot {
+  fill: var(--walk);
+  stroke: var(--blueprint-deep);
+  stroke-width: 1.5;
 }
 
-.sheet-caption {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line-faint);
-  color: var(--ink-soft);
-  font-size: 0.66rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.steps {
-  padding: 24px 0 72px;
-}
-
-.section-head {
-  margin-bottom: 32px;
-}
-
-.section-title {
-  margin: 12px 0 0;
-  font-size: clamp(1.7rem, 3.2vw, 2.4rem);
-  font-weight: 700;
-}
-
-.step-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 24px;
-}
-
-.step h3 {
-  margin: 18px 0 6px;
-  font-size: 1.12rem;
-}
-
-.step p {
-  margin: 0;
-  font-size: 0.94rem;
-}
-
-/* Architectural detail callout: number over sheet reference, with a leader line. */
-.callout {
-  position: relative;
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border: 1.5px solid var(--ink);
-  border-radius: 50%;
-  background: linear-gradient(transparent calc(50% - 0.75px), var(--ink) calc(50% - 0.75px) calc(50% + 0.75px), transparent 0);
-  line-height: 1;
-}
-
-.callout span:first-child {
-  padding-top: 5px;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.callout span:last-child {
-  padding-bottom: 5px;
-  font-size: 0.56rem;
-  letter-spacing: 0.06em;
-  color: var(--ink-soft);
-}
-
-.callout::after {
-  content: "";
-  position: absolute;
-  left: 100%;
-  top: 50%;
-  width: 36px;
-  border-top: 1.5px solid var(--ink);
-}
-
-/* Title block, as in the corner of a drawing sheet. */
-.title-block {
-  display: grid;
-  grid-template-columns: 1.6fr repeat(4, 1fr);
-  gap: 1px;
-  margin: 0 0 40px;
-  background: var(--line-faint);
-  border: 1.5px solid var(--line);
-}
-
-.tb-cell {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  padding: 12px 16px;
-  background: var(--sheet);
-  font-size: 0.85rem;
-}
-
-.tb-key {
-  color: var(--ink-faint);
-  font-size: 0.6rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
-.tb-project .wordmark {
-  font-size: 0.92rem;
-}
-
-/* Hero drawing (src/landing/PlanDrawing.tsx) */
-.plan-drawing {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-.plan-drawing text {
-  font-family: var(--font);
-  fill: var(--ink);
-  stroke: none;
-  text-anchor: middle;
-}
-
-.pd-wall {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 6;
-  stroke-linecap: square;
-}
-
-.pd-wall-int {
-  stroke-width: 4;
-}
-
-.pd-thin {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.1;
-}
-
-.pd-furniture {
-  opacity: 0.5;
-}
-
-.pd-solid {
-  fill: var(--ink);
-  stroke: none;
-}
-
-.pd-dim path {
-  fill: none;
-  stroke: var(--ink-soft);
-  stroke-width: 1;
-}
-
-.plan-drawing .pd-dim-text {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  fill: var(--ink-soft);
-  paint-order: stroke;
-  stroke: var(--sheet);
-  stroke-width: 8px;
-}
-
-.pd-label {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-}
-
-.plan-drawing .pd-area,
-.plan-drawing .pd-label-sm {
-  fill: var(--ink-soft);
-  font-size: 9px;
-  letter-spacing: 0.14em;
-}
-
-.pd-trail {
-  fill: none;
-  stroke: var(--walk);
-  stroke-width: 1.6;
-  stroke-dasharray: 3 6;
-  opacity: 0.75;
-}
-
-.pd-fov {
+.walker-view {
   fill: var(--walk);
   opacity: 0.2;
 }
 
-.pd-halo {
+.walker-halo {
   fill: none;
   stroke: var(--walk);
   stroke-width: 1.2;
   opacity: 0.6;
   transform-box: fill-box;
   transform-origin: center;
-  animation: pd-pulse 1.8s ease-out infinite;
+  animation: walker-halo 1.8s ease-out infinite;
 }
 
-.pd-dot {
-  fill: var(--walk);
-  stroke: var(--blueprint-deep);
-  stroke-width: 1.5;
-}
-
-.pd-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: pd-draw 1.5s cubic-bezier(0.6, 0, 0.2, 1) forwards;
-}
-
-.pd-fade {
-  animation: pd-fade 0.8s ease-out both;
-}
-
-@keyframes pd-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes pd-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes pd-pulse {
+@keyframes walker-halo {
   from {
     transform: scale(0.6);
     opacity: 0.9;
   }
+
   to {
     transform: scale(1.8);
     opacity: 0;
@@ -849,38 +446,15 @@ a.plan-name:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pd-draw {
-    animation: none;
-    stroke-dasharray: none;
-    stroke-dashoffset: 0;
-  }
-
-  .pd-fade,
-  .pd-halo {
+  .walker-halo {
     animation: none;
   }
 }
 
-/* ---- Responsive -------------------------------------------------------------------------- */
-
-@media (max-width: 880px) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
-    padding: 44px 0 40px;
-  }
-
-  .title-block {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .tb-project {
-    grid-column: 1 / -1;
-  }
-}
+/* ---- Phones ------------------------------------------------------------------------------ */
 
 @media (max-width: 720px) {
-  .landing {
+  .site {
     padding: 0 16px;
   }
 
@@ -891,16 +465,12 @@ a.plan-name:hover {
   .site-nav .button {
     padding: 7px 10px;
   }
-
-  .sheet-caption {
-    flex-direction: column;
-    gap: 2px;
-  }
 }
 
 @media (max-width: 480px) {
-  /* The modes are right below on the same page. */
-  .site-nav .nav-play {
+  /* On the front page the modes are right below. */
+  .site-nav .nav-play,
+  .site-user {
     display: none;
   }
 }
@@ -920,7 +490,6 @@ a.plan-name:hover {
   }
 
   .site-nav .button {
-    letter-spacing: 0.06em;
     white-space: nowrap;
   }
 }
@@ -932,46 +501,5 @@ a.plan-name:hover {
 
   .site-header .logo {
     gap: 6px;
-  }
-}
-
-/* ---- Processing (background pipeline) ------------------------------------------------------ */
-
-.badge.processing {
-  color: var(--walk);
-}
-
-.processing .stages {
-  margin: 18px 0 8px;
-  padding-left: 22px;
-  display: grid;
-  gap: 6px;
-}
-
-.processing .stages li {
-  color: var(--ink-faint);
-}
-
-.processing .stages li.done {
-  color: var(--ok);
-}
-
-.processing .stages li.done::marker {
-  content: "✓  ";
-}
-
-.processing .stages li.active {
-  color: var(--walk);
-  font-weight: 600;
-}
-
-.processing .stages li.active::after {
-  content: " …";
-  animation: blink 1.2s steps(2, start) infinite;
-}
-
-@keyframes blink {
-  to {
-    visibility: hidden;
   }
 }

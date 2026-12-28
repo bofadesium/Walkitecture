@@ -32,16 +32,16 @@ export default function Settled({ work, corrections, outcome, again }: Props) {
     again.onClick();
   };
   const goOn = next ? (
-    <Link key="next" className={failed ? "button" : "button play-go"} to={next.to}>
+    <Link key="next" className={failed ? "button" : "button primary"} to={next.to}>
       Next: {next.title}
     </Link>
   ) : (
-    <Link key="next" className={failed ? "button" : "button play-go"} to="/play/creative">
+    <Link key="next" className={failed ? "button" : "button primary"} to="/play/creative">
       Draw a plan of your own
     </Link>
   );
   const retry = (
-    <button key="again" type="button" className={failed ? "play-go" : undefined} onClick={again.onClick}>
+    <button key="again" type="button" className={failed ? "primary" : undefined} onClick={again.onClick}>
       {again.label}
     </button>
   );

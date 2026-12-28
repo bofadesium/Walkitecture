@@ -77,8 +77,13 @@ body {
 }
 
 a {
-  color: var(--walk);
-  text-underline-offset: 3px;
+  color: var(--ink);
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+}
+
+a:hover {
+  text-decoration-color: var(--ink);
 }
 
 h1,
@@ -90,15 +95,13 @@ h3 {
 }
 
 h2 {
-  font-size: 1.3rem;
+  font-size: 1.35rem;
   font-weight: 500;
-  letter-spacing: 0.01em;
 }
 
 h3 {
-  font-size: 0.98rem;
+  font-size: 1.14rem;
   font-weight: 500;
-  letter-spacing: 0.02em;
 }
 
 /* ---- Controls --------------------------------------------------------------------------- */
@@ -108,17 +111,16 @@ button,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 14px;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 15px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 0.74rem;
+  font-size: 0.94rem;
   font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   text-decoration: none;
   line-height: 1.3;
   cursor: pointer;
@@ -139,6 +141,7 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* What the page wants from people next: one on every screen. */
 button.primary,
 .button.primary {
   background: var(--ink);
@@ -148,8 +151,8 @@ button.primary,
 
 button.primary:hover:not(:disabled),
 .button.primary:hover {
-  background: var(--walk);
-  border-color: var(--walk);
+  background: #fff;
+  border-color: #fff;
 }
 
 .button.ghost {
@@ -157,8 +160,9 @@ button.primary:hover:not(:disabled),
 }
 
 .button.lg {
-  padding: 13px 22px;
-  font-size: 0.8rem;
+  min-height: 48px;
+  padding: 11px 22px;
+  font-size: 1.06rem;
 }
 
 button.danger {
@@ -172,20 +176,42 @@ button.danger:hover:not(:disabled) {
 }
 
 button.link {
+  display: inline;
+  min-height: 0;
   border: none;
   background: none;
-  padding: 0 2px;
-  color: var(--walk);
+  padding: 0;
   font-size: inherit;
   font-weight: inherit;
-  letter-spacing: normal;
-  text-transform: none;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
 }
 
 button.link:hover:not(:disabled) {
   background: none;
+  text-decoration-color: var(--ink);
+}
+
+.icon {
+  flex: none;
+}
+
+kbd {
+  min-width: 1.55em;
+  padding: 0 0.35em;
+  border: 1px solid var(--line-faint);
+  border-radius: 3px;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.8em;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.primary kbd {
+  border-color: rgba(10, 43, 82, 0.4);
+  color: inherit;
 }
 
 input {
@@ -200,28 +226,33 @@ input {
 }
 
 input::placeholder {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 
 input:focus {
   outline: none;
-  border-color: var(--walk);
-  box-shadow: 0 0 0 1px var(--walk);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
 }
 
 input[type="range"] {
+  margin: 0;
   padding: 0;
   border: none;
   background: none;
   box-shadow: none;
-  accent-color: var(--walk);
+  accent-color: var(--ink);
+}
+
+input:is([type="range"], [type="checkbox"], [type="radio"]):focus-visible {
+  outline: 2px solid var(--walk);
+  outline-offset: 2px;
 }
 
 label {
   display: grid;
   gap: 5px;
-  font-size: 0.86rem;
-  letter-spacing: 0.03em;
+  font-size: 0.94rem;
   color: var(--ink-soft);
 }
 
@@ -830,417 +861,6 @@ a.plan-name:hover {
   }
 }
 
-/* ---- Viewer ---------------------------------------------------------------------------- */
-
-.viewer {
-  position: fixed;
-  inset: 0;
-  background: var(--blueprint-deep);
-  overflow: hidden;
-}
-
-.viewer-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  outline: none;
-  touch-action: none;
-}
-
-/* The rooms' names on the plan from above: lettering on the floor, with an edge in the paper's blue so that it reads on any
-   floor. */
-.room-names {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.room-name {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: grid;
-  justify-items: center;
-  width: max-content;
-  max-width: 9em;
-  color: var(--ink);
-  font-size: 1.05rem;
-  line-height: 1.15;
-  text-align: center;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 3px rgba(10, 43, 82, 0.62);
-  text-shadow: 0 0 7px rgba(10, 43, 82, 0.95);
-}
-
-.room-name strong {
-  font-weight: 500;
-  text-wrap: balance;
-}
-
-.room-name span {
-  font-size: 0.86rem;
-  white-space: nowrap;
-}
-
-.room-name:is([data-shows="name"], [data-shows="small"]) span,
-.room-name[data-shows="nothing"] {
-  display: none;
-}
-
-.compact .room-name {
-  font-size: 0.88rem;
-  -webkit-text-stroke-width: 2.4px;
-}
-
-.compact .room-name span {
-  font-size: 0.76rem;
-}
-
-.room-name[data-shows="small"] {
-  font-size: 0.76rem;
-}
-
-.crosshair {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  pointer-events: none;
-  background:
-    linear-gradient(#fff, #fff) center / 2px 14px no-repeat,
-    linear-gradient(#fff, #fff) center / 14px 2px no-repeat;
-  filter: drop-shadow(0 0 1px #000);
-}
-
-/* "Press E to open the door": under the crosshair while a door is within reach */
-.door-hint {
-  position: absolute;
-  left: 50%;
-  top: calc(50% + 28px);
-  transform: translateX(-50%);
-  padding: 6px 12px;
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--ink);
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.door-hint kbd {
-  display: inline-block;
-  min-width: 1.5em;
-  padding: 0 6px;
-  margin: 0 2px;
-  border: 1px solid var(--walk);
-  border-radius: var(--radius);
-  color: var(--walk);
-  font: inherit;
-  font-weight: 700;
-  text-align: center;
-}
-
-.hud,
-.panel {
-  background: var(--panel);
-  color: var(--panel-text);
-  border: 1px solid var(--panel-border);
-  border-top: 2px solid var(--walk);
-  border-radius: var(--radius);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 24px rgba(3, 16, 32, 0.35);
-}
-
-.hud {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  max-width: min(420px, calc(100% - 24px));
-  padding: 12px 14px;
-  font-size: 13px;
-  line-height: 1.45;
-  display: grid;
-  gap: 7px;
-}
-
-/* PICO OS 6 web app (WebSpatial): the HUD is lifted off the page as its own translucent glass panel, in front of
-   the 3D view. These custom properties are ignored by ordinary browsers. */
-html.is-spatial .hud {
-  --xr-back: 60px;
-  --xr-background-material: translucent;
-  background: rgba(9, 38, 72, 0.78);
-}
-
-.hud > strong {
-  font-size: 0.95rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-}
-
-.hud-help {
-  color: var(--ink-soft);
-}
-
-.hud-links {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.hud a,
-.panel a,
-.hud button.link,
-.panel button.link {
-  color: var(--walk);
-}
-
-.hud button,
-.panel button {
-  background: transparent;
-  border-color: var(--line-faint);
-  color: inherit;
-  font-size: 0.68rem;
-  padding: 5px 10px;
-}
-
-.hud button:hover:not(:disabled),
-.panel button:hover:not(:disabled) {
-  border-color: var(--ink);
-}
-
-.panel button.primary {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--blueprint-deep);
-}
-
-.panel button.primary:hover:not(:disabled) {
-  background: var(--walk);
-  border-color: var(--walk);
-}
-
-.panel button.link,
-.hud button.link {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: inherit;
-}
-
-.overlays {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  width: min(340px, calc(100% - 24px));
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  pointer-events: none;
-}
-
-.overlays > * {
-  pointer-events: auto;
-}
-
-.panel {
-  padding: 12px 14px;
-  font-size: 13px;
-  display: grid;
-  gap: 9px;
-}
-
-.panel .muted,
-.panel .hint {
-  color: var(--ink-soft);
-}
-
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--line-faint);
-}
-
-.panel-head h3 {
-  margin: 0;
-}
-
-.panel .label {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.field {
-  display: grid;
-  gap: 4px;
-}
-
-.selection {
-  display: grid;
-  gap: 6px;
-  padding: 9px;
-  border-radius: var(--radius);
-  background: rgba(255, 207, 74, 0.1);
-  border: 1px dashed rgba(255, 207, 74, 0.65);
-}
-
-.selection p {
-  margin: 0;
-}
-
-.chat-log {
-  max-height: 200px;
-  overflow-y: auto;
-  display: grid;
-  gap: 6px;
-  align-content: start;
-}
-
-.msg {
-  margin: 0;
-  padding: 6px 9px;
-  border-radius: var(--radius);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.msg.user {
-  background: rgba(255, 207, 74, 0.16);
-  border-right: 2px solid var(--walk);
-  justify-self: end;
-}
-
-.msg.assistant {
-  background: rgba(238, 245, 255, 0.07);
-  border-left: 2px solid var(--line-faint);
-}
-
-.msg.working {
-  opacity: 0.7;
-  font-style: italic;
-}
-
-.msg.error {
-  background: rgba(255, 138, 122, 0.16);
-  border-left: 2px solid var(--redline);
-}
-
-.chat-form {
-  display: flex;
-  gap: 6px;
-}
-
-.chat-form input {
-  padding: 6px 9px;
-  background: rgba(4, 24, 48, 0.6);
-  color: var(--ink);
-}
-
-.warnings {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  max-height: 140px;
-  overflow-y: auto;
-}
-
-/* Touch screens: how to move, over the view until the first drag. */
-.touch-hint {
-  position: absolute;
-  left: 50%;
-  bottom: var(--hint-bottom, 84px);
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: min(320px, calc(100% - 32px));
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius);
-  background: var(--panel);
-  font-size: 0.95rem;
-  line-height: 1.4;
-  text-align: center;
-  pointer-events: none;
-}
-
-.door-button {
-  min-height: 44px;
-  border-color: var(--walk);
-  pointer-events: auto;
-}
-
-/* Phones (COMPACT in viewer/useMediaQuery.ts): a short bar on top, the panels in a bottom sheet. */
-.compact .hud {
-  right: 12px;
-  max-width: none;
-  max-height: calc(100% - 24px);
-  overflow-y: auto;
-}
-
-.compact .hud > strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.compact .hud button:not(.link),
-.compact .hud select,
-.compact .panel button:not(.link),
-.sheet-open,
-.sheet-close {
-  min-height: 44px;
-}
-
-.compact .overlays {
-  top: auto;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: auto;
-  max-height: 46%;
-  gap: 0;
-  background: var(--panel);
-  border-top: 2px solid var(--walk);
-  pointer-events: auto;
-}
-
-.compact .overlays .panel {
-  flex: none;
-  border-width: 0 0 1px;
-  background: none;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-/* 16px: iOS zooms the page into smaller fields. */
-.compact .chat-form input {
-  font-size: 16px;
-}
-
-.sheet-open {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
-}
-
-.sheet-close {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  flex: none;
-  border-width: 0 0 1px;
-  background: var(--sheet);
-}
-
 /* ---- Responsive -------------------------------------------------------------------------- */
 
 @media (max-width: 880px) {
@@ -1354,102 +974,4 @@ html.is-spatial .hud {
   to {
     visibility: hidden;
   }
-}
-
-/* Walker height (eye level) picker in the viewer HUD. */
-.height-picker {
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.hud select {
-  background: transparent;
-  border: 1px solid var(--line-faint);
-  border-radius: 4px;
-  color: inherit;
-  font: inherit;
-  font-size: 0.68rem;
-  padding: 4px 6px;
-}
-
-.hud select option {
-  color: #111;
-}
-
-.hud label.tick {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.compact .hud label.tick {
-  min-height: 44px;
-}
-
-.hud label.tick input {
-  width: auto;
-  accent-color: var(--walk);
-}
-
-.hud input[type="range"] {
-  vertical-align: middle;
-  width: 120px;
-}
-
-.height-picker label {
-  align-items: center;
-  display: flex;
-  gap: 6px;
-  margin: 0;
-}
-
-/* Length, width and height of every room, under the viewer's settings. */
-.room-sizes {
-  max-height: min(260px, 34vh);
-  overflow-y: auto;
-}
-
-.compact .room-sizes {
-  max-height: none; /* the menu itself scrolls */
-}
-
-.room-sizes table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.room-sizes th,
-.room-sizes td {
-  padding: 4px 8px 4px 0;
-  border-bottom: 1px solid var(--line-faint);
-  font-weight: 400;
-  text-align: left;
-  vertical-align: top;
-}
-
-.room-sizes thead th {
-  color: var(--ink-soft);
-}
-
-.room-sizes td {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.room-sizes thead th:not(:first-child) {
-  text-align: right;
-}
-
-.room-sizes small {
-  display: block;
-  color: var(--ink-soft);
-  font-size: 12px;
-}
-
-.room-sizes p {
-  margin: 8px 0 0;
-  color: var(--ink-soft);
 }

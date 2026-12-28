@@ -31,47 +31,11 @@
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  display: grid;
-  gap: 8px;
-  width: 316px;
+  width: 356px;
   max-width: calc(100vw - 20px);
   padding: 14px 16px 16px;
   background: rgba(11, 50, 96, 0.96);
   border: 1px solid var(--line-faint);
-}
-
-.materials label {
-  display: grid;
-  grid-template-columns: 1fr 172px;
-  align-items: center;
-  gap: 4px 10px;
-}
-
-.materials select {
-  padding: 6px 8px;
-  background: transparent;
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-size: 0.94rem;
-}
-
-.materials option {
-  background: var(--sheet);
-  color: var(--ink);
-}
-
-.materials .room-height output {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.materials input[type="range"] {
-  grid-column: 1 / -1;
-  width: 100%;
-  margin: 0;
-  accent-color: var(--ink);
 }
 
 /* ---- The bench: what is in hand, and the template ------------------------------------------- */

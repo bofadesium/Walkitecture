@@ -527,7 +527,7 @@ async function lastLife() {
     await press(page, "Start drawing");
     await press(page, "Hand it in");
     await waitFor(page, ".life-lost", "That was your last life. This career ends with $3,928.", "career: no lives left");
-    check(!(await page.$(".job-sheet .play-go")), "career: it goes on without lives");
+    check(!(await page.$(".job-sheet .primary")), "career: it goes on without lives");
     await sleep(600);
     await shot("career-over");
     await press(page, "Easy");

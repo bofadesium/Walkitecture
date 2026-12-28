@@ -4,11 +4,13 @@
 //   npm run e2e:layout -- <baseUrl>              e.g. npm run e2e:layout -- http://localhost:5173
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
-// Checks: the public sample opens on a view with furniture in it; seen from above, no panel covers the plan; on a
-// phone the view stays clear until the menu or the sheet is opened, touch instructions show until the first drag, a drag
-// walks and turns, and a tap selects; room sizes show in the rooms and in the list, and switch between meters and feet; Log in shows at every phone width.
+// Checks: the public sample opens on a view with furniture in it; seen from above, no panel covers the plan; the keys show
+// until someone has walked; on a phone the view stays clear until a menu or the sheet is opened, touch instructions show
+// until the first drag, a drag walks and turns, and a tap selects; room sizes show in the rooms and in the list, and switch
+// between meters and feet; Log in shows at every phone width.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { openDrawer } from "./panel.mjs";
 
 const [base] = process.argv.slice(2);
 if (!base) {
@@ -66,8 +68,9 @@ async function open(path, width, height, { phone = false, signedIn = false } = {
   return { page, shot, close: () => context.close() };
 }
 
+/** Clicks a button by its label (a key may be written after it). */
 const click = async (page, label) => {
-  const handle = await page.waitForSelector(`::-p-xpath(//button[normalize-space(.)="${label}"])`, { timeout: 10000 });
+  const handle = await page.waitForSelector(`::-p-xpath(//button[starts-with(normalize-space(.), "${label}")])`, { timeout: 10000 });
   await handle.evaluate((button) => button.click());
   await sleep(700);
 };
@@ -139,18 +142,29 @@ async function sample() {
   check(seen >= 3, `sample opens on ${seen} pieces of furniture`);
   log(`sample opens on ${seen} pieces of furniture`);
   await shot("layout-sample");
-  await click(page, "Top-down view (T)");
+
+  // The keys show until someone has walked; then only how to look around again
+  const howTo = () => page.$eval(".how-to", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => null);
+  check(/W A S D Walk/.test(await howTo()), `the keys don't show at first: ${await howTo()}`);
+  await page.keyboard.down("w"); // without a click on the view first
+  const taught = await page.waitForFunction(() => !document.querySelector(".how-to .wasd"), { timeout: 20000 }).then(() => true, () => false);
+  await page.keyboard.up("w");
+  check(taught && (await howTo()) === "Click the view to look around", `after walking: ${await howTo()}`);
+
+  await click(page, "From above");
   await planIsClear(page, "sample from above");
   await shot("layout-sample-top");
+  await openDrawer(page, "Materials");
+  await planIsClear(page, "sample from above, materials open");
   await close();
 }
 
 async function desktopEditor() {
   const { page, shot, close } = await open("/plans/p1", 1440, 900, { signedIn: true });
-  await click(page, "Top-down view (T)");
+  await click(page, "From above");
   await planIsClear(page, "desktop editor from above");
   await shot("layout-editor-top");
-  await click(page, "Hide panels");
+  await click(page, "Edit"); // puts the panels away
   await planIsClear(page, "desktop editor, panels hidden");
   await page.setViewport({ width: 1100, height: 700 });
   await sleep(1000);
@@ -165,23 +179,31 @@ const labels = (page) =>
     return window.__viewer.scene.meshes.filter((m) => m.metadata?.kind === "room_label" && m.isEnabled()).map((m) => m.metadata.lines.join(" | "));
   });
 
+/** The names and sizes written on the plan seen from above. */
+const written = (page) =>
+  page.$$eval(".room-names:not([hidden]) .room-name", (names) => names.filter((name) => name.checkVisibility()).map((name) => name.innerText.split("\n").join(" | ")));
+
 async function roomSizes() {
   const { page, shot, close } = await open("/plans/p1", 1440, 900, { signedIn: true });
+  const unitsOf = (units) => `.hud input[name="units"][value="${units}"]`;
   const pick = async (units) => {
-    await page.select('select[aria-label="Units"]', units);
+    await page.click(unitsOf(units));
     await sleep(500);
   };
+  await openDrawer(page, "Sizes");
   const same = (seen, wanted, what) => check(JSON.stringify(seen) === JSON.stringify(wanted), `${what}: ${JSON.stringify(seen)}`);
   const metric = ["Living Room | 7.85 × 5.85 m", "Bedroom 1 | 3.85 × 3.85 m", "Bedroom 2 | 3.85 × 3.85 m"].map((l) => `${l} | Height 3.05 m (assumed)`);
-  const feet = ["Living Room | 25′ 9″ × 19′ 2″", "Bedroom 1 | 12′ 8″ × 12′ 8″", "Bedroom 2 | 12′ 8″ × 12′ 8″"].map((l) => `${l} | Height 10′ 0″ (assumed)`);
+  const feetFromAbove = ["Living Room | 25′ 9″ × 19′ 2″", "Bedroom 1 | 12′ 8″ × 12′ 8″", "Bedroom 2 | 12′ 8″ × 12′ 8″"];
+  const feet = feetFromAbove.map((l) => `${l} | Height 10′ 0″ (assumed)`);
   await pick("metric");
   same(await labels(page), metric, "labels while walking, metric");
   await pick("imperial");
   same(await labels(page), feet, "labels while walking, imperial");
-  await click(page, "Top-down view (T)");
-  same(await labels(page), feet, "labels from above");
+  await click(page, "From above");
+  await sleep(500);
+  same(await labels(page), [], "labels hanging in the rooms, seen from above");
+  same(await written(page), feetFromAbove, "names on the plan from above");
 
-  await click(page, "Room sizes");
   const list = () => page.$eval(".room-sizes", (e) => e.innerText.replace(/\s+/g, " "));
   check((await list()).includes("Living Room 25′ 9″ 19′ 2″ 10′ 0″*") && (await list()).includes("Assumed"), `list in feet: ${await list()}`);
   await planIsClear(page, "from above with the list open");
@@ -195,8 +217,8 @@ async function roomSizes() {
   check((await list()).includes("Living Room 7.85 m 5.85 m 3.05 m*"), `list in meters: ${await list()}`);
   check(/3\.05 m/.test(await panel()) && !/[′″]/.test(await panel()), `edit panel in meters: ${await panel()}`);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector('select[aria-label="Units"]');
-  check((await page.$eval('select[aria-label="Units"]', (e) => e.value)) === "metric", "the units were not remembered");
+  await openDrawer(page, "Sizes");
+  check(await page.$eval(unitsOf("metric"), (e) => e.checked), "the units were not remembered");
   log("room sizes in the rooms, the list and the edit panel, in meters and in feet; the choice is remembered");
   await close();
 }
@@ -232,7 +254,7 @@ async function phoneEditor(width, height) {
   check(turned > 0.2, `${at}: dragging right turned ${turned.toFixed(2)} rad`);
   check(!(await page.$(".touch-hint")), `${at}: touch instructions still showing after dragging`);
 
-  await click(page, "Top-down view");
+  await click(page, "From above");
   await planIsClear(page, `${at} from above`);
   await click(page, "Edit this plan");
   await planIsClear(page, `${at} with the sheet open`);
@@ -255,9 +277,9 @@ async function phoneEditor(width, height) {
   check(await page.evaluate(() => document.querySelector(".selection")?.innerText.includes("Window")), `${at}: tapping a window did not open its controls`);
   await shot(`layout-phone-${width}-selected`);
 
-  await click(page, "Menu");
-  check(!(await page.$(".overlays")) && !!(await page.$('select[aria-label="Surroundings"]')), `${at}: the menu did not replace the sheet`);
-  await shot(`layout-phone-${width}-menu`);
+  await openDrawer(page, "Materials");
+  check(!(await page.$(".overlays")) && !!(await page.$('select[aria-label="Surroundings"]')), `${at}: "Materials" did not replace the sheet`);
+  await shot(`layout-phone-${width}-materials`);
   log(`${at}: ${Math.round(clear)} px clear; a drag up walked ${ahead.toFixed(2)} m, sideways turned ${turned.toFixed(2)} rad; a tap selects`);
   await close();
 }

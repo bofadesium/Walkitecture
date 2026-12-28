@@ -1,4 +1,4 @@
-// Test of the walls', floors' and roof's looks (the menus in the viewer's panel). No backend needed (committed fixtures).
+// Test of the walls', floors' and roof's looks (the menus under "Materials"). No backend needed (committed fixtures).
 //
 //   npm run e2e:finishes -- <baseUrl>            e.g. npm run e2e:finishes -- http://localhost:5173
 //
@@ -8,6 +8,7 @@
 // asked to; clicking the roof selects nothing; the L-shaped plan has no roof over its notch; the divider lies where
 // two rooms meet and doesn't stop the walker; an edit that moves an outer wall moves the roof; the menus fit a phone.
 import puppeteer from "puppeteer-core";
+import { openDrawer } from "./panel.mjs";
 
 const [base] = process.argv.slice(2);
 if (!base) {
@@ -36,9 +37,13 @@ page.on("response", (response) => {
 });
 await page.evaluateOnNewDocument(() => localStorage.setItem("walkitecture.e2e", "1"));
 const shot = (name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve());
+const ready = async () => {
+  await page.waitForFunction(() => !!window.__viewer?.spec && window.__viewer.scene.isReady(), { timeout: 60000 });
+  await openDrawer(page, "Materials");
+};
 const open = async (fixture, query = "") => {
   await page.goto(`${base}/viewer?fixture=${fixture}${query}`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => !!window.__viewer?.spec && window.__viewer.scene.isReady(), { timeout: 60000 });
+  await ready();
 };
 const pick = (label, value) => page.select(`select[aria-label="${label}"]`, value);
 const look = () =>
@@ -73,7 +78,7 @@ try {
   }
   await pick("Roof", "flat");
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => !!window.__viewer?.spec && window.__viewer.scene.isReady(), { timeout: 60000 });
+  await ready();
   const kept = await look();
   check(/wood/.test(kept.wall) && /tiles/.test(kept.floor) && kept.pattern === "pattern:leaves" && kept.roofTop < 3.6, `after a reload: ${JSON.stringify(kept)}`);
   check(kept.menus.Walls === "wood" && kept.menus.Roof === "flat" && kept.menus.Floor === "tiles", `menus after a reload: ${JSON.stringify(kept.menus)}`);
@@ -110,7 +115,7 @@ try {
   check(!(await look()).roofShows, "the roof hides the plan from above");
   await page.click('.hud input[type="checkbox"]');
   await sleep(500);
-  check((await look()).roofShows, "Show roof doesn't show it from above");
+  check((await look()).roofShows, `"Show the roof from above" doesn't show it`);
   const under = await page.evaluate(() => {
     const canvas = window.__viewer.engine.getRenderingCanvas();
     const { shift, overhead } = window.__viewer.cameras;
@@ -184,12 +189,12 @@ try {
   // 7. A phone
   await page.setViewport({ width: 360, height: 740, isMobile: true, hasTouch: true });
   await open("call-center-offices", "&view=top");
-  await page.evaluate(() => [...document.querySelectorAll(".hud button")].find((b) => b.textContent === "Menu").click());
-  await sleep(500);
   const menus = await page.evaluate(() =>
     [...document.querySelectorAll(".hud select, .hud label")].map((e) => [e.ariaLabel ?? e.textContent.slice(0, 20), e.getBoundingClientRect().right, e.getBoundingClientRect().height]),
   );
-  check(menus.length >= 14 && menus.every(([, right]) => right <= 360), `menus on a phone: ${JSON.stringify(menus)}`);
+  const heights = await page.$$eval(".hud button, .hud select, .hud-back", (all) => all.map((e) => Math.round(e.getBoundingClientRect().height)));
+  check(menus.length === 11 && menus.every(([, right]) => right <= 360), `menus on a phone: ${JSON.stringify(menus)}`);
+  check(heights.every((height) => height >= 44), `buttons and menus on a phone are ${heights.join(", ")} px high`);
   await shot("finishes-phone");
   log("menus fit a 360 px phone");
 } catch (error) {

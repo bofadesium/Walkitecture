@@ -202,7 +202,7 @@ export class Viewer {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
     const scene = new Scene(this.engine);
     scene.clearColor = SKY;
-    scene.ambientColor = new Color3(0.3, 0.3, 0.3);
+    scene.ambientColor = Color3.White(); // how much of it a material takes: BOUNCED in load/materials.ts
     scene.collisionsEnabled = true;
     scene.gravity = new Vector3(0, GRAVITY, 0);
     this.scene = scene;

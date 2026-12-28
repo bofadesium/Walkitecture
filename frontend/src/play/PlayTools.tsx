@@ -27,7 +27,7 @@ export default function PlayTools({ view, children, leave = "Leave", switches = 
       )}
       {children}
       {switches && !view.xr && (
-        <button type="button" className={walkFirst && !walking ? "play-go" : undefined} onClick={view.toggleMode}>
+        <button type="button" className={walkFirst && !walking ? "primary" : undefined} onClick={view.toggleMode}>
           {walking ? "From above" : "Walk through it"}
           {!view.touch && <kbd>T</kbd>}
         </button>

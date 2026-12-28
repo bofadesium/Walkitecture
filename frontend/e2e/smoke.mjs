@@ -5,6 +5,7 @@
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots,
 //      E2E_USER / E2E_PASSWORD to log in instead of registering a throwaway e2e_* account.
 import puppeteer from "puppeteer-core";
+import { openDrawer } from "./panel.mjs";
 
 const [base, dwgFile] = process.argv.slice(2);
 if (!base) {
@@ -45,6 +46,9 @@ async function clickButton(label) {
 }
 // The viewer is there, with a sky, before the plan is: `spec` says that the plan is in it.
 const waitForScene = () => page.waitForFunction(() => !!window.__viewer?.spec && !!window.__viewer.scene?.meshes?.length, { timeout: 60000 });
+
+/** How many walls the plan has (runs in the page). */
+const countWalls = () => new Set(window.__viewer.spec.meshes.flatMap(({ wallId }) => wallId ?? [])).size;
 
 /** Screen position of the first window (sill or glass) in the current camera. */
 const windowOnScreen = () =>
@@ -103,30 +107,30 @@ try {
   await sleep(1000);
   const target = await windowOnScreen();
   await page.mouse.click(target.x, target.y);
-  await waitText("Window ·", 5000);
-  const before = (await text()).match(/Window · ([\d.]+) m/)[1];
+  await waitText("Window, ", 5000);
+  const before = (await text()).match(/Window, ([\d.]+) m wide/)[1];
   await shot("04-window-selected");
   log(`selected ${target.opening} (${before} m) by clicking it in 3D`);
 
-  // 5. +50% via the edit panel, 6. undo
-  await clickButton("+50%");
+  // 5. 50% wider via the edit panel, 6. undo
+  await clickButton("50% wider");
   await page.waitForFunction(
     (b) => {
-      const m = document.body.innerText.match(/Window · ([\d.]+) m/);
+      const m = document.body.innerText.match(/Window, ([\d.]+) m wide/);
       return m && m[1] !== b;
     },
     { timeout: 15000 },
     before,
   );
-  const after = (await text()).match(/Window · ([\d.]+) m/)[1];
+  const after = (await text()).match(/Window, ([\d.]+) m wide/)[1];
   await shot("05-window-wider");
-  log(`slider edit: ${before} m -> ${after} m`);
+  log(`window made wider: ${before} m -> ${after} m`);
   await clickButton("Undo");
-  await page.waitForFunction((b) => document.body.innerText.includes(`Window · ${b} m`), { timeout: 15000 }, before);
+  await page.waitForFunction((b) => document.body.innerText.includes(`Window, ${b} m wide`), { timeout: 15000 }, before);
   log(`undo restored ${before} m`);
 
   // 6a. Select a wall in 3D, delete it with the Delete key, bring it back with Undo
-  const wallsBefore = Number((await text()).match(/(\d+) walls ·/)[1]);
+  const wallsBefore = await page.evaluate(countWalls);
   const wallTarget = await page.evaluate(() => {
     const scene = window.__viewer.scene;
     const ids = new Set(scene.meshes.filter((m) => m.metadata?.kind === "wall").map((m) => m.metadata.wallId));
@@ -154,13 +158,13 @@ try {
   await page.mouse.click(wallTarget.x, wallTarget.y);
   await page.waitForSelector('::-p-xpath(//button[normalize-space(.)="Delete wall"])', { timeout: 5000 });
   await page.keyboard.press("Delete");
-  await page.waitForFunction((n) => document.body.innerText.includes(`${n} walls ·`), { timeout: 15000 }, wallsBefore - 1);
+  await page.waitForFunction(`(${countWalls})() === ${wallsBefore - 1}`, { timeout: 15000 });
   if (await page.evaluate((id) => window.__viewer.scene.meshes.some((m) => m.metadata?.wallId === id), wallTarget.wall)) {
     throw new Error(`${wallTarget.wall} is still drawn after deleting it`);
   }
   await shot("05a-wall-deleted");
   await clickButton("Undo");
-  await page.waitForFunction((n) => document.body.innerText.includes(`${n} walls ·`), { timeout: 15000 }, wallsBefore);
+  await page.waitForFunction(`(${countWalls})() === ${wallsBefore}`, { timeout: 15000 });
   log(`deleted ${wallTarget.wall} with the Delete key (${wallsBefore} -> ${wallsBefore - 1} walls), undo restored it`);
 
   // 6b. Doors: look at a single door from 1.4 m, the hint appears, E opens it, E closes it
@@ -205,7 +209,7 @@ try {
 
   // 8. Optional: upload a real DWG and walk it
   if (dwgFile) {
-    await page.click(".hud-links a");
+    await page.click(".hud-back");
     await page.waitForSelector(".plan-name", { timeout: 15000 });
     const input = await page.$('input[type="file"]');
     await input.uploadFile(dwgFile);
@@ -262,7 +266,8 @@ try {
     await sleep(1500);
     await shot("08-uploaded-top-down");
     const furniture = await page.evaluate(() => window.__viewer.scene.transformNodes.filter((n) => n.metadata?.kind === "furniture").length);
-    log(`uploaded plan walkable: ${(await text()).match(/\d+ walls · \d+ rooms · \d+ furniture/)?.[0]}, ${furniture} GLB models placed`);
+    const rooms = await page.evaluate(() => window.__viewer.spec.rooms.length);
+    log(`uploaded plan walkable: ${await page.evaluate(countWalls)} walls, ${rooms} rooms, ${furniture} GLB models placed`);
     const checks = await page.$$eval(".msg.assistant", (els) =>
       els.map((e) => e.textContent).find((t) => t.includes("before building the 3D model")),
     );
@@ -270,7 +275,7 @@ try {
   }
 
   // 9. Plan list, log out
-  await page.click(".hud-links a");
+  await page.click(".hud-back");
   await page.waitForSelector(".plan-name", { timeout: 15000 });
   log("plan list:", (await page.$$eval(".plan-name", (els) => els.map((e) => e.textContent))).join(", "));
   await clickButton("Log out");
@@ -278,7 +283,7 @@ try {
   log("logged out");
 
   // 10. Public sample viewer
-  await page.goto(`${base}/viewer?fixture=call-center-offices&view=top`, { waitUntil: "networkidle0" });
+  await page.goto(`${base}/viewer?fixture=call-center-offices&view=top`, { waitUntil: "domcontentloaded" });
   await waitForScene();
   await sleep(2500);
   await shot("09-public-sample");
@@ -289,6 +294,7 @@ try {
     await page.waitForFunction((id) => window.__viewer.surroundings.shown === id, { timeout: 30000 }, id);
   };
   await around("suburban");
+  await openDrawer(page, "Materials");
   await page.select('select[aria-label="Surroundings"]', "rural");
   await around("rural");
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -297,7 +303,7 @@ try {
   log("public sample viewer ok (a suburban street around the plan, Surroundings picker switches to the countryside and remembers it)");
 
   // 11. Every model of the furniture library loads and is placed (backend furniture_catalog.py)
-  await page.goto(`${base}/viewer?fixture=furniture-library&view=top`, { waitUntil: "networkidle0" });
+  await page.goto(`${base}/viewer?fixture=furniture-library&view=top`, { waitUntil: "domcontentloaded" });
   await waitForScene();
   const library = await page.waitForFunction(
     () => {

@@ -14,6 +14,7 @@
 // The onboarding card shows in front of you on entering and goes away once you walk.
 import puppeteer from "puppeteer-core";
 import { modelMissing, wearHeadset } from "./headset.mjs";
+import { openDrawer } from "./panel.mjs";
 
 const [base] = process.argv.slice(2);
 if (!base) {
@@ -320,6 +321,7 @@ try {
   // Height presets: the desktop walker's eyes move to the average man's (1.75 m tall: eyes 1.63 m), feet on the
   // floor; in VR the average woman's eyes (1.613 m: 1.493 m) although the real head is at 1.6 m; H cycles presets
   const walkerY = () => page.evaluate(() => window.__viewer.cameras.walker.position.y);
+  await openDrawer(page, "Sizes");
   await page.select('select[aria-label="Walker height"]', "man");
   await sleep(1500);
   const manEyes = await walkerY();

@@ -32,6 +32,9 @@ const SHELL = {
 } as const;
 export type ShellPart = keyof typeof SHELL;
 
+/** Light that a room throws back at itself, on top of the sun and the sky: without it, ceilings are the darkest thing indoors. */
+const BOUNCED: Record<string, number> = { wall: 0.12, ceiling: 0.46 };
+
 /** Shared materials: one for all walls and one for the floor, in the chosen finish, and one per other kind. */
 export class Materials {
   private readonly cache = new Map<string, StandardMaterial>();
@@ -78,6 +81,7 @@ export class Materials {
       material.alpha = alpha;
       material.backFaceCulling = false;
     }
+    material.ambientColor = Color3.White().scale(BOUNCED[name] ?? 0);
     if (name === "wall") {
       material.metadata = { plaster: material.diffuseColor.clone() };
       material.useLightmapAsShadowmap = true; // the pattern is multiplied with the wall

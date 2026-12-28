@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Building, EditCommand } from "../api/schema";
 import { type OpeningSelection, type Selection, titleCase, wallLength } from "./selection";
 import { formatLength, formatShort, type Units, useUnits } from "../viewer/units";
+import { TOUCH, useMediaQuery } from "../viewer/useMediaQuery";
 
 interface Props {
   model: Building;
@@ -55,8 +56,9 @@ function SelectionEditor({
   onClear(): void;
 }) {
   const units = useUnits();
+  const touch = useMediaQuery(TOUCH);
   if (!selection) {
-    return <p className="muted small">Click or tap a window, door, wall, or piece of furniture to select it.</p>;
+    return <p className="muted">{touch ? "Tap" : "Click"} a window, a wall or a piece of furniture to change it.</p>;
   }
   return (
     <div className="selection">
@@ -64,46 +66,45 @@ function SelectionEditor({
         <strong>{selectionTitle(selection, units)}</strong>
         <span className="spacer" />
         <button className="link" onClick={onClear}>
-          Clear
+          Done
         </button>
       </div>
       {selection.kind === "window" && <WindowEditor selection={selection} busy={busy} onEdit={onEdit} />}
       {selection.kind === "door" && (
-        <p className="muted small">
-          {formatLength(selection.opening.width, units)} wide · {formatLength(selection.opening.height, units)} high. Door sizes are
-          fixed in this version.
+        <p className="muted">
+          {formatLength(selection.opening.width, units)} wide and {formatLength(selection.opening.height, units)} high. A door's size
+          can't be changed yet.
         </p>
       )}
       {selection.kind === "wall" && (
         <>
-          <p className="muted small">
-            {formatLength(wallLength(selection.wall), units)} long · {formatShort(selection.wall.thickness, units)} thick ·{" "}
-            {selection.wall.openings?.length ?? 0} openings
+          <p className="muted">
+            {formatLength(wallLength(selection.wall), units)} long and {formatShort(selection.wall.thickness, units)} thick
           </p>
+          <span className="label">Move it by {formatShort(WALL_STEP[units], units)}</span>
           <div className="row">
             <button
               disabled={busy}
               onClick={() => onEdit({ operation: "move_selected_wall", targetId: selection.id, parameters: { offset: -WALL_STEP[units] } })}
             >
-              Shift −{formatShort(WALL_STEP[units], units)}
+              One way
             </button>
             <button
               disabled={busy}
               onClick={() => onEdit({ operation: "move_selected_wall", targetId: selection.id, parameters: { offset: WALL_STEP[units] } })}
             >
-              Shift +{formatShort(WALL_STEP[units], units)}
+              The other way
             </button>
           </div>
-          <p className="hint">Only free-standing walls can move; connected walls are rejected to keep rooms intact.</p>
+          <p className="hint">Only a wall that touches no other wall can move.</p>
           <DeleteButton busy={busy} label="Delete wall" onDelete={() => onEdit(deleteCommand(selection)!)} />
         </>
       )}
       {selection.kind === "furniture" && (
         <>
-          <p className="muted small">
-            {titleCase(selection.furniture.category)} · {formatLength(selection.furniture.width, units)} ×{" "}
-            {formatLength(selection.furniture.depth, units)}
-            {selection.furniture.sourceBlock ? ` · from block “${selection.furniture.sourceBlock}”` : ""}
+          <p className="muted">
+            {formatLength(selection.furniture.width, units)} × {formatLength(selection.furniture.depth, units)}
+            {selection.furniture.sourceBlock ? `, called “${selection.furniture.sourceBlock}” in the drawing` : ""}
           </p>
           <DeleteButton busy={busy} label={`Delete ${selection.furniture.category}`} onDelete={() => onEdit(deleteCommand(selection)!)} />
         </>
@@ -122,10 +123,10 @@ export function deleteCommand(selection: Selection | null): EditCommand | null {
 function DeleteButton({ busy, label, onDelete }: { busy: boolean; label: string; onDelete(): void }) {
   return (
     <div className="row">
-      <button className="danger" disabled={busy} onClick={onDelete} title="Delete (or Backspace). Undo brings it back.">
+      <button className="danger" disabled={busy} onClick={onDelete} title="Or press Delete">
         {label}
       </button>
-      <span className="hint">or press Delete · Undo restores it</span>
+      <span className="hint">Undo brings it back.</span>
     </div>
   );
 }
@@ -173,17 +174,17 @@ function WindowEditor({
       </label>
       <div className="row">
         <button disabled={busy} onClick={() => factor(0.75)}>
-          −25%
+          25% narrower
         </button>
         <button disabled={busy} onClick={() => factor(1.25)}>
-          +25%
+          25% wider
         </button>
         <button disabled={busy} onClick={() => factor(1.5)}>
-          +50%
+          50% wider
         </button>
       </div>
-      <p className="muted small">
-        Sill {formatLength(selection.opening.sillHeight ?? 0, units)} · height {formatLength(selection.opening.height, units)}
+      <p className="muted">
+        {formatLength(selection.opening.height, units)} high, {formatLength(selection.opening.sillHeight ?? 0, units)} above the floor
       </p>
     </>
   );
@@ -222,7 +223,7 @@ function CeilingEditor({ model, busy, onEdit }: { model: Building; busy: boolean
 function selectionTitle(selection: Selection, units: Units): string {
   switch (selection.kind) {
     case "window":
-      return `Window · ${formatLength(selection.opening.width, units)}`;
+      return `Window, ${formatLength(selection.opening.width, units)} wide`;
     case "door":
       return "Door";
     case "wall":

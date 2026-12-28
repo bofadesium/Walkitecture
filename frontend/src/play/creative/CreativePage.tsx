@@ -405,7 +405,7 @@ function InHand({ hands, touch, units, news, tip }: { hands: Hands; touch: boole
         </button>
       )}
       {touch && !drawing && (
-        <button type="button" className="play-go" onClick={() => hands.putDown()}>
+        <button type="button" className="primary" onClick={() => hands.putDown()}>
           Put here
         </button>
       )}

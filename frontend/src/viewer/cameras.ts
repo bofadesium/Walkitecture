@@ -1,6 +1,7 @@
 import { ArcRotateCamera, type Observer, type Scene, UniversalCamera, Vector3 } from "@babylonjs/core";
 import { eyeHeightOf } from "./height";
 import type { BabylonSceneSpec, StartView } from "./types";
+import { isTyping } from "./typing";
 import { CALM } from "./useMediaQuery";
 
 export type ViewMode = "first-person" | "top-down";
@@ -20,6 +21,7 @@ const BODY_RADIUS = 0.3; // m
 const DEFAULT_BODY_HEIGHT = 6 * 0.3048; // 6 ft, for specs that predate `bodyHeight`
 const WALK_SPEED = 0.27; // Babylon units per frame (about 3x the original 0.09)
 const TOUCH_TURN = 20000; // lower is faster: a finger held 100 px to the side turns about 45° a second (Babylon's 200000: 4°)
+const FRAME = { usual: 1000 / 60, longest: 100 }; // ms
 const SPRINT_FACTOR = 2.5; // while Shift is held
 const STRAIGHTEN = 350; // ms
 /** Up to here the view from above counts as straight (radians, m). */
@@ -59,6 +61,7 @@ export class Cameras {
 
   private readonly onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Shift") this.setSprint(true);
+    this.walkFrom(event);
   };
   private readonly onKeyUp = (event: KeyboardEvent) => {
     if (event.key === "Shift") this.setSprint(false);
@@ -95,6 +98,8 @@ export class Cameras {
     scene.onBeforeRenderObservable.add(() => {
       const distance = Math.max(overhead.radius - (this.size?.height ?? 0), 0);
       overhead.targetScreenOffset.set(this.shift.x * distance, this.shift.y * distance);
+      // A finger turns the walker a little every frame: more of it when frames take longer, or slow phones would hardly turn.
+      walker.touchAngularSensibility = (TOUCH_TURN * FRAME.usual) / Math.min(scene.getEngine().getDeltaTime() || FRAME.usual, FRAME.longest);
     });
 
     scene.activeCamera = walker;
@@ -102,6 +107,16 @@ export class Cameras {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
+  }
+
+  /** The camera only hears the keys while the view has the focus: gives it the focus when someone starts to walk elsewhere on the page. */
+  private walkFrom({ code, key, keyCode, target }: KeyboardEvent): void {
+    const isArrow = code.startsWith("Arrow");
+    if (this.mode !== "first-person" || target === this.canvas || !Object.values(WASD).some((keys) => keys.includes(keyCode))) return;
+    // Arrows also move sliders and scroll lists.
+    if (isArrow ? target !== document.body && !(target as Element).matches("button, a") : isTyping(target)) return;
+    this.canvas.focus({ preventScroll: true });
+    this.canvas.dispatchEvent(new KeyboardEvent("keydown", { code, key, keyCode }));
   }
 
   /** Spawn point, body size, and overhead framing from the scene spec. */

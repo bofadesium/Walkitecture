@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { inUnits, useUnits } from "../viewer/units";
+import { plainWords } from "./plainWords";
 
 export interface ChatMessage {
   id: number;
@@ -11,7 +12,6 @@ interface Props {
   messages: ChatMessage[];
   busy: boolean;
   selectionLabel: string | null;
-  aiMode: "openai" | "rules" | null;
   onSend(text: string): void;
 }
 
@@ -21,9 +21,8 @@ const EXAMPLES = {
 };
 
 /** Natural-language edits (POST /api/interpret-edit) plus the activity log of every change. */
-export default function ChatBox({ messages, busy, selectionLabel, aiMode, onSend }: Props) {
+export default function ChatBox({ messages, busy, selectionLabel, onSend }: Props) {
   const units = useUnits();
-  const examples = EXAMPLES[units];
   const [text, setText] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -43,30 +42,31 @@ export default function ChatBox({ messages, busy, selectionLabel, aiMode, onSend
     <section className="panel chat">
       <header className="panel-head">
         <h3>Ask for a change</h3>
-        {aiMode && <span className={`badge ${aiMode}`}>{aiMode === "openai" ? "AI" : "rules"}</span>}
       </header>
       <div className="chat-log" ref={listRef} aria-live="polite">
         {messages.length === 0 && (
-          <p className="muted small">
-            Try: {examples.map((e, i) => (
-              <button key={e} className="link" onClick={() => setText(e)}>
-                “{e}”{i < examples.length - 1 ? "," : ""}
-              </button>
+          <ul className="chat-examples">
+            {EXAMPLES[units].map((example) => (
+              <li key={example}>
+                <button className="link" onClick={() => setText(example)}>
+                  {example}
+                </button>
+              </li>
             ))}
-          </p>
+          </ul>
         )}
         {messages.map((m) => (
           <p key={m.id} className={`msg ${m.role}`}>
-            {m.role === "user" ? m.text : inUnits(m.text, units)}
+            {m.role === "user" ? m.text : inUnits(plainWords(m.text), units)}
           </p>
         ))}
-        {busy && <p className="msg assistant working">Working… AI requests can take up to a minute.</p>}
+        {busy && <p className="msg assistant working">Working on it. This can take up to a minute.</p>}
       </div>
       <form onSubmit={submit} className="chat-form">
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={selectionLabel ? `About the selected ${selectionLabel.toLowerCase()}…` : "Describe a change…"}
+          placeholder={selectionLabel ? `What about the ${selectionLabel}?` : "Describe a change"}
           aria-label="Describe a change"
           maxLength={500}
         />

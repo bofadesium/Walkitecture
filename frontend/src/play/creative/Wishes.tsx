@@ -46,7 +46,7 @@ export default function Wishes({ client, level, findings, onHandIn, onReset }: P
         })}
       </ul>
       <div className="row">
-        <button type="button" className="play-go" onClick={onHandIn}>
+        <button type="button" className="primary" onClick={onHandIn}>
           Hand it in
         </button>
         <button type="button" onClick={onReset}>

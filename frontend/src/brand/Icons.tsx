@@ -10,6 +10,12 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+export const BackIcon = () => (
+  <Icon>
+    <path d="M11 3.5L5.5 9L11 14.5" />
+  </Icon>
+);
+
 export const UndoIcon = () => (
   <Icon>
     <path d="M6.5 3L2.5 7l4 4M3 7h7.2a4.4 4.4 0 0 1 0 8.8H6" />

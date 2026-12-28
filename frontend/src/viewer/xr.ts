@@ -19,8 +19,10 @@ import {
 import { eyeHeightOf } from "./height";
 import { lettered, lettering } from "./lettering";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
+import { isTyping } from "./typing";
 import { type Board, XrBoard } from "./xrBoard";
 import { ComfortVignette, TabletopStand } from "./xrComfort";
+import { type Guide, STICKS } from "./xrGuide";
 
 /**
  * Headset support (PICO 4 / 4 Ultra / Neo3 in the PICO Browser, and any other WebXR headset such as a Quest):
@@ -104,7 +106,7 @@ const GUIDE_WIDTH = 0.8;
 const GUIDE_HEIGHT = 0.5;
 /** Its text, in pixels of a card of 1024 × 640: the controls stand in one column, what they do in another. */
 const CARD = { margin: 56, top: 146, gap: 65, column: 392 };
-type Guide = "start" | "table" | "life size";
+type Card = "start" | "table" | "life size";
 const STICK_CLICK = 3;
 
 export async function detectXrSupport(): Promise<XrSupport> {
@@ -321,8 +323,7 @@ export class XrSession {
    * doors as on the desktop (the viewer's own key).
    */
   private keyDown(event: KeyboardEvent): void {
-    const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+    if (isTyping(event.target)) return;
     this.keys.add(event.code);
     if (event.repeat) return;
     if (event.code === "ArrowLeft") this.snapTurn(-1);
@@ -421,7 +422,7 @@ export class XrSession {
   }
 
   /** What the card says: a title, and what each control does. */
-  private guideOf(kind: Guide): { title: string; controls: [string, string][] } {
+  private guideOf(kind: Card): { title: string; controls: Guide } {
     if (kind === "table") {
       return {
         title: "The plan as a model",
@@ -433,22 +434,11 @@ export class XrSession {
       };
     }
     if (kind === "life size") return { title: "Life size again", controls: [["A or X", "the model on the table"]] };
-    return {
-      title: this.status?.mode === "mr" ? "The plan in your room" : "Walk the plan",
-      controls: [
-        ["Left stick", "walk where you look (grip: run)"],
-        ["Right stick", "turn"],
-        ["Trigger or pinch", "open or close a door"],
-        ["A or X", "see the plan as a model on a table"],
-        ["B or Y", "leave"],
-        ["Click left stick", "dark edges while walking, on or off"],
-        ["Click right stick", "meters or feet"],
-      ],
-    };
+    return { title: this.status?.mode === "mr" ? "The plan in your room" : "Walk the plan", controls: STICKS };
   }
 
   /** Puts the onboarding card in front of you, at eye level, for `ms`. */
-  private showGuide(kind: Guide, ms: number): void {
+  private showGuide(kind: Card, ms: number): void {
     const camera = this.camera;
     if (!camera || !this.helper) return;
     const scene = this.host.scene;

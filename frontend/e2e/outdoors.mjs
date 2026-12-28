@@ -11,6 +11,7 @@
 // by a tree; everything is hidden from above; an edited outer wall moves the fence.
 import { readdirSync, readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { openDrawer } from "./panel.mjs";
 
 const [base] = process.argv.slice(2);
 if (!base) {
@@ -148,6 +149,7 @@ try {
   // 1. The first setting, the picker, and what it remembers
   await page.goto(`${base}/viewer?fixture=call-center-offices`, { waitUntil: "domcontentloaded" });
   await shown("suburban");
+  await openDrawer(page, "Materials");
   await page.select('select[aria-label="Surroundings"]', "rural");
   await shown("rural");
   await page.reload({ waitUntil: "domcontentloaded" });

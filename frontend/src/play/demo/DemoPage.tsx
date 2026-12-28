@@ -261,12 +261,12 @@ export default function DemoPage() {
           </p>
           <div className="row demo-controls">
             {phase === "own" ? (
-              <button type="button" className="play-go" onClick={() => void goOn()}>
+              <button type="button" className="primary" onClick={() => void goOn()}>
                 Go on with the tour
               </button>
             ) : (
               <>
-                <button type="button" className={paused ? "play-go" : ""} onClick={() => setPaused(!paused)}>
+                <button type="button" className={paused ? "primary" : ""} onClick={() => setPaused(!paused)}>
                   {paused ? "Play" : "Pause"} {!view.touch && <kbd>Space</kbd>}
                 </button>
                 <button type="button" onClick={walk}>

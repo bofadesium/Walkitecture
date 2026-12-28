@@ -33,6 +33,7 @@ const NEAR_NAME = 0.9; // m from where the drawing has it: names in one space wi
 
 /** Where the rooms' names go on the plan seen from above: on free floor, so that the furniture and the doors stay visible. */
 export class NameSpots {
+  private readonly rooms: readonly RoomSize[];
   private readonly floor: FloorGrid;
   private readonly walls: Uint8Array;
   private readonly furniture: Uint8Array;
@@ -41,10 +42,8 @@ export class NameSpots {
   private readonly owner: Uint8Array;
   private readonly wallHeight: number;
 
-  constructor(
-    private readonly rooms: readonly RoomSize[],
-    spec: Spec,
-  ) {
+  constructor(rooms: readonly RoomSize[], spec: Spec) {
+    this.rooms = rooms;
     const strips = wallStrips(spec);
     const grid = new FloorGrid(strips, spec.bounds, CELL);
     this.floor = grid;
@@ -93,17 +92,13 @@ export class NameSpots {
 
 /** The plan as it is seen, in squares: which room each one shows, and how bad it is to write over it. */
 class Picture {
+  private readonly sight: Sight;
+  private readonly size: number;
   private readonly areas = new Map<string, { c0: number; r0: number; columns: number; rows: number; cost: Float64Array }>();
 
-  constructor(
-    rooms: readonly RoomSize[],
-    private readonly sight: Sight,
-    private readonly size: number,
-    private readonly columns: number,
-    rows: number,
-    owner: Uint8Array,
-    bad: Float32Array,
-  ) {
+  constructor(rooms: readonly RoomSize[], sight: Sight, size: number, columns: number, rows: number, owner: Uint8Array, bad: Float32Array) {
+    this.sight = sight;
+    this.size = size;
     const boxes = rooms.map(() => [Infinity, Infinity, -1, -1]);
     owner.forEach((room, square) => {
       if (!room) return;
@@ -121,7 +116,7 @@ class Picture {
       const cost = new Float64Array((w + 1) * (h + 1));
       for (let r = 0; r < h; r++) {
         for (let c = 0; c < w; c++) {
-          const square = (r0 + r) * this.columns + c0 + c;
+          const square = (r0 + r) * columns + c0 + c;
           const here = owner[square] === i + 1 ? bad[square] : bad[square] || BAD.elsewhere;
           const at = (r + 1) * (w + 1) + c + 1;
           cost[at] = here + cost[at - 1] + cost[at - w - 1] - cost[at - w - 2];

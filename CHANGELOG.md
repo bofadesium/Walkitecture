@@ -2,6 +2,26 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — A 3D viewer that is easier to use, with clean rooms
+
+- **The viewer's panel is short.** One button switches between walking and the view from above. **Materials** has the walls,
+  floors, roof and surroundings, **Sizes** has meters or feet, your height and the size of every room, and only one of them is
+  open at a time. It was a column of ten menus before.
+- **The walking keys are drawn as they lie on the keyboard,** until you have walked a few steps. They work at once now: before,
+  nothing happened until you clicked the view, and they went dead after a choice in the panel.
+- **Clean walls.** The plaster looked like stained concrete under a brown ceiling. It is evenly white now, the light reaches the
+  ceiling, and doors are oak.
+- **The signs in the rooms are readable.** Their colors came out almost black. On the model on the table, in a headset, they
+  leave out the height, which is the same for all rooms.
+- **On slow phones, a finger turns you as fast as on quick ones.** Seen from above, the button at the bottom no longer covers
+  the plan, and neither does a hint.
+- **Plainer words when you change a plan:** "50% wider" instead of "+50%", and "Window: width 1.50 m to 2.25 m." instead of
+  "Window window_1: width 1.50 m -> 2.25 m."
+- How it works: `viewer/Hud.tsx`, `Materials.tsx`, `Sizes.tsx`, `HowTo.tsx` and `viewer.css`; `edit/plainWords.ts`; the light and the
+  plaster in `viewer/load/materials.ts` and `scripts/make_building_images.py`.
+- Tested: 98 unit tests, ESLint and type check. In a browser: the layout and finishes tests, the headset test in a 740 × 300
+  window, and the smoke test with a backend and database, up to the public sample.
+
 ## 2026-12-28 — Doors that open the other way, and a creative mode that is easier to use
 
 - **Seen from above, every door shows how it opens:** its open leaf and the quarter circle it swings through, as on a real

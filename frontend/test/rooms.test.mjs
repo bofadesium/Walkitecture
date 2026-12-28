@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { NameSpots } from "../src/viewer/nameSpots.ts";
 import { measureRooms } from "../src/viewer/roomSizes.ts";
 import { formatLength, formatShort, formatSides, inUnits } from "../src/viewer/units.ts";
 
@@ -115,4 +116,35 @@ test("names sit where there is room for them", () => {
   assert.ok(room.space.x > 5.6 && room.space.z > 3.6 && Math.abs(room.space.around - 3.8) < 0.1, JSON.stringify(room.space));
   const kitchen = measureRooms(plan(BOX, [["Kitchen", 1, 2], ["Dining", 5, 2]]))[0];
   assert.ok(Math.hypot(kitchen.spot[0] - 1, kitchen.spot[1] - 2) <= 1.05, `an open area's names stay apart: ${kitchen.spot}`);
+});
+
+test("seen from above, names lie on the free floor of their own room", () => {
+  const scene = fixture("apartments-140202");
+  const { bounds, furniture } = scene.babylon;
+  const rooms = measureRooms(scene);
+  const PER_METER = 60; // px
+  const [x0, z1] = [bounds.min[0], bounds.max[2]];
+  const toPicture = ([x, z]) => [(x - x0) * PER_METER, (z1 - z) * PER_METER];
+  const toFloor = ([x, y]) => [x0 + x / PER_METER, z1 - y / PER_METER];
+  const [width, height] = toPicture([bounds.max[0], bounds.min[2]]);
+  const straightDown = (x, y) => {
+    const [fx, fz] = toFloor([x, y]);
+    return { from: [fx, 10, fz], along: [0, -1, 0] };
+  };
+  const picture = new NameSpots(rooms, scene.babylon).look({ width, height, line: straightDown });
+  const isOnFurniture = ([x, z]) =>
+    furniture.some(({ footprintCenter: [cx, , cz], footprint: [length, depth], facing: [fx, fz] }) => {
+      const [dx, dz] = [x - cx, z - cz];
+      return Math.abs(dx * fz - dz * fx) < length / 2 - 0.1 && Math.abs(dx * fx + dz * fz) < depth / 2 - 0.1;
+    });
+  assert.ok(furniture.some(({ footprintCenter: [x, , z] }) => isOnFurniture([x, z])));
+  for (const room of rooms.filter(({ repeated }) => !repeated)) {
+    const [w, h] = [80, 18];
+    const spot = picture.find(room.id, w, h, toPicture(room.spot));
+    assert.ok(spot.covers < 0.1, `${room.name} covers ${spot.covers}`);
+    for (const [dx, dy] of [[-w, -h], [w, -h], [w, h], [-w, h], [0, 0]]) {
+      const at = toFloor([spot.at[0] + dx / 2, spot.at[1] + dy / 2]);
+      assert.ok(!isOnFurniture(at), `${room.name} lies on furniture at ${at}`);
+    }
+  }
 });

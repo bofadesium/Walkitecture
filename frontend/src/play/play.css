@@ -2,64 +2,24 @@
    rules of its own: yellow is only ever the walker, the way they went and where they go next; red is only ever the
    reviewer's pen and stamp. Words are written like a person would, in sentence case. */
 
-/* ---- Controls: over the view and on the modes page ---------------------------------------- */
+/* ---- Controls over the view ------------------------------------------------------------------ */
 
-.play button,
-.play .button,
-.modes button,
-.modes .button {
-  padding: 9px 15px;
-  font-size: 0.94rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.play button,
-.play .button {
+.play button:where(:not(.primary)),
+.play .button:where(:not(.primary)) {
   background: rgba(9, 38, 72, 0.86);
   border-color: var(--line-faint);
 }
 
-.play button:hover:not(:disabled),
-.play .button:hover {
+.play button:where(:not(.primary)):hover:not(:disabled),
+.play button[aria-expanded="true"],
+.play .button:where(:not(.primary)):hover {
   background: var(--blueprint);
   border-color: var(--ink);
-}
-
-.play .play-go,
-.modes .play-go {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--blueprint-deep);
-}
-
-.play .play-go kbd {
-  border-color: rgba(10, 43, 82, 0.4);
-  color: inherit;
-}
-
-.play .play-go:hover:not(:disabled),
-.modes .play-go:hover {
-  background: #fff;
-  border-color: #fff;
 }
 
 .play button[aria-pressed="true"] {
   border-color: var(--walk);
   color: var(--walk);
-}
-
-.play kbd {
-  min-width: 1.55em;
-  padding: 0 0.35em;
-  border: 1px solid var(--line-faint);
-  border-radius: 3px;
-  color: var(--ink-soft);
-  font: inherit;
-  font-size: 0.8em;
-  line-height: 1.5;
-  text-align: center;
 }
 
 .xr-error {

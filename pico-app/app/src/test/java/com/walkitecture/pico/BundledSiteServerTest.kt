@@ -14,7 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BundledSiteServerTest {
-    private val site = mapOf("index.html" to "<app>", "assets/a-1.js" to "js", "furniture/bed 1.glb" to "glb")
+    private val site =
+        mapOf("index.html" to "<app>", "assets/a-1.js" to "js", "furniture/bed 1.glb" to "glb", "landing/built.webp" to "webp")
     private var server: BundledSiteServer? = null
 
     @After
@@ -35,6 +36,7 @@ class BundledSiteServerTest {
         assertEquals("js", js.inputStream.reader().readText())
         assertEquals("text/javascript; charset=utf-8", js.contentType)
         assertEquals("model/gltf-binary", open(port, "/furniture/bed%201.glb").contentType)
+        assertEquals("image/webp", open(port, "/landing/built.webp").contentType)
     }
 
     @Test

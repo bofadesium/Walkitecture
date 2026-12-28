@@ -24,19 +24,18 @@ import { type Client, clientById } from "./clients";
 import ClientSheet, { type Checked } from "./ClientSheet";
 import "./creative.css";
 import { changedIds, withCeiling } from "./edit";
-import { begin, change, type History, redo, undo } from "./history";
+import { begin, change, redo, undo } from "./history";
 import Materials from "./Materials";
-import { type Build, loadBuild, saveBuild } from "./saved";
 import { useSkills } from "./skills";
 import Starts from "./Starts";
 import Stencil, { cutsOf } from "./Stencil";
 import { type Hands, useHands } from "./useHands";
+import { useSaved } from "./useSaved";
 import Wishes from "./Wishes";
 
 const STEP = { metric: 0.25, imperial: 0.3048 }; // m: the grid for walls, 25 cm or a foot
 const LENS = 0.36; // radians: from above through a long lens, walls hide less of what stands beside them
 const NAMES_AFTER = 60; // ms: naming the rooms takes a moment, so it waits until something is put down
-const SAVE_AFTER = 400; // ms
 const NEWS = 6000; // ms that a room's new name is announced
 
 /** A plan the view shows, with its rooms measured and named. */
@@ -58,10 +57,7 @@ export default function CreativePage() {
 function Bench({ client }: { client?: Client }) {
   const [query, setQuery] = useSearchParams();
   const from = startById(client ? client.start : query.get("from"));
-  const [builds, setBuilds] = useState<History<Build> | null>(() => {
-    const saved = loadBuild(client?.id);
-    return saved && begin(saved);
-  });
+  const [builds, setBuilds] = useSaved(client?.id);
   const [choosing, setChoosing] = useState(false);
   // Paid work begins and ends on the client's sheet.
   const career = useCareer();
@@ -121,12 +117,6 @@ function Bench({ client }: { client?: Client }) {
     return load(from, client ? undefined : () => setQuery({}, { replace: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
   }, [from]);
-
-  useEffect(() => {
-    if (!now) return;
-    const timer = window.setTimeout(() => saveBuild(now, client?.id), SAVE_AFTER);
-    return () => window.clearTimeout(timer);
-  }, [now, client]);
 
   const commit = (plan: Plan) => setBuilds((history) => history && change(history, { ...history.now, plan }));
   const sheetOpen = client ? sheetOut : choosing || (!now && !from);

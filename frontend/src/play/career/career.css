@@ -115,6 +115,13 @@
   min-height: 31px;
 }
 
+/* Browsers from before September 2023, such as those on older headsets. */
+@supports not (grid-template-columns: subgrid) {
+  .jobs li {
+    grid-template-columns: minmax(0, 13.2em) auto;
+  }
+}
+
 .jobs a {
   color: var(--ink);
   font-size: 1.06rem;

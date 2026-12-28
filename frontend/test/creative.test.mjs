@@ -6,6 +6,7 @@ import { changedIds, usualThickness, without, withFurniture, withOpening, withSw
 import { fitFurniture, fitOpening, freeWall, gripOf, wallEnd, wallStart, wallTrouble } from "../src/play/creative/fit.ts";
 import { doorsOf, pickUp, placementOf, shownWhile, swingAt, swungOn, take, takeLeaf, thingAt, turned } from "../src/play/creative/hands.ts";
 import * as history from "../src/play/creative/history.ts";
+import { addressWith, broughtAlong } from "../src/play/creative/saved.ts";
 import { footprint, lengthOfWall, planOf, sceneOf, wallBox } from "../src/play/plans/build.ts";
 import { HOLES, libraryOf, PIECES } from "../src/play/plans/catalogue.ts";
 import { cabin, emptyRoom } from "../src/play/plans/drawn.ts";
@@ -304,4 +305,22 @@ test("from above, a door's swing can be pointed at: its lines before what lies u
   assert.equal(at(width * 0.4, -width * 0.4), null); // the other side of the wall
   assert.equal(at(width * 0.5, 0), null); // the doorway: that's the door itself
   assert.equal(at(width * 0.4, width * 0.4, null, { ...above(x + width * 0.4, z + width * 0.4), above: false }), null);
+});
+
+test("a plan travels in an address, whatever its rooms are called, and only with our own furniture", () => {
+  const plan = planOf(sample("demo-apartment"));
+  const build = { key: 1, plan: { ...plan, rooms: [{ id: "r1", name: "Kid’s Küche 🛁", polygon: null }] }, look: { finishes: { wall: "wood" }, surroundings: "countryside" } };
+  const address = addressWith(build, "http://localhost:8377/play/creative?for=teo#plan=old");
+  assert.match(address, /^http:\/\/localhost:8377\/play\/creative\?for=teo#plan=[\w-]+$/);
+  const { hash } = new URL(address);
+  const { key, ...brought } = broughtAlong(hash);
+  assert.deepEqual(brought, { plan: build.plan, look: build.look });
+  assert.ok(key > 1, "another plan than the one before");
+
+  const [first, ...others] = plan.furniture;
+  for (const url of ["https://elsewhere.example/bed.glb", "/furniture/../../secret.glb", "//elsewhere.example/furniture/bed.glb"]) {
+    const foreign = { ...build, plan: { ...plan, furniture: [{ ...first, url }, ...others] } };
+    assert.equal(broughtAlong(new URL(addressWith(foreign, address)).hash), null, url);
+  }
+  for (const broken of ["", "#", "#plan=", "#plan=%%%", hash.slice(0, -40), `#plan=${btoa("{}")}`, "#rooms"]) assert.equal(broughtAlong(broken), null, broken.slice(0, 20));
 });

@@ -2,12 +2,13 @@
 //
 //   npm run pico                                   call-center plan in PICO Browser
 //   npm run pico -- --fixture demo-apartment       another plan (contracts/fixtures/*.scene.json)
+//   npm run pico -- --page play                    any page of the site: story, creative and demo mode are on this one
 //   npm run pico -- --webapp                       also open it as a PICO OS 6 spatial web app (pico-cli url launch)
 //   npm run pico -- --dry-run                      only print the commands
 //
 // Needs `pico-cli` (PICO Spatial Toolkit) and `adb` on PATH. It starts the emulator (creating the
 // "Walkitecture_Test" device the first time), waits for it to boot, starts the dev server on 127.0.0.1 (IPv4, so the
-// emulator can reach it) unless one already answers, forwards the port with `adb reverse`, and opens the viewer in
+// emulator can reach it) unless one already answers, forwards the port with `adb reverse`, and opens the page in
 // PICO Browser on http://localhost (a secure origin, so Enter VR / Enter MR show). Leave it running: Ctrl+C stops
 // the dev server it started.
 import { spawn, spawnSync } from "node:child_process";
@@ -24,7 +25,8 @@ const port = Number(option("port", "5173"));
 const avd = option("avd", "Walkitecture_Test");
 const dryRun = flag("dry-run");
 const frontend = fileURLToPath(new URL("..", import.meta.url));
-const url = `http://localhost:${port}/viewer?fixture=${encodeURIComponent(fixture)}`;
+const page = option("page", `viewer?fixture=${encodeURIComponent(fixture)}`);
+const url = `http://localhost:${port}/${page.replace(/^\//, "")}`;
 const windows = process.platform === "win32";
 const log = (...a) => console.log("•", ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -133,7 +135,8 @@ if (flag("webapp")) {
 console.log(`
 In PICO Browser press Enter VR or Enter MR (allow the permission prompt the first time). Keyboard in the headset view:
   W A S D / ↑ ↓  walk          Shift  run           ← →  turn 30°
-  E  open / close the door you look at              T  tabletop model
+  E  open / close the door you look at              T  the plan as a model on a table
+     (in creative mode, on the model: open it another way)
   V  comfort vignette on / off                      H  height: yours → average woman → average man
   Esc  leave VR / MR
 Controllers, if the emulator shows them: left stick walks, right stick turns, trigger opens doors, A / X tabletop,

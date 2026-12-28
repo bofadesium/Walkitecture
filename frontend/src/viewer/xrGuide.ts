@@ -22,3 +22,28 @@ export const KEYS: Guide = [
   ["U", "meters or feet"],
   ["Esc", "leave"],
 ];
+
+/** When the card in the headset comes up: on entering, with the model on the table, and back at life size. */
+export type Moment = "start" | "table" | "life size";
+
+export interface CardText {
+  title: string;
+  controls: Guide;
+}
+
+/**
+ * What the card says. `keys`: for the keyboard, when nobody holds a controller, as in the PICO Emulator. `onDoor`: what happens to
+ * a door of the model that someone points at.
+ */
+export function cardText(moment: Moment, { mixed, keys, onDoor }: { mixed: boolean; keys: boolean; onDoor: string }): CardText {
+  if (moment === "start") return { title: mixed ? "The plan in your room" : "Walk the plan", controls: keys ? KEYS : STICKS };
+  if (moment === "life size") return { title: "Life size again", controls: [[keys ? "T" : "A or X", "the model on the table"]] };
+  return {
+    title: "The plan as a model",
+    controls: [
+      keys ? ["W A S D", "walk around it"] : ["Walk around it", "or use the left stick"],
+      [keys ? "E" : "Trigger", onDoor],
+      [keys ? "T" : "A or X", "back to life size, where you stood"],
+    ],
+  };
+}

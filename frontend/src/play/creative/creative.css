@@ -587,6 +587,21 @@
   display: none;
 }
 
+/* Browsers from before September 2023, such as those on older headsets: every plan and client has columns and rows of its own. */
+@supports not (grid-template-columns: subgrid) {
+  .play .start {
+    grid-template-rows: 1fr auto 4.05em; /* three lines about it */
+  }
+
+  .clients a {
+    grid-template-columns: 15em minmax(0, 1fr) 8em 4em;
+  }
+
+  .play.compact .clients a {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .start .pm-floor {
     transition: none;

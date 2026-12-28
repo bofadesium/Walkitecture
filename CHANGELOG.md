@@ -2,6 +2,24 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — The PICO app brings your plan along, and the PICO Emulator needs no controller
+
+- **PICO app 1.3:** a **Play** button for story, creative and demo mode. A plan you are drawing in the panel comes along when you
+  press **Walk in VR / MR**. PICO Browser keeps plans of its own, so it showed another one before; Undo there leads back to it.
+- **GitHub packs the site into the app.** Every pull request that changes the app or the site gets an APK with exactly that
+  site inside. Without that, the app shows the deployed site, which can be older.
+- **The doors of the model on the table work without a controller,** as in the PICO Emulator: look at one and press E. With or
+  without one, the door you point at lights up.
+- **The card in the headset lists the keys** instead of the sticks when nobody holds a controller.
+- `npm run pico -- --page play` opens any page of the site in the emulator.
+- On browsers from before September 2023, as on older headsets, lists on "Pick a door" and in creative mode line up too.
+- How it works: the plan travels in the page's address (`play/creative/saved.ts`, `useSaved.ts`; `HomePage.kt` in the app);
+  `viewer/xrCard.ts` is the card.
+- Tested: 102 unit tests, ESLint, type check and build. In the emulated headset, the headset test in a 740 × 300 window (its
+  walking speeds no longer depend on how fast the computer is) and the part `headset` of `npm run e2e:play`: a plan changed in
+  one browser arrives in a second one, and the model's doors open with E alone. The part `creative` passes too. The app itself
+  is built and tested by GitHub; it hasn't run in the PICO Emulator yet.
+
 ## 2026-12-28 — In a headset: a model you can look into, and doors that open the other way
 
 - **The model on the table has low walls,** 1.1 m instead of 3 m, like an architect's model. The full walls hid the rooms, the

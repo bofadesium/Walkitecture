@@ -582,7 +582,7 @@ export class Viewer {
   /** First person: the nearest thing under the crosshair; a door within reach gets the "Press E" hint. */
   private updateDoorFocus(): void {
     let focus: DoorFocus | null = null;
-    if (this.cameras.mode === "first-person" && this.spec && !this.isDriven) {
+    if (this.cameras.mode === "first-person" && this.spec && !this.isDriven && !this.xr.current?.tabletop) {
       const camera = this.body;
       const ray = new Ray(camera.position.clone(), camera.getDirection(Vector3.Forward()), DOOR_REACH);
       const target = (mesh: AbstractMesh) => {
@@ -719,6 +719,7 @@ export class Viewer {
         return meta?.kind === "door" && meta.openingId && this.doors.has(meta.openingId) ? meta.openingId : null;
       },
       toggleDoor: (id) => void this.toggleDoor(id),
+      markDoor: (id) => this.swings.mark(id),
       sync: () => this.syncMode(),
     };
   }

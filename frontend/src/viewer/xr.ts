@@ -1,28 +1,25 @@
 import {
   type AbstractMesh,
-  Color3,
-  DynamicTexture,
-  Mesh,
-  MeshBuilder,
   type Observer,
   PointerEventTypes,
   type PointerInfo,
   Ray,
   type Scene,
-  StandardMaterial,
   Vector3,
   type WebXRCamera,
   WebXRDefaultExperience,
+  type WebXRInputSource,
   WebXRSessionManager,
   WebXRState,
 } from "@babylonjs/core";
 import { eyeHeightOf } from "./height";
-import { lettered, lettering } from "./lettering";
+import { lettered } from "./lettering";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
 import { isTyping } from "./typing";
 import { type Board, XrBoard } from "./xrBoard";
+import { XrCard } from "./xrCard";
 import { ComfortVignette, TabletopStand } from "./xrComfort";
-import { type Guide, STICKS } from "./xrGuide";
+import { cardText, type Moment } from "./xrGuide";
 
 /**
  * Headset support (PICO 4 / 4 Ultra / Neo3 in the PICO Browser, and any other WebXR headset such as a Quest):
@@ -59,8 +56,26 @@ export interface XrHost {
   /** Door the controller ray hit (an opening id), or null. */
   doorOf(mesh: AbstractMesh | null | undefined): string | null;
   toggleDoor(id: string): void;
+  /** Someone points at this door of the model on the table, or at none. */
+  markDoor(id: string | null): void;
   /** Visuals depend on the XR state (sky vs passthrough, ceiling, scenery): re-apply them. */
   sync(): void;
+}
+
+/** The doors of the model on the table, for a page that builds with them. */
+export interface ModelDoors {
+  /** The door that someone points at. `mesh`: what is hit. */
+  at(ray: Ray, mesh: AbstractMesh | null): string | null;
+  /** The trigger, or E on a keyboard. */
+  use(door: string): void;
+  /** What that does, for the card with the controls. */
+  does: string;
+}
+
+/** Where someone points, and what is there. */
+interface Pointing {
+  ray: Ray;
+  mesh: AbstractMesh | null;
 }
 
 /** Walking speed with the left stick fully pushed (m/s), and the factor while a grip is held (run). */
@@ -96,18 +111,11 @@ const CONTROLLER_HIDE_DISTANCE = 0.15;
 const SQUEEZE = 1;
 const PRIMARY = 4; // A on the right controller, X on the left
 const SECONDARY = 5; // B on the right controller, Y on the left
-/** Onboarding card in the headset: how long it stays (ms), and the walk (m) that dismisses it early. */
-const GUIDE_MS = 15000;
-const GUIDE_TABLETOP_MS = 6000;
-const GUIDE_WALK_AWAY = 2;
-/** The card's distance in front of you and size (m). */
-const GUIDE_DISTANCE = 1.3;
-const GUIDE_WIDTH = 0.8;
-const GUIDE_HEIGHT = 0.5;
-/** Its text, in pixels of a card of 1024 × 640: the controls stand in one column, what they do in another. */
-const CARD = { margin: 56, top: 146, gap: 65, column: 392 };
-type Card = "start" | "table" | "life size";
 const STICK_CLICK = 3;
+/** How long the card with the controls stays (ms). */
+const CARD_MS: Record<Moment, number> = { start: 15000, table: 6000, "life size": 6000 };
+/** Controllers may take this long to show up (ms). Whoever has none by then uses the keyboard. */
+const CONTROLLERS_MS = 1500;
 
 export async function detectXrSupport(): Promise<XrSupport> {
   const supported = async (mode: XRSessionMode) => {
@@ -143,11 +151,13 @@ export class XrSession {
   private running = false;
   /** Where you stood (scene x, z) before switching to tabletop: switching back returns you there. */
   private lifeSizeSpot: Vector3 | null = null;
-  /** Floating onboarding card shown on entering (and briefly on switching to tabletop). */
-  private guide: Mesh | null = null;
-  private guideTexture: DynamicTexture | null = null;
-  private guideUntil = 0;
-  private guideFrom: Vector3 | null = null;
+  /** The controls, on a card: on entering, and for a moment on switching to the model and back. */
+  readonly card: XrCard;
+  private moment: Moment = "start";
+  /** Controllers and hands that someone holds up, and whether there are none: then the keyboard does it all. */
+  private inHand: WebXRInputSource[] = [];
+  private keysOnly = false;
+  private startedAt = 0;
   /** Keys held down (KeyboardEvent.code) while a session runs: keyboard controls for the PICO Emulator. */
   private readonly keys = new Set<string>();
   private readonly onKeyDown = (event: KeyboardEvent) => this.keyDown(event);
@@ -165,17 +175,15 @@ export class XrSession {
   onCycleHeight: (() => void) | null = null;
   /** Right-stick click: the viewer switches between meters and feet. */
   onToggleUnits: (() => void) | null = null;
-  /** The trigger, pointing at the model on the table: a page that builds may use it (true), else it opens doors. `mesh`: what
-   * the laser hits. */
-  onModel: ((ray: Ray, mesh: AbstractMesh | null) => boolean) | null = null;
-  /** What that does, for the card with the controls. */
-  modelHint: string | null = null;
+  /** What a page that builds does with the doors of the model on the table. Without it, they open and close. */
+  modelDoors: ModelDoors | null = null;
   /** Called whenever the headset session starts, ends or changes (tabletop, vignette). */
   onChange: ((status: XrStatus | null) => void) | null = null;
 
   constructor(private readonly host: XrHost) {
     this.vignette = new ComfortVignette(host.scene);
     this.stand = new TabletopStand(host.scene);
+    this.card = new XrCard(host.scene);
     this.board = new XrBoard(host.scene, (from, direction, reach) => {
       const hit = host.scene.pickWithRay(new Ray(from, direction, reach), laserTarget);
       return hit?.hit ? hit.distance : reach;
@@ -208,7 +216,7 @@ export class XrSession {
       return;
     }
     const scale = helper.baseExperience.sessionManager.worldScalingFactor;
-    if (this.unread && this.message && !this.guideShowing) {
+    if (this.unread && this.message && !this.card.showing) {
       this.board.show(this.message, camera, scale);
       this.unread = false;
     }
@@ -302,6 +310,8 @@ export class XrSession {
     this.status = { mode: this.pending ?? "vr", tabletop: false, vignette: this.vignette.enabled };
     this.pending = null;
     this.lifeSizeSpot = null;
+    this.startedAt = performance.now();
+    this.keysOnly = false;
     const session = this.helper!.baseExperience.sessionManager;
     session.worldScalingFactor = 1;
     if (session.isFixedFoveationSupported) session.fixedFoveation = FOVEATION;
@@ -312,7 +322,7 @@ export class XrSession {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
-    this.queued.push(() => this.showGuide("start", GUIDE_MS));
+    this.queued.push(() => this.showCard("start"));
     this.host.sync();
     this.onChange?.(this.status);
   }
@@ -320,7 +330,7 @@ export class XrSession {
   /**
    * Keyboard controls in the headset, for the PICO Emulator (and a keyboard paired with a headset): WASD walk
    * (arrows up / down too), Shift runs, arrows left / right snap-turn, T tabletop, V vignette, Esc leaves. E opens
-   * doors as on the desktop (the viewer's own key).
+   * doors as on the desktop (the viewer's own key), and on the model does what the trigger does, where you look.
    */
   private keyDown(event: KeyboardEvent): void {
     if (isTyping(event.target)) return;
@@ -329,6 +339,7 @@ export class XrSession {
     if (event.code === "ArrowLeft") this.snapTurn(-1);
     if (event.code === "ArrowRight") this.snapTurn(1);
     if (event.code === "KeyT") this.setTabletop(!this.status?.tabletop);
+    if (event.code === "KeyE" && this.status?.tabletop) this.useDoor(this.gaze());
     if (event.code === "KeyV") this.toggleVignette();
     if (event.code === "KeyH") this.onCycleHeight?.();
     if (event.code === "Escape") void this.exit();
@@ -356,7 +367,8 @@ export class XrSession {
     this.vignette.hide();
     this.stand.hide();
     this.status = null;
-    this.hideGuide();
+    this.card.hide();
+    this.host.markDoor(null);
     this.board.hide();
     this.unread = !!this.message;
     this.host.exitTo(back);
@@ -378,7 +390,7 @@ export class XrSession {
     this.status = { ...status, tabletop: on };
     this.queued.push(() => {
       this.placeTabletop(on);
-      this.showGuide(on ? "table" : "life size", GUIDE_TABLETOP_MS);
+      this.showCard(on ? "table" : "life size");
     });
     this.host.sync();
     this.onChange?.(this.status);
@@ -394,128 +406,81 @@ export class XrSession {
     const session = this.helper.baseExperience.sessionManager;
     const pose = frame.getViewerPose(session.referenceSpace);
     if (!pose) return;
-    this.hideControllersAtEyes(frame, pose.transform.position);
+    this.followControllers(frame, pose.transform.position);
     for (const action of this.queued.splice(0)) action();
     const seconds = Math.min(session.scene.getEngine().getDeltaTime() / 1000, 0.1);
     const moving = this.readControllers(seconds);
     this.fitBody();
     const camera = this.camera;
-    if (camera) this.vignette.update(camera, moving && !this.status?.tabletop, seconds);
-    this.updateGuide();
+    if (camera) {
+      this.vignette.update(camera, moving && !this.status?.tabletop, seconds);
+      this.card.update(camera, session.worldScalingFactor);
+      this.host.markDoor(this.status?.tabletop ? this.pointedDoor() : null);
+    }
     this.updateBoard(seconds);
   }
 
   /**
    * Leaves out a controller that sits at your eyes: its 3D model and laser beam (the ring where it points stays).
    * The PICO Emulator reports a controller nobody moves at the head's own position, which put you inside its shell.
+   * Without any other controller, the card explains the keyboard.
    */
-  private hideControllersAtEyes(frame: XRFrame, head: DOMPointReadOnly): void {
+  private followControllers(frame: XRFrame, head: DOMPointReadOnly): void {
     const { baseExperience, input } = this.helper!;
-    for (const { inputSource, motionController, pointer } of input.controllers) {
+    this.inHand = input.controllers.filter(({ inputSource, motionController, pointer }) => {
       const space = inputSource.gripSpace ?? inputSource.targetRaySpace;
       const at = frame.getPose(space, baseExperience.sessionManager.referenceSpace)?.transform.position;
-      if (!at) continue;
+      if (!at) return false;
       const shown = Math.hypot(at.x - head.x, at.y - head.y, at.z - head.z) > CONTROLLER_HIDE_DISTANCE;
       motionController?.rootMesh?.setEnabled(shown);
       for (const beam of pointer.getChildMeshes(true)) beam.setEnabled(shown);
-    }
-  }
-
-  /** What the card says: a title, and what each control does. */
-  private guideOf(kind: Card): { title: string; controls: Guide } {
-    if (kind === "table") {
-      return {
-        title: "The plan as a model",
-        controls: [
-          ["Walk around it", "or use the left stick"],
-          ["Trigger", this.modelHint ?? "open or close a door"],
-          ["A or X", "back to life size, where you stood"],
-        ],
-      };
-    }
-    if (kind === "life size") return { title: "Life size again", controls: [["A or X", "the model on the table"]] };
-    return { title: this.status?.mode === "mr" ? "The plan in your room" : "Walk the plan", controls: STICKS };
-  }
-
-  /** Puts the onboarding card in front of you, at eye level, for `ms`. */
-  private showGuide(kind: Card, ms: number): void {
-    const camera = this.camera;
-    if (!camera || !this.helper) return;
-    const scene = this.host.scene;
-    if (!this.guide || !this.guideTexture) {
-      const plane = MeshBuilder.CreatePlane("xr-guide", { width: GUIDE_WIDTH, height: GUIDE_HEIGHT }, scene);
-      const texture = new DynamicTexture("xr-guide", { width: 1024, height: 640 }, scene, true);
-      texture.hasAlpha = true;
-      const material = new StandardMaterial("xr-guide", scene);
-      material.diffuseTexture = texture;
-      material.useAlphaFromDiffuseTexture = true;
-      material.emissiveColor = Color3.White();
-      material.disableLighting = true;
-      material.backFaceCulling = false;
-      plane.material = material;
-      plane.isPickable = false;
-      plane.checkCollisions = false;
-      plane.billboardMode = Mesh.BILLBOARDMODE_ALL;
-      // Drawn after the building, so a wall between you and the card never hides it.
-      plane.renderingGroupId = 1;
-      plane.metadata = { kind: "xr-guide" };
-      this.guide = plane;
-      this.guideTexture = texture;
-    }
-    const { title, controls } = this.guideOf(kind);
-    const ctx = this.guideTexture.getContext() as CanvasRenderingContext2D;
-    const { width } = this.guideTexture.getSize();
-    const { margin, top, gap, column } = CARD;
-    ctx.clearRect(0, 0, width, this.guideTexture.getSize().height);
-    ctx.fillStyle = "rgba(9, 38, 72, 0.94)"; // as the page's panels
-    ctx.fillRect(0, 0, width, top + controls.length * gap + margin * 0.6);
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#eef5ff";
-    ctx.font = lettering(62, 700);
-    ctx.fillText(title, margin, top * 0.56);
-    controls.forEach(([control, does], i) => {
-      const y = top + (i + 0.5) * gap;
-      ctx.font = lettering(37, 500);
-      ctx.fillStyle = "#eef5ff";
-      ctx.fillText(control, margin, y);
-      ctx.font = lettering(37);
-      ctx.fillStyle = "#c3d5ea";
-      ctx.fillText(does, column, y, width - column - margin / 2);
+      return shown;
     });
-    this.guideTexture.update();
-
-    const scale = this.helper.baseExperience.sessionManager.worldScalingFactor;
-    const forward = camera.getDirection(Vector3.Forward());
-    forward.y = 0;
-    if (forward.lengthSquared() < 1e-6) forward.set(0, 0, 1);
-    forward.normalize();
-    const position = camera.position.add(forward.scale(GUIDE_DISTANCE * scale));
-    position.y = camera.position.y - 0.1 * scale;
-    this.guide.position.copyFrom(position);
-    this.guide.scaling.setAll(scale);
-    this.guide.setEnabled(true);
-    this.guideUntil = performance.now() + ms;
-    this.guideFrom = camera.position.clone();
+    const keysOnly = !this.inHand.length && performance.now() - this.startedAt > CONTROLLERS_MS;
+    if (keysOnly === this.keysOnly) return;
+    this.keysOnly = keysOnly;
+    if (this.card.showing) this.card.write(this.cardText());
   }
 
-  /** Hides the card when its time is up or once you have walked away from it. */
-  private updateGuide(): void {
-    const guide = this.guide;
-    const camera = this.camera;
-    if (!guide?.isEnabled() || !camera || !this.helper) return;
-    const scale = this.helper.baseExperience.sessionManager.worldScalingFactor;
-    const from = this.guideFrom;
-    const walked = from ? Math.hypot(camera.position.x - from.x, camera.position.z - from.z) / scale : 0;
-    if (performance.now() > this.guideUntil || walked > GUIDE_WALK_AWAY) this.hideGuide();
+  private cardText() {
+    return cardText(this.moment, { mixed: this.status?.mode === "mr", keys: this.keysOnly, onDoor: this.modelDoors?.does ?? "open or close a door" });
   }
 
-  private hideGuide(): void {
-    this.guide?.setEnabled(false);
+  private showCard(moment: Moment): void {
+    if (!this.camera) return;
+    this.moment = moment;
+    this.card.show(this.cardText(), this.camera, this.helper!.baseExperience.sessionManager.worldScalingFactor, CARD_MS[moment]);
   }
 
-  /** Whether the onboarding card is showing (for the headset test). */
-  get guideShowing(): boolean {
-    return !!this.guide?.isEnabled();
+  /** Where someone looks. */
+  private gaze(): Pointing {
+    const ray = this.camera!.getForwardRay(1000);
+    return { ray, mesh: this.host.scene.pickWithRay(ray, laserTarget)?.pickedMesh ?? null };
+  }
+
+  /** The door of the model on the table that a laser points at; with the keyboard, the one you look at. */
+  private pointedDoor(): string | null {
+    const { pointerSelection } = this.helper!;
+    if (this.keysOnly) return this.doorAt(this.gaze());
+    for (const controller of this.inHand) {
+      const ray = new Ray(Vector3.Zero(), Vector3.Zero());
+      controller.getWorldPointerRayToRef(ray);
+      const door = this.doorAt({ ray, mesh: pointerSelection.getMeshUnderPointer(controller.uniqueId) });
+      if (door) return door;
+    }
+    return null;
+  }
+
+  private doorAt({ ray, mesh }: Pointing): string | null {
+    return this.modelDoors?.at(ray, mesh) ?? this.host.doorOf(mesh);
+  }
+
+  /** On the model: opens a door, or does what the page does with it. */
+  private useDoor(pointing: Pointing): void {
+    const door = this.doorAt(pointing);
+    if (!door) return;
+    if (this.modelDoors) this.modelDoors.use(door);
+    else this.host.toggleDoor(door);
   }
 
   /** The collision capsule from just above the floor up to the head, whatever your real height (standing, seated). */
@@ -725,11 +690,12 @@ export class XrSession {
       this.onAnswer?.(answer);
       return;
     }
-    if (this.status.tabletop && pick?.ray && this.onModel?.(pick.ray, pick.pickedMesh)) return;
+    if (this.status.tabletop) {
+      if (pick?.ray) this.useDoor({ ray: pick.ray, mesh: pick.pickedMesh });
+      return;
+    }
     const id = this.host.doorOf(pick?.pickedMesh);
-    if (!id) return;
-    if (!this.status.tabletop && (pick?.distance ?? Infinity) > DOOR_REACH) return;
-    this.host.toggleDoor(id);
+    if (id && pick!.distance <= DOOR_REACH) this.host.toggleDoor(id);
   }
 
   dispose(): void {
@@ -740,11 +706,7 @@ export class XrSession {
     this.vignette.dispose();
     this.stand.dispose();
     this.board.dispose();
-    this.guide?.material?.dispose();
-    this.guideTexture?.dispose();
-    this.guide?.dispose();
-    this.guide = null;
-    this.guideTexture = null;
+    this.card.dispose();
     this.helper?.dispose();
     this.helper = null;
     this.ready = null;

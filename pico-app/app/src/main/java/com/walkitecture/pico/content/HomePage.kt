@@ -32,7 +32,7 @@ import com.walkitecture.pico.web.openInPicoBrowser
 /**
  * The app's only window: a SpatialUI toolbar above the Walkitecture web app.
  *
- * The web app (upload a floor plan, edit it, walk it in 3D) runs in a WebView inside the panel.
+ * The web app (upload a floor plan or draw one, walk it in 3D) runs in a WebView inside the panel.
  * Android's WebView has no WebXR, so "Walk in VR / MR" hands the current page to PICO Browser,
  * where the site's own Enter VR and Enter MR buttons work.
  */
@@ -51,7 +51,10 @@ fun HomePage() {
             Button(onClick = { webView?.let { if (it.canGoBack()) it.goBack() } }) {
                 Text(stringResource(R.string.action_back))
             }
-            Button(onClick = { webView?.loadUrl(SiteLinks.home) }) {
+            Button(onClick = { webView?.loadUrl(SiteLinks.play) }) {
+                Text(stringResource(R.string.action_play))
+            }
+            Button(onClick = { webView?.loadUrl(SiteLinks.plans) }) {
                 Text(stringResource(R.string.action_my_plans))
             }
             Button(onClick = { webView?.loadUrl(SiteLinks.sample) }) {
@@ -82,7 +85,9 @@ fun HomePage() {
 }
 
 private fun walkInHeadset(context: Context, webView: WebView?) {
-    val current = webView?.url?.takeIf { it.startsWith("http") } ?: SiteLinks.sample
     if (BuildConfig.BUNDLED_WEB) SiteServerService.start(context)
-    openInPicoBrowser(context, current)
+    if (webView == null) return openInPicoBrowser(context, SiteLinks.sample)
+    webView.evaluateJavascript(SiteLinks.ADDRESS_FOR_HEADSET) { answer ->
+        openInPicoBrowser(context, SiteLinks.forHeadset(answer, webView.url))
+    }
 }

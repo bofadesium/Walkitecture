@@ -299,21 +299,24 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
     };
   }, [hold, pick, putDown, swingOn, touch, under, viewer]);
 
-  // In the headset, the plan is a model on a table then: the trigger changes how a door swings.
+  // In the headset, on the model on the table: the trigger changes how a door swings.
   useEffect(() => {
     if (!viewer) return;
-    const { xr } = viewer;
-    xr.onModel = (ray, mesh) => {
-      const { plan, doors } = now.current;
-      const spot = crossing(ray, 0);
-      const meta = mesh?.metadata as MeshMeta | undefined;
-      const on = meta?.openingId ?? (spot && plan && meta?.kind !== "wall" ? swingAt({ spot, onWalls: spot, above: true }, null, plan, doors, NEAR.laser) : null);
-      const door = doors.find(({ id }) => id === on);
-      if (door) swingOn(door);
-      return !!door;
+    viewer.xr.modelDoors = {
+      at: (ray, mesh) => {
+        const { plan, doors } = now.current;
+        const spot = crossing(ray, 0);
+        const meta = mesh?.metadata as MeshMeta | undefined;
+        if (meta?.openingId) return doors.some(({ id }) => id === meta.openingId) ? meta.openingId : null;
+        return spot && plan && meta?.kind !== "wall" ? swingAt({ spot, onWalls: spot, above: true }, null, plan, doors, NEAR.laser) : null;
+      },
+      use: (id) => {
+        const door = now.current.doors.find((one) => one.id === id);
+        if (door) swingOn(door);
+      },
+      does: "open a door another way",
     };
-    xr.modelHint = "on a door: open it another way";
-    return () => void (xr.onModel = xr.modelHint = null);
+    return () => void (viewer.xr.modelDoors = null);
   }, [swingOn, viewer]);
 
   useEffect(() => viewer?.setBlockedDoors(new Set(doors.flatMap(({ id, hits }) => (hits ? [id] : [])))), [viewer, doors]);
@@ -334,7 +337,7 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
       now.current.hovered = null;
       canvas.style.cursor = "";
       viewer!.ghost.show(null);
-      viewer!.swings.mark(null);
+      if (!viewer!.xr.current) viewer!.swings.mark(null);
       return say(NOTHING);
     }
     if (held) {

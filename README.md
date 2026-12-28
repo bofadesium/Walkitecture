@@ -39,7 +39,8 @@ PICO Emulator 6.3.1). **License:** MIT ([`LICENSE`](LICENSE)).
 | **Install** | Download the APK from [Releases](../../releases) and run `adb install -r walkitecture-pico-*.apk` (headset in developer mode, or the PICO Emulator). Or build it: [`pico-app/README.md`](pico-app/README.md). |
 | **Open** | **Walkitecture** in the app library. A floating SpatialUI panel opens on a sample office, already in 3D. No login needed. |
 | **Walk** | **Walk in VR / MR** hands the plan to PICO Browser. Press **Enter VR** (life size, with sky) or **Enter MR** (the building over your real room, through passthrough). A card in front of you explains the controls. |
-| **Controls** | Left stick walks where you look · grip runs · right stick turns 30° · trigger (or pinch, with hand tracking) at a door opens it · A / X: tabletop model · B / Y: leave. |
+| **Draw** | **Play** → **Start building**: put up walls, hang doors, furnish the rooms, then **Walk in VR / MR** to stand in it. No login needed. |
+| **Controls** | Left stick walks where you look · grip runs · right stick turns 30° · trigger (or pinch, with hand tracking) at a door opens it · A / X: the plan as a model on a table, where the trigger works on the doors too · B / Y: leave. |
 | **Your own plan** | **My plans** → log in with `demo` / `walkitecture-demo` → upload a DWG from [`examples/`](examples/). The AI checks run on the server and take a minute or two. |
 | **Emulator, step by step** | [PICO Emulator (pico-cli)](#pico-headsets-vr-and-mixed-reality) below. |
 
@@ -292,19 +293,20 @@ built-in browser. Nothing to install: open the site in **PICO Browser**, open a 
 - **VR**: walk through the building at real scale, with the sky and landscape around it.
 - **MR** (passthrough): the building over your real room. No sky and no ceiling, so the real room shows through.
 - **Tabletop**: press A / X in either mode to shrink the building to a model on a table in front of you, and walk
-  around it for real. Press again to go back to life size where you stood.
+  around it for real. Its walls are low, so you can see into the rooms, and every door shows how it opens. Press again to go
+  back to life size where you stood.
 
 **Controllers:** left stick walks where you look · hold grip to run · right stick turns in 30° steps · trigger on a
-door (or into an open doorway) opens or closes it · A / X tabletop model · B / Y leaves the headset view · click the
-left stick to turn the comfort vignette off or on. Walls, closed doors and furniture stop you, as on the desktop,
-standing or seated. With **hand tracking**, point at a door and pinch to open it.
+door (or into an open doorway) opens or closes it, also on the model · A / X tabletop model · B / Y leaves the headset view ·
+click the left stick to turn the comfort vignette off or on. Walls, closed doors and furniture stop you, as on the desktop,
+standing or seated. With **hand tracking**, point at a door and pinch to open it. In **creative mode**, the trigger on a door of
+the model makes it open another way: hinges left or right, into the one room or the other.
 
-**Room sizes:** every room shows its length, width and height, walking, from above and in the headset, and **Room
-sizes** in the viewer lists them all. **Units** (or U, or a right-stick click in the headset) switches every measurement
-between meters and feet. Lengths are measured between the wall faces; the wall height is an assumed 10 ft until you
-change it, because floor plans don't give one.
+**Room sizes:** every room shows its length and width, and while you walk its height. **Sizes** in the viewer lists them all, and
+switches every measurement between meters and feet (or press U, or click the right stick in the headset). Lengths are measured
+between the wall faces; the wall height is an assumed 10 ft until you change it, because floor plans don't give one.
 
-**Height:** the viewer's **Eye level** picker sees the plan through the eyes of an average woman (161 cm / 5′4″) or
+**Height:** **Your height** under **Sizes** shows the plan through the eyes of an average woman (161 cm / 5′4″) or
 an average man (175 cm / 5′9″), U.S. adult averages from the [CDC](https://www.cdc.gov/nchs/fastats/body-measurements.htm),
 or any custom height from 100 to 210 cm. It sets the desktop walker's eye level and, in VR, lifts or lowers your view to
 match (H cycles it in the headset). By default the desktop uses a 6 ft body and VR uses your own height. Mixed reality
@@ -314,8 +316,8 @@ always keeps your real height, so the building stays on your real floor.
 sickness); it clears as soon as you stop. Turning is in 30° snaps rather than smooth. Where the headset supports it,
 fixed foveation renders fewer pixels at the lens edges for a steadier frame rate.
 
-**Onboarding and sound:** on entering, a card floats in front of you with the controls; it goes away after 15 s or
-once you walk. Doors click and swing, and footsteps follow you as you walk (all synthesized, no audio files). Press
+**Onboarding and sound:** on entering, a card floats in front of you with the controls, or with the keys when you hold no
+controller; it goes away after 15 s or once you walk. Doors click and swing, and footsteps follow you as you walk (all synthesized, no audio files). Press
 M on the desktop to mute.
 
 WebXR needs HTTPS (or `localhost`). To try a local dev server on the headset, connect it by USB with developer mode
@@ -329,15 +331,17 @@ Without a headset: `cd frontend && npm run e2e:xr -- http://localhost:5173` chec
 panel. In other browsers nothing changes.
 
 **PICO Emulator (pico-cli, Windows or macOS), no headset needed.** One command starts the emulator (creating the
-device the first time), the dev server on 127.0.0.1, the port forwarding, and opens the plan in PICO Browser:
+device the first time), the dev server on 127.0.0.1, the port forwarding, and opens a plan in PICO Browser:
 
 ```bash
 cd frontend && npm run pico                       # or: npm run pico -- --fixture demo-apartment [--webapp] [--dry-run]
+cd frontend && npm run pico -- --page play        # story, creative and demo mode
 ```
 
 Then press **Enter VR** or **Enter MR**. In the emulator, the keyboard drives the headset view: **WASD** / ↑ ↓ walk ·
-**Shift** runs · **← →** turn 30° · **E** opens the door you look at · **T** tabletop model · **V** comfort vignette ·
-**H** height (yours → average woman → average man) · **Esc** leaves. The same steps by hand:
+**Shift** runs · **← →** turn 30° · **E** opens the door you look at, and does what the trigger does with the doors of the model ·
+**T** tabletop model · **V** comfort vignette · **H** height (yours → average woman → average man) · **Esc** leaves. The same steps
+by hand:
 
 ```bash
 pico-cli emulator create --avd Walkitecture_Test -y && pico-cli emulator start --avd Walkitecture_Test
@@ -353,8 +357,9 @@ it is served over HTTPS (as in production); use PICO Browser on `localhost` for 
 
 **PICO app (APK).** [`pico-app/`](pico-app/README.md) is an installable PICO OS 6 app built with the PICO Spatial SDK:
 a SpatialUI panel with the web app inside, and a **Walk in VR / MR** button that hands the plan to PICO Browser for
-the immersive walkthrough. `cd pico-app && ./gradlew assembleDebug`, then `adb install -r
-app/build/outputs/apk/debug/app-debug.apk`.
+the immersive walkthrough, also one that you are drawing. GitHub builds the APK for every pull request that changes the app or
+the site, with that site inside; its README says where to get it. To build it yourself: `cd pico-app && ./gradlew assembleDebug`,
+then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
 Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features (for another OpenAI-compatible
 service, also set `OPENAI_BASE_URL` and `OPENAI_MODEL`; see `.env.example`). Production deployment

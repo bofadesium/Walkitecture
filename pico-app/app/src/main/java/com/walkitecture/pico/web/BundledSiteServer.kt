@@ -147,6 +147,7 @@ class BundledSiteServer(
             "svg" -> "image/svg+xml"
             "png" -> "image/png"
             "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
             "glb" -> "model/gltf-binary"
             else -> "application/octet-stream"
         }

@@ -18,9 +18,10 @@
 //             of its door, done jobs carry their stamp; on a phone, scrolling walks down the hall; a page whose files
 //             don't arrive says so, and can be loaded again.
 //   headset   (emulated) a whole job is played on the board that hangs in front of you, answered with the trigger;
-//             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk.
+//             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk; doors of the
+//             model on the table open another way, with the trigger or from a keyboard; a plan goes along to another browser.
 import puppeteer from "puppeteer-core";
-import { frames, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
+import { frames, letGo, lookAt, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
 
 const [base, only] = process.argv.slice(2);
 if (!base) {
@@ -853,7 +854,7 @@ async function modes() {
 }
 
 async function headset() {
-  await Promise.all([storyInHeadset(), othersInHeadset(), doorsInHeadset()]);
+  await Promise.all([storyInHeadset(), othersInHeadset(), doorsInHeadset(), handedOver()]);
 }
 
 const WORN = { width: 760, height: 420, headset: true };
@@ -981,6 +982,47 @@ async function othersInHeadset() {
 }
 
 /** Creative mode as a model on the table. */
+/** PICO's app shows the site in a panel, and opens the same page in PICO Browser for VR: that has a storage of its own. */
+async function handedOver() {
+  log("headset: a plan goes along from the app's panel to PICO Browser");
+  const [panel, headset] = await Promise.all([open("/play/creative?from=cabin", { width: 1280, height: 720 }), open("/play/creative?from=empty-room", WORN)]);
+  try {
+    await Promise.all([loaded(panel.page), loaded(headset.page)]);
+    await panel.page.waitForSelector(".cut");
+    await sleep(500);
+    const door = await panel.page.evaluate(() => window.__viewer.spec.openings.find(({ leaf }) => leaf).id);
+    const before = await wayOf(panel.page, door);
+    const [x, y] = await pixel(panel.page, await onArc(panel.page, door), 3);
+    await panel.page.mouse.move(x, y, { steps: 3 });
+    await sleep(150);
+    await panel.page.mouse.click(x, y);
+    await sleep(150);
+    const way = await wayOf(panel.page, door);
+    check(way !== before, `headset: a click on ${door} in the panel changes nothing`);
+    await panel.shot("headset-panel");
+
+    const address = await panel.page.evaluate(() => window.addressForHeadset());
+    await headset.page.goto(`${base}/play`);
+    await headset.page.goto(address, { waitUntil: "domcontentloaded" });
+    await loaded(headset.page);
+    check((await wayOf(headset.page, door)) === way, `headset: ${door} opens like this in the panel: ${way}, and like this in PICO Browser: ${await wayOf(headset.page, door)}`);
+    check(await headset.page.evaluate(() => location.pathname + location.search + location.hash === "/play/creative"), "headset: the plan stays in the address, and a reload would bring it back as it was");
+    await press(headset.page, "Undo");
+    await headset.page.waitForFunction(() => !window.__viewer.spec.furniture.length, { timeout: 10000 }).catch(() => problems.push("headset: undo doesn't go back to the plan that was in PICO Browser"));
+
+    // Once more, with this page still open there: the browser changes the address only, and loads nothing.
+    await headset.page.evaluate((to) => {
+      window.stillOpen = true;
+      location.href = to;
+    }, address);
+    await headset.page.waitForFunction(() => window.__viewer.spec.furniture.length && !location.hash, { timeout: 10000 }).catch(() => problems.push("headset: the plan doesn't arrive in a page that is open already"));
+    check(await headset.page.evaluate(() => window.stillOpen), "headset: the page was loaded again, so this didn't test an open one");
+  } catch (error) {
+    problems.push(`a plan for the headset: ${error.message}`);
+    await headset.shot("headset-handed-over-stuck");
+  }
+  await Promise.all([panel.close(), headset.close()]);
+}
 async function doorsInHeadset() {
   log("headset: a door on the model opens another way");
   const { page, shot, close } = await open("/play/creative?from=cabin", WORN);
@@ -1010,9 +1052,11 @@ async function doorsInHeadset() {
         const { hinge, rotationY, size } = window.__viewer.spec.openings.find((opening) => opening.id === id).leaf;
         return [hinge[0] + (Math.cos(rotationY) * size[0]) / 2, 1.6, hinge[2] - (Math.sin(rotationY) * size[0]) / 2];
       }, door);
+    const lit = () => page.evaluate(() => window.__viewer.swings.marked);
     for (const door of doors) {
       const ways = await waysOf(door, leaf);
       check(new Set(ways).size === 4 && ways[4] === ways[0], `headset: pointed at in the model, ${door} opens like this: ${ways.join(", ")}`);
+      check((await lit()) === door, `headset: pointed at ${door} in the model, but ${await lit()} lights up`);
     }
     await shot("headset-model-doors");
     // The same on what is drawn on the floor. From where they stand, no wall is in front of this one.
@@ -1027,6 +1071,24 @@ async function doorsInHeadset() {
     await page.waitForFunction(() => window.__viewer.xr.current && !window.__viewer.xr.current.tabletop, { timeout: 10000 });
     await sleep(300);
     check(cut < 1.2 && (await tops()) > 2, `headset: the walls are ${cut} m high in the model and ${await tops()} m at life size`);
+
+    log("headset: the same with a keyboard only, as in the PICO Emulator");
+    await letGo(page);
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => window.__viewer.xr.current?.tabletop && window.__viewer.xr.card.showing, { timeout: 10000 });
+    const card = await page.evaluate(() => window.__viewer.xr.card.showing);
+    check(card.controls.some(([key, does]) => key === "E" && does === "open a door another way"), `headset: without controllers, the card says ${JSON.stringify(card)}`);
+    for (const door of doors) {
+      const ways = [await wayOf(page, door)];
+      for (let i = 0; i < 4; i++) {
+        await lookAt(page, await leaf(door));
+        if (!i) check((await lit()) === door, `headset: looked at ${door} in the model, but ${await lit()} lights up`);
+        await page.keyboard.press("e");
+        ways.push(await wayOf(page, door));
+      }
+      check(new Set(ways).size === 4 && ways[4] === ways[0], `headset: with E in the model, ${door} opens like this: ${ways.join(", ")}`);
+    }
+    await shot("headset-model-keys");
   } catch (error) {
     problems.push(`doors in a headset: ${error.message}`);
     await shot("headset-doors-stuck");

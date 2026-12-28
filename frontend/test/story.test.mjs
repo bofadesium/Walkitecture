@@ -239,13 +239,13 @@ test("The bigger bedroom: the bedrooms are the same size, the doorways 0.90 m, a
     near(floor.room(id).width, 3.85, id);
   }
   for (const { type, width } of scene.babylon.openings) if (type === "door") near(width, 0.9, "a doorway");
-  assert.deepEqual(floor.rooms.map((room) => room.name), ["Living Room", "Bedroom 1", "Bedroom 2"]);
+  assert.deepEqual(floor.rooms.map((room) => room.name), ["Living room", "Bedroom 1", "Bedroom 2"]);
   assert.equal(scene.babylon.furniture.length, 0);
 });
 
 test("Monday, nine o'clock: five seats for people who wait, three desks fit, and only the kitchen has no way in", () => {
   const { floor, scene, ways, exits } = planOf(JOBS[1]);
-  const seats = scene.babylon.furniture.filter(({ model, footprintCenter: [x, , z] }) => /chair/.test(model) && floor.roomAt(x, z)?.name === "reception");
+  const seats = scene.babylon.furniture.filter(({ model, footprintCenter: [x, , z] }) => /chair/.test(model) && floor.roomAt(x, z)?.name === "Reception");
   const waiting = seats.filter(({ model }) => !/office/.test(model));
   assert.deepEqual([seats.length, waiting.length], [6, 5]);
   assert.ok(floor.room("room_8").length >= 3 * 1.6, "three desks of 1.60 m don't fit in Call center 2");

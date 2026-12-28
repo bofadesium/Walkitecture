@@ -1,3 +1,4 @@
+import { roomName } from "./roomWords.ts";
 import type { SceneResponse } from "./types";
 
 /**
@@ -9,7 +10,12 @@ import type { SceneResponse } from "./types";
  */
 export interface RoomSize {
   id: string;
+  /** In English (roomWords.ts). */
   name: string;
+  /** The name in the drawing, when that is in another language. */
+  written: string | null;
+  /** Where the name belongs (scene x, z): a spot in the room. */
+  label: Point;
   /** Longest and shortest side (m), or null when walls don't enclose the room. */
   length: number | null;
   width: number | null;
@@ -32,6 +38,7 @@ export interface RoomSize {
 /** Wall height given to every new plan (backend `default_ceiling_height`, 10 ft). */
 const DEFAULT_HEIGHT = 10 * 0.3048;
 const CELL = 0.025; // m
+const COARSE = 0.05; // m: enough to tell which room a name is in
 const MAX_CELLS = 3_000_000; // very large plans get coarser cells
 const MARGIN = 4; // cells of open ground around the building: a fill that gets there has left it
 const NEAR_NAME = 1; // m: how far a name may move from its place in a space shared with other rooms
@@ -39,6 +46,14 @@ const NEAR_LABEL = 0.5; // m: a name written on a wall belongs to the nearest fl
 const RECTANGLE = 0.98; // share of its bounding rectangle a rectangular room fills
 const SNAP = 2; // cells: a side this close to a wall face is that face (exact, not to the nearest cell)
 const RIGHT_ANGLE = Math.PI / 2;
+const CRACK = 0.25; // m
+const BESIDE = 1.5; // m: how far outside its room a drawing may write a name
+/** Rooms that some things only stand in, by the room's name and the furniture's category. */
+const TELLING: readonly [RegExp, readonly string[]][] = [
+  [/bath|toilet|shower|\bwc\b/i, ["toilet", "shower", "bathtub"]],
+  [/bed/i, ["bed"]],
+  [/kitchen/i, ["kitchen", "fridge"]],
+];
 
 /** A wall or opening seen from above. `angle`: its direction, counter-clockwise from +x in (x, z). */
 export interface Strip {
@@ -51,9 +66,77 @@ export interface Strip {
 
 export type Point = [number, number];
 
-export function measureRooms({ model, babylon: spec }: SceneResponse): RoomSize[] {
-  const rooms = spec.rooms ?? [];
-  if (!rooms.length) return [];
+/** A room's name, and where it belongs. */
+type RoomLabel = Pick<RoomSize, "id" | "name" | "written" | "label">;
+
+/** A closed-in piece of floor, with the names that are written there and the furniture that tells what rooms are. */
+interface Space {
+  cells: Set<number>;
+  labels: RoomLabel[];
+  things: { category: string; at: Point }[];
+}
+
+/**
+ * The names of the rooms, each of them in its room. Drawings write the name of a small room beside it, where there is space:
+ * "bathroom 2" in the hallway, next to the bathroom's door. Such a name goes into the room beside it that has no name of its
+ * own, if that is where the toilet is.
+ */
+export function roomLabels({ model, babylon: spec }: SceneResponse, grid?: FloorGrid): RoomLabel[] {
+  const labels = (spec.rooms ?? []).map(({ id, name: written, position: [x, , z] }): RoomLabel => {
+    const name = roomName(written);
+    return { id, name, written: plainly(name) === plainly(written) ? null : plainly(written, false), label: [x, z] };
+  });
+  const outlined = new Set((model.rooms ?? []).filter(({ polygon }) => polygon).map(({ id }) => id));
+  const telling = labels.flatMap((label) => {
+    const [words, things] = TELLING.find(([words]) => words.test(label.name)) ?? [];
+    return words && things && !outlined.has(label.id) ? [{ label, words, things }] : [];
+  });
+  if (!telling.length || labels.length < 2) return labels;
+
+  const floor = grid ?? new FloorGrid(wallStrips(spec), spec.bounds, COARSE);
+  const spaces: Space[] = [];
+  const spaceAt = (spot: Point): Space | null => {
+    const start = floor.floorNear(spot);
+    if (start === null) return null;
+    const known = spaces.find(({ cells }) => cells.has(start));
+    const cells = known ? null : floor.fill(start);
+    if (cells) spaces.push({ cells: new Set(cells), labels: [], things: [] });
+    return known ?? (cells ? spaces.at(-1)! : null); // null: outdoors
+  };
+  for (const label of labels) spaceAt(label.label)?.labels.push(label);
+  for (const { category, footprintCenter: [x, , z] } of spec.furniture) {
+    if (TELLING.some(([, things]) => things.includes(category))) spaceAt([x, z])?.things.push({ category, at: [x, z] });
+  }
+
+  for (const { label, words, things } of telling) {
+    const here = spaceAt(label.label);
+    if (here) {
+      // The only name there may well be right, and so is one that something there belongs to: each thing to the nearest name.
+      if (new Set(here.labels.map(({ name }) => name)).size < 2) continue;
+      const alike = here.labels.filter(({ name }) => words.test(name));
+      const nearest = (at: Point) => alike.reduce((a, b) => (apart(b.label, at) < apart(a.label, at) ? b : a));
+      if (here.things.some(({ category, at }) => things.includes(category) && nearest(at) === label)) continue;
+    }
+    const beside = spaces.flatMap((space) => {
+      const thing = space.labels.length ? undefined : space.things.find(({ category }) => things.includes(category));
+      const away = thing ? [...space.cells].reduce((least, cell) => Math.min(least, apart(floor.at(cell), label.label)), Infinity) : Infinity;
+      return thing && away <= BESIDE ? [{ space, thing, away }] : [];
+    });
+    if (!beside.length) continue;
+    const { space, thing } = beside.reduce((a, b) => (b.away < a.away ? b : a));
+    here?.labels.splice(here.labels.indexOf(label), 1);
+    space.labels.push(label);
+    label.label = thing.at;
+  }
+  return labels;
+}
+
+const apart = ([ax, az]: Point, [bx, bz]: Point) => Math.hypot(ax - bx, az - bz);
+const plainly = (name: string, small = true) => (small ? name.toLowerCase() : name).replace(/\s+/g, " ").trim();
+
+export function measureRooms(scene: SceneResponse): RoomSize[] {
+  const { model, babylon: spec } = scene;
+  if (!spec.rooms?.length) return [];
   const height = spec.wallHeight;
   const heightAssumed = Math.abs(height - DEFAULT_HEIGHT) < 1e-3;
 
@@ -62,15 +145,15 @@ export function measureRooms({ model, babylon: spec }: SceneResponse): RoomSize[
   const directions = [...new Set(strips.map((s) => Math.round((foldAngle(s.angle) * 1800) / Math.PI)))].map((d) => (d * Math.PI) / 1800);
   const outlines = new Map((model.rooms ?? []).map((r) => [r.id, r.polygon as Point[] | null | undefined]));
 
-  const found = rooms.map((room) => {
-    const label: Point = [room.position[0], room.position[2]];
+  const found = roomLabels(scene, grid).map((room) => {
     const outline = outlines.get(room.id);
-    const start = grid.floorNear(label, outline);
-    return { room, label, outline, start, cells: start === null ? null : grid.fill(start, outline) };
+    const start = grid.floorNear(room.label, outline);
+    return { room, outline, start, cells: start === null ? null : grid.fill(start, outline) };
   });
 
-  return found.map(({ room, label, outline, cells }, index) => {
-    const base = { id: room.id, name: room.name, height, heightAssumed };
+  return found.map(({ room, outline, cells }, index) => {
+    const { label } = room;
+    const base = { ...room, height, heightAssumed };
     if (!cells?.length) {
       return { ...base, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: label, space: null };
     }
@@ -104,7 +187,10 @@ export function measureRooms({ model, babylon: spec }: SceneResponse): RoomSize[
   });
 }
 
-/** The walls' footprints as rendered, plus every door and window, which close the room like a wall. */
+/**
+ * The walls' footprints as rendered, plus every door and window, which close the room like a wall. A wall that is drawn a crack
+ * short of the next one reaches it here: nobody gets through there, and the rooms on both sides aren't one.
+ */
 export function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
   const strips: Strip[] = [];
   const thickness = new Map<string, number>();
@@ -116,7 +202,31 @@ export function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
   for (const o of spec.openings) {
     strips.push({ x: o.position[0], z: o.position[2], length: o.width, thickness: thickness.get(o.wallId) ?? 0.1, angle: -o.rotationY });
   }
-  return strips;
+  const walls = strips.length - spec.openings.length;
+  return strips.map((strip, i) => (i < walls ? withoutCracks(strip, strips) : strip));
+}
+
+function withoutCracks(wall: Strip, strips: readonly Strip[]): Strip {
+  const along: Point = [Math.cos(wall.angle), Math.sin(wall.angle)];
+  /** How far it is from one end (1 or -1) to the next wall, if that is only a crack. */
+  const crack = (end: number) => {
+    for (let gap = 0.01; gap < CRACK; gap += 0.02) {
+      const reach = end * (wall.length / 2 + gap);
+      const spot: Point = [wall.x + along[0] * reach, wall.z + along[1] * reach];
+      if (strips.some((other) => other !== wall && isIn(spot, other))) return gap > 0.01 ? gap : 0;
+    }
+    return 0;
+  };
+  const [before, after] = [crack(-1), crack(1)];
+  if (!before && !after) return wall;
+  const moved = (after - before) / 2;
+  return { ...wall, x: wall.x + along[0] * moved, z: wall.z + along[1] * moved, length: wall.length + before + after };
+}
+
+function isIn([x, z]: Point, strip: Strip): boolean {
+  const [cos, sin] = [Math.cos(strip.angle), Math.sin(strip.angle)];
+  const [dx, dz] = [x - strip.x, z - strip.z];
+  return Math.abs(dx * cos + dz * sin) <= strip.length / 2 && Math.abs(dz * cos - dx * sin) <= strip.thickness / 2;
 }
 
 /** An angle as one of the four equal directions of a rectangle: 0 up to 90°. */

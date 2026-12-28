@@ -14,7 +14,7 @@ const sides = (room, length, width) => {
 };
 
 /** A plan from walls [x1, z1, x2, z2] (0.2 m thick) turned by `turn`, and rooms [name, x, z, outline?]. */
-function plan(walls, rooms, { turn = 0, height = 3.048, openings = [] } = {}) {
+function plan(walls, rooms, { turn = 0, height = 3.048, openings = [], furniture = [] } = {}) {
   const at = ([x, z]) => [x * Math.cos(turn) - z * Math.sin(turn), x * Math.sin(turn) + z * Math.cos(turn)];
   const ends = walls.map(([a, b, c, d]) => [at([a, b]), at([c, d])]);
   const xs = ends.flat().map((p) => p[0]);
@@ -31,6 +31,7 @@ function plan(walls, rooms, { turn = 0, height = 3.048, openings = [] } = {}) {
         rotationY: -Math.atan2(b[1] - a[1], b[0] - a[0]),
       })),
       openings,
+      furniture: furniture.map(([category, x, z]) => ({ category, footprintCenter: [at([x, z])[0], 0, at([x, z])[1]] })),
       rooms: rooms.map(([name, x, z], i) => ({ id: `r${i}`, name, position: [at([x, z])[0], 1.7, at([x, z])[1]] })),
     },
   };

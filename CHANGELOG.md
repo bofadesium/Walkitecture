@@ -2,6 +2,22 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — Pages no longer stay empty on a shared link
+
+- **Behind a free Cloudflare tunnel, pages sometimes stayed blue and empty.** A 3D page asked for 228 scripts at once, and
+  the tunnel refuses whatever comes in while 200 requests are on their way, those of all visitors together. On a real tunnel,
+  6 of 9 pages stayed empty when three visitors came at the same moment. On localhost this never shows, because a browser
+  asks for only a few files at a time there.
+- **Babylon.js is one file now instead of about 270.** A 3D page needs 16 scripts at once, and has a little less to download.
+  The front page still loads without Babylon.js.
+- **A page that doesn't load says so**, with a button to load it again. That also helps whoever has the site open while it is
+  updated: the files their browser asks for are gone then.
+- The build fails if a page needs more than 40 scripts at once (`countScripts` in `frontend/vite.config.ts`).
+- Tested with a stand-in for the tunnel that has the same limit: main fails there too, and with this change the drawing board
+  opened for 12 visitors at once. On the built site, all eight parts of `npm run e2e:play` pass (the new check in `modes` fails
+  on main), and so do the layout, outdoors and finishes tests, and the headset test in a 740 × 300 window. All 93 unit tests,
+  ESLint and type check pass. The smoke test was not run (it needs the backend and database).
+
 ## 2026-12-28 — No more README pictures among the demo account's plans
 
 - **The demo account had two plans that aren't floor plans:** `play-modes.jpg` and `play-paycheck.jpg`. When the Docker

@@ -274,11 +274,13 @@ the imported glTF `__root__` to a `TransformNode` and applies `position`, `rotat
 React 19 + TypeScript 5 + Vite, React Router, `@babylonjs/core` + `@babylonjs/loaders` (glTF). For uploaded plans the
 frontend does **no geometry reasoning**: it loads the backend's scene spec, builds meshes, handles input, and sends
 allowlisted edit commands. Creative mode is the exception (D15): its plans never leave the browser. The 3D pages are
-lazy-loaded so Babylon.js (~1.3 MB gzip) is not in the login/plan-list bundle.
+lazy-loaded so Babylon.js (~1.7 MB gzip) is not in the login/plan-list bundle. All of it is one file: in the 270 pieces it
+comes in, a 3D page would ask for 228 scripts at once, and a Cloudflare Quick Tunnel refuses more than 200 requests at a time.
+The build fails when a page needs more than 40 (`vite.config.ts`).
 
 ```
 frontend/
-  vite.config.ts            dev proxy: /api → VITE_API_TARGET (default http://localhost:8000)
+  vite.config.ts            dev proxy: /api → VITE_API_TARGET (default http://localhost:8000); which scripts share a file
   public/furniture/         23 furniture GLBs + the door leaf → served at /furniture/*.glb
   public/outdoors/          skies and materials of the neighborhood (CC0, see CREDITS.md) (D13), made from the original
                             photos by scripts/make_outdoor_images.py
@@ -288,6 +290,7 @@ frontend/
   src/
     App.tsx                 routes: /login /register /plans /plans/:id /viewer /play /play/story/:job? /play/creative
                             (?for=<client> for paid work) /play/demo/:preset?; RequireAuth
+    LoadAgain.tsx           what shows instead of a page that didn't load, with a button to load it again
     api/client.ts           fetch wrapper: JWT header, ApiError {status, code, message, problems}, 401 → logout
     api/endpoints.ts        one typed function per route used; api/schema.ts aliases over api/types.ts
     api/types.ts            generated from contracts/openapi.json (`npm run gen:types`)
@@ -620,6 +623,7 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 | LLM unavailable | rules only; edits use the rule-based interpreter; classify/review return `503 llm_unavailable` |
 | Invalid edit | `422` with `problems[]`; model unchanged |
 | Version conflict | `409`; frontend refetches the scene |
+| Some of a page's scripts don't arrive (busy connection, or the site was updated since) | the page says so and offers to load it again (`LoadAgain.tsx`) |
 
 ## 12. Testing
 

@@ -2,6 +2,12 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — A lost life is easier to see
+
+- The red stroke through a lost heart was drawn at half strength, because the heart around it is faded. It has its full
+  color now, and the picture of `/play` in the README shows it.
+- Tested: the build and the part `career` of `npm run e2e:play` pass. Only one line of CSS changed.
+
 ## 2026-12-28 — A career: money, three levels and lives
 
 - **Plans pay.** The three jobs in story mode and three new clients in creative mode are one career. A plan that passes pays

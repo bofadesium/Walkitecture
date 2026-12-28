@@ -137,7 +137,7 @@ const SPOILED = {
   "a-little-house-for-pilar": [
     [(draft) => draft.move("wall_6", [5, 2.25], [5, 2.75]), { "The bedroom has 5.7 m², not 6.5 m².": 15 }],
     [(draft) => draft.remove("shower", "bathroom_sink").put(["bathtub", 4.9, 0.5]), { "The bathroom still needs a basin and a shower.": 30 }],
-    [(draft) => draft.remove("door_3"), { "It's 5.8 m from the bed to the toilet, not 4 m.": 15 }],
+    [(draft) => draft.remove("door_3"), { "It's 6.8 m from the bed to the toilet, not 4 m.": 15 }],
     [(draft) => draft.remove("couch_small"), { "There's no armchair in a room with a window.": 10 }],
     [
       (draft) => draft.remove("table_round").move("couch_small", [1.5, 4.5], [0.7, 3.2]),

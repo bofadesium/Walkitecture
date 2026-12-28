@@ -8,7 +8,7 @@
 
 <h3 align="center">⬇️ Walkitecture turns a floor plan into a space you can walk ⬇️</h3>
 
-**First-person walkthrough** — approach the building from outside, open doors with E, and walk through the bedrooms,
+**First-person walkthrough** — approach the building from outside, walk through doors that open for you, and see the bedrooms,
 hallway, and living room at human scale.
 
 ![First-person walkthrough of apartments-140202.dwg: entering the building, opening doors and walking between furnished rooms](examples/walkitecture-demo.gif)
@@ -89,7 +89,7 @@ to walk around the proposal.
    with real openings, doors that open, floors, and furniture placements at real-world scale—and one generic browser
    loader draws it, on a fenced lot with 3D grass on a suburban street or in the countryside. Pick that under
    **Materials**, and plaster or wood walls, a wall pattern, a plank or tile floor and a triangle or flat roof.
-5. **Browser walkthrough:** Explore with WASD + mouse, press E to open doors, step outside; switch to an overhead
+5. **Browser walkthrough:** Explore with WASD + mouse, walk through doors that open for you, step outside; switch to an overhead
    view to see the whole layout.
 6. **Live editing:** Change a supported property while walking; only the affected meshes are rebuilt—**no reload, no
    camera reset**.
@@ -118,8 +118,8 @@ nothing to upload, and you don't need an account.
   costs points.
 - **Creative mode:** Build a plan of your own, from an empty room or from a cabin, a family house or an office. Walls, doors,
   windows and furniture come off a drawing template. Furniture turns its back to the wall, and a room with a bed in it
-  becomes the bedroom. From above, every door shows how it opens: click it, and it opens another way. Press T to walk through
-  what you have so far. The plan stays in your browser. Or draw for one of three clients, who hand you a wish list and pay.
+  becomes the bedroom. From above, every door shows how it opens: click it, and it opens another way. While you hold something,
+  dashed lines show the floor that doors need, and nothing can be put there. Press T to walk through what you have so far. The plan stays in your browser. Or draw for one of three clients, who hand you a wish list and pay.
 - **Demo mode:** Sit back and watch. A house, a cabin and an office rise from their drawings and show you around, and a
   dollhouse turns while its walls and roof change. What you are building in creative mode is a preset too. Press W at any
   moment to walk on by yourself.
@@ -298,8 +298,9 @@ built-in browser. Nothing to install: open the site in **PICO Browser**, open a 
   around it for real. Its walls are low, so you can see into the rooms, and every door shows how it opens. Press again to go
   back to life size where you stood.
 
-**Controllers:** left stick walks where you look · hold grip to run · right stick turns in 30° steps · trigger on a
-door (or into an open doorway) opens or closes it, also on the model · A / X tabletop model · B / Y leaves the headset view ·
+**Controllers:** left stick walks where you look · hold grip to run · right stick turns in 30° steps · doors open when you walk
+up to them, and the trigger on a door (or into an open doorway) opens or closes it, also on the model · A / X tabletop
+model · B / Y leaves the headset view ·
 click the left stick to turn the comfort vignette off or on. Walls, closed doors and furniture stop you, as on the desktop,
 standing or seated. With **hand tracking**, point at a door and pinch to open it. In **creative mode**, the trigger on a door of
 the model makes it open another way: hinges left or right, into the one room or the other.

@@ -1,6 +1,6 @@
 import { corners, type Point, type Strip } from "../../viewer/roomSizes.ts";
 import type { FurnitureSpec } from "../../viewer/types";
-import type { Wall } from "./build.ts";
+import type { Opening, Wall } from "./build.ts";
 
 export function add([x, z]: Point, [dx, dz]: Point, times = 1): Point {
   return [x + dx * times, z + dz * times];
@@ -57,6 +57,14 @@ export function lengthOfWall({ start, end }: Wall): number {
 export function wallBox({ start, end, thickness }: Wall): Strip {
   const [dx, dz] = sub(end as Point, start as Point);
   return { x: (start[0] + end[0]) / 2, z: (start[1] + end[1]) / 2, length: Math.hypot(dx, dz), thickness, angle: Math.atan2(dz, dx) };
+}
+
+/** An opening from above, as deep as its wall. */
+export function openingBox(wall: Wall, opening: Opening): Strip {
+  const start = wall.start as Point;
+  const along = unit(sub(wall.end as Point, start));
+  const [x, z] = add(start, along, opening.offset + opening.width / 2);
+  return { x, z, length: opening.width, thickness: wall.thickness, angle: Math.atan2(along[1], along[0]) };
 }
 
 /** The floor a piece of furniture stands on. */

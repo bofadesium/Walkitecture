@@ -2,6 +2,25 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — Doors keep the floor in front of them free, and open when you walk through
+
+- **Every door has a clear zone on both sides:** as wide as the door, and as deep as it swings. In creative mode it shows as a
+  dashed outline while you hold something. Where the thing would stand in it, it turns red and says "The door needs this space."
+- **Nothing can be put there.** Furniture close to a door moves aside by itself, walls can't be put up in front of one, and a
+  new door slides along its wall to where people can walk up to it. Before, only 30 cm stayed free. When you move a wall with a
+  door in it, the furniture makes room. In a plan from before, whatever stands in a zone shows in red.
+- **Doors open by themselves when you walk through them,** and shut behind you, with keys, on a phone and in a headset. Walking
+  past doesn't open them. Until now you had to aim at every door and press E. E and the trigger still work, and a door you open
+  that way stays open.
+- **An open door no longer stops you.** One left open could block the door next to it, as in the family house.
+- Uploaded plans already kept this zone free. The kitchen door of the office shows red: the drawing has a wall right behind it.
+- How it works: `viewer/doorZones.ts` (the zone, and who walks through), `viewer/zones.ts` (draws it), `Doors.letThrough` in
+  `viewer/load/doors.ts`; for creative mode `play/plans/doors.ts` and `play/creative/fit.ts` (ARCHITECTURE.md, D20).
+- Tested: 111 unit tests (8 new ones in `test/doors.test.mjs`), ESLint, type check and build. On the built site, all eight parts
+  of `npm run e2e:play`, which now walk through a door without a key with the keyboard, a finger and the emulated headset's
+  stick, and the layout, finishes and outdoors tests, and the headset test in a 740 × 300 window. The smoke test was not run
+  (it needs the backend and database). Not tried on a real phone or headset yet.
+
 ## 2026-12-28 — "Straighten" shows a plan that has grown, and links with a plan in them are checked
 
 - **"Straighten" shows the whole plan as it is now.** When walls were added outside the first ones, or an outer wall was moved,

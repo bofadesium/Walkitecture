@@ -39,6 +39,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D17 | The career: money, levels and lives | One set of rules over story and creative mode (`play/career/career.ts`, pure functions): a plan starts with 100 points, corrections cost points, and the level says how many must be left (easy 60, medium 75, hard 90) and how many lives there are (5, 4, 3). A plan that passes pays once, one that doesn't costs a life. What it pays is a month of a real starting salary (`pay.ts`: U.S. Bureau of Labor Statistics, May 2025, 10th percentile, each with its source). In creative mode three clients (`play/creative/clients.ts`, data like story mode's jobs) hand over a wish list; `survey.ts` measures the drawn plan (rooms, doors, windows, ways, what stands where) and `check.ts` compares the two. The same input always gives the same points, and every point lost has a sentence that says why. Kept in localStorage, next to the plans | Points need something to be measured against: a list of wishes is that, and a player can read it before drawing. Fixed rules can be tested: `npm test` draws a plan with 100 points for every client | An AI as the judge (costs money, needs the backend, and two tries at one plan could get two scores); points for the plans people draw for themselves (nobody asked for anything there); accounts and a leaderboard on the server (needs a database change, and scores from a browser can't be trusted) |
 | D18 | The plan seen from above | It looks like a floor plan on paper. Every door shows its open leaf and the quarter circle it swings through (`viewer/swings.ts`), and the rooms' names are ordinary text on the page, laid on the free floor of their room (`viewer/nameSpots.ts`: the picture in squares of a few pixels, and the spot that covers the least). In creative mode a click on a door takes the next of its four ways to open (`play/plans/doors.ts`). A way in which something is hit is drawn in red and named, not refused. The model on the table in a headset shows the doors too, and its walls are cut at 1.1 m (`viewer/cut.ts`) | People read a plan by its doors, and testers looked for a way to turn them. Names on boxes covered the furniture. Whoever turns a door in the wrong direction first wants to see why it doesn't work there | Names hanging in the 3D scene, as while walking (blurred, and in the way); choosing the way on a menu (it names what one could point at); full walls on the model (from the side, they hide everything) |
 | D19 | A drawn plan in PICO's app | The app shows the site in a panel, and hands the page to PICO Browser for VR (`pico-app/`). The two don't share their storage, so a plan that is being drawn travels in the address, after `#`, where no server sees it (`play/creative/address.ts`). Anyone can write an address, so that plan is only taken if the view can show it, its furniture and doors can only come from our own library, and Undo leads back to the plan that was there | Creative mode works without an account, and in the app it should lead into VR in one step | Saving it on the server (needs an account); passing it through the app's own web server (only there when the site is packed into the app) |
+| D20 | The clear floor at doors | One definition of the floor a door needs on both sides (`viewer/doorZones.ts`): as wide as the door and as deep as its leaf reaches, or 0.8 m at doors wider than 1.2 m. The server has kept it free for uploads and edits all along (`door_clearances`). Creative mode keeps it too: furniture is nudged out of it up to 0.6 m or refused, walls are refused, and a held door slides to where both sides are free. It is shown dashed (`viewer/zones.ts`) while someone holds something, and red where something stands in it. Whoever walks into it on their way through finds the door open, and it shuts behind them; only a shut leaf stops people | Testers found the many doors hard to get through: every one had to be aimed at and opened with E, and a leaf left open could block the next door. Creative mode kept only 0.3 m free | Always showing every zone (a plan full of dashed boxes); the walker opening every door they pass (opens doors along a hallway); no leaves at all (a plan is read by its doors); refusing plans from before that have something in a zone (they show it in red instead) |
 
 ## 3. System overview
 
@@ -312,6 +313,7 @@ frontend/
       Hud.tsx               the panel: view, and one drawer at a time: Materials.tsx or Sizes.tsx (units, height, room list)
       HowTo.tsx             how to walk, until someone has
       swings.ts             how doors swing, seen from above and on the model in a headset (D18)
+      doorZones.ts          the clear floor a door needs, and who is about to walk through it; zones.ts draws it (D20)
       RoomNames.tsx         names and sizes on the plan from above, where nameSpots.ts finds free floor (D18)
       cut.ts                low walls for the model on the table
       engine.ts             Viewer: load(spec, {keepCamera}), applyUpdate(spec, affectedIds), pick, select,
@@ -328,7 +330,8 @@ frontend/
                             trees.ts, grass.ts (instanced blades around the walker, fewer on slow devices),
                             materials.ts (their shaders), landscape.ts (puts one setting together, with its sky)
       load/furniture.ts     one AssetContainer per GLB, instances under a TransformNode, invisible footprint colliders
-      load/doors.ts         door leaves on hinge pivots (animated open/close, moving collider), invisible doorway targets
+      load/doors.ts         door leaves on hinge pivots (animated open/close, solid when shut), invisible doorway targets; opens
+                            doors for whoever walks through (D20)
       load/labels.ts        room names that hang in the rooms while walking and in the headset
       cameras.ts            first-person UniversalCamera (WASD/arrows, pointer lock, gravity) ⇄ top-down ArcRotate
       fixtures.ts           contracts/fixtures/*.scene.json as lazy chunks for /viewer?fixture=<name>[&view=top]
@@ -350,8 +353,8 @@ frontend/
                             (who wants what, as data), survey.ts (measures a plan), check.ts (compares the two), Wishes,
                             ClientSheet
       demo/                 presets.ts, tour.ts (works out a tour through any plan), turntable.ts (the dollhouse)
-      plans/                build.ts (plan ⇄ scene spec), doors.ts (which way doors open, and what they hit), drawn.ts (plans
-                            drawn in code), catalogue.ts and symbols.ts (furniture, and how a plan draws it), rooms.ts (names
+      plans/                build.ts (plan ⇄ scene spec), doors.ts (which way doors open, what they hit, and what stands
+                            in their clear floor), drawn.ts (plans drawn in code), catalogue.ts and symbols.ts (furniture, and how a plan draws it), rooms.ts (names
                             rooms by what is in them)
       floor.ts              which room every spot belongs to; PlanMap.tsx draws it, track.ts notes where someone walked
       paths.ts              ways through doors and around furniture, for tours and "Show the way"
@@ -375,9 +378,12 @@ Behaviour:
   loads and the activity log lists what the automatic checks changed) or `failed` (error + Retry).
 - **AI panel:** hidden (`SHOW_AI_TOOLS = false` in `PlanPage.tsx`): classification and review run on every upload. The
   component and the `/review`, `/classify` endpoints are kept.
-- **Doors:** single doors start closed. In first person, a door (or open doorway) under the crosshair within 2.5 m
-  shows "Press E to open/close the door"; E swings it on its hinge (0.45 s). Its collider moves with it, so a closed
-  door blocks the walker. Open doors stay open across edits.
+- **Doors:** single doors start closed. In first person, a door opens for whoever is about to walk through it, not for who
+  walks past, and shuts 0.8 s after they have left its clear floor (D20). A door (or open doorway) under the crosshair within
+  2.5 m can also be opened or closed with E; that one stays as it is, also across edits. A door swings on its hinge in 0.45 s
+  and blocks the walker only while it is shut.
+- **The clear floor at doors** shows in creative mode while something is held, for the door under the pointer, and in red
+  wherever something stands in it. Holding a thing over it says "The door needs this space."
 - **Seen from above:** doors show how they swing, and names lie on the free floor (D18). In creative mode, a click on a door or
   on its quarter circle opens it another way, dragging the leaf takes the way under the pointer, and R turns a door in hand.
 - **Map end:** the lot and its neighborhood are shown only in first person (top-down keeps the blueprint background,

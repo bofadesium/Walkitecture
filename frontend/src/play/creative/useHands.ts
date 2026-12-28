@@ -4,10 +4,10 @@ import type { Preview } from "../../viewer/ghost";
 import type { MeshMeta } from "../../viewer/types";
 import { footprint, type Plan, wallBox } from "../plans/build";
 import type { Library } from "../plans/catalogue";
-import { sameSwing } from "../plans/doors";
+import { checkedZones, sameSwing } from "../plans/doors";
+import { openingBox } from "../plans/geometry";
 import { useFrames } from "../usePlay";
 import { without } from "./edit";
-import { openingBox } from "./fit";
 import type { Skill } from "./skills";
 import { type Door, doorsOf, type Held, pickUp, placementOf, shownWhile, swingAt, swungOn, take, takeLeaf, thingAt, turned } from "./hands";
 
@@ -79,8 +79,9 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
   /** Read by the listeners and the render loop, which outlive a render. */
   const shown = useMemo(() => plan && shownWhile(held, plan), [held, plan]);
   const doors = useMemo(() => (shown ? doorsOf(shown) : []), [shown]);
-  const now = useRef({ held, symbol, plan, doors, library, step, off, commit, onSkill, hovered: null as string | null });
-  useEffect(() => void Object.assign(now.current, { held, symbol, plan, doors, library, step, off, commit, onSkill }));
+  const zones = useMemo(() => (shown ? checkedZones(shown) : []), [shown]);
+  const now = useRef({ held, symbol, plan, doors, zones, library, step, off, commit, onSkill, hovered: null as string | null });
+  useEffect(() => void Object.assign(now.current, { held, symbol, plan, doors, zones, library, step, off, commit, onSkill }));
   const pointer = useRef({ x: 0, y: 0, over: false });
   const press = useRef<{ x: number; y: number; moved: boolean; found: Found | null; draws: boolean; symbol: string | null } | null>(null);
   /** Where a click last changed how a door swings: the next one there changes it again, though its leaf went elsewhere. */
@@ -326,7 +327,7 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
   const frame = useRef(0);
   const seen = useRef({ x: -1, y: -1 });
   useFrames(viewer, true, () => {
-    const { held, plan, step, off } = now.current;
+    const { held, plan, zones, step, off } = now.current;
     const canvas = viewer!.engine.getRenderingCanvas()!;
     const say = (next: Tag) => setTag((last) => (last.text === next.text && last.meters === next.meters && last.trouble === next.trouble ? last : next));
     const at = off || !plan || viewer!.xr.current ? null : aim();
@@ -334,7 +335,13 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
       const { x, y } = locked() ? { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 } : pointer.current;
       tagRef.current.style.transform = `translate(${Math.round(x + 18)}px, ${Math.round(y + 18)}px)`;
     }
+    if (!held) {
+      // Those that aren't clear, and the one of the door that is pointed at.
+      const shown = off || viewer!.cameras.mode !== "top-down" ? [] : zones.filter(({ id, by }) => by || id === now.current.hovered);
+      viewer!.showZones(shown.map(({ strip, by }) => ({ strip, crowded: !!by })));
+    }
     if (!at || !plan) {
+      if (held) viewer!.showZones([]);
       now.current.hovered = null;
       canvas.style.cursor = "";
       viewer!.ghost.show(null);
@@ -345,6 +352,7 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
       now.current.hovered = null;
       const placement = placementOf(held, at, shownWhile(held, plan), step);
       viewer!.ghost.show(placement?.preview ?? null);
+      viewer!.showZones(placement?.zones ?? []);
       canvas.style.cursor = held.kind === "pencil" ? "crosshair" : "grabbing";
       const swing = placement?.swing;
       viewer!.swings.mark(held.kind === "leaf" ? held.id : null);
@@ -352,6 +360,10 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
       const lost = held.kind === "hole" && !placement ? "Point at a wall." : null;
       return say({ text: lost, meters: placement?.meters ?? null, trouble: placement?.trouble ?? hitting(swing) });
     }
+    const inTheWay = (door: string | null) => {
+      const by = zones.find((zone) => zone.id === door && zone.by)?.by;
+      return by ? `${by[0].toUpperCase()}${by.slice(1)} is in the way there.` : null;
+    };
     // Finding out what is under the pointer takes longer: only when it moved, or now and then under the crosshair.
     const { x, y } = pointer.current;
     const moved = x !== seen.current.x || y !== seen.current.y;
@@ -366,11 +378,11 @@ export function useHands({ viewer, plan, library, step, touch, off, commit, onSk
     canvas.style.cursor = found?.swing ? "pointer" : id ? "grab" : "";
     if (found?.swing) {
       viewer!.ghost.show(null);
-      return say({ ...NOTHING, text: "Click to open it another way", trouble: hitting(found.swing) });
+      return say({ ...NOTHING, text: "Click to open it another way", trouble: hitting(found.swing) ?? inTheWay(found.id) });
     }
     const lifted = id ? pickUp(id, at, plan) : null;
     viewer!.ghost.show(lifted ? marked(lifted, plan) : null);
-    say({ ...NOTHING, text: lifted?.name ?? null });
+    say({ ...NOTHING, text: lifted?.name ?? null, trouble: inTheWay(id) });
   });
 
   // Whatever changed under the pointer: look again.

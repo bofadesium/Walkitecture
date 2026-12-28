@@ -208,6 +208,12 @@ export class FloorGrid {
     return [this.x0 + (c + 0.5) * this.cell, this.z0 + ((index - c) / this.columns + 0.5) * this.cell];
   }
 
+  /** The cell at a spot, or null beyond the grid. */
+  cellAt(x: number, z: number): number | null {
+    const [c, r] = [Math.floor((x - this.x0) / this.cell), Math.floor((z - this.z0) / this.cell)];
+    return c >= 0 && r >= 0 && c < this.columns && r < this.rows ? r * this.columns + c : null;
+  }
+
   private free(index: number, outline?: Point[] | null): boolean {
     return !this.solid[index] && (!outline || insidePolygon(...this.at(index), outline));
   }
@@ -229,6 +235,16 @@ export class FloorGrid {
       }
     }
     return best;
+  }
+
+  /** The free cells at most `reach` (m) from a point. */
+  around([x, z]: Point, reach: number): number[] {
+    const cells: number[] = [];
+    for (let index = 0; index < this.solid.length; index++) {
+      const [cx, cz] = this.at(index);
+      if (!this.solid[index] && Math.hypot(cx - x, cz - z) <= reach) cells.push(index);
+    }
+    return cells;
   }
 
   /** Every cell reachable from `start`, or null when that leads out of the building. */

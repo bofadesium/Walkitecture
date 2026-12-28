@@ -3,11 +3,13 @@ import { Link, useParams } from "react-router-dom";
 import { ApiError, errorMessage } from "../api/client";
 import * as endpoints from "../api/endpoints";
 import type { CheckReport, EditCommand, EditResponse, PlanDetail, SceneResponse } from "../api/schema";
+import { BackIcon } from "../brand/Icons";
 import AiPanel from "../edit/AiPanel";
 import ChatBox, { type ChatMessage } from "../edit/ChatBox";
 import EditPanel, { deleteCommand } from "../edit/EditPanel";
-import { describe, titleCase } from "../edit/selection";
+import { describe } from "../edit/selection";
 import type { Viewer } from "../viewer/engine";
+import { isTyping } from "../viewer/typing";
 import ViewerPage from "../viewer/ViewerPage";
 import { COMPACT, useMediaQuery } from "../viewer/useMediaQuery";
 import Processing from "./Processing";
@@ -174,8 +176,7 @@ export default function PlanPage() {
   useEffect(() => {
     if (!deleteSelected) return;
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (isTyping(event.target)) return;
       if ((event.key === "Delete" || event.key === "Backspace") && !busy) {
         event.preventDefault();
         void edit(deleteSelected);
@@ -271,15 +272,17 @@ export default function PlanPage() {
       title={plan?.filename ?? "Loading…"}
       onReady={(viewer) => (viewerRef.current = viewer)}
       onSelect={(meta) => select(meta?.objectId ?? null)}
-      hudExtra={
-        <div className="hud-links">
-          <Link to="/plans">← Your plans</Link>
-          {!compact && (
-            <button className="link" onClick={() => setPanelsOpen((open) => !open)}>
-              {panelsOpen ? "Hide panels" : "Show panels"}
-            </button>
-          )}
-        </div>
+      back={
+        <Link to="/plans" className="hud-back" aria-label="To your plans" title="To your plans">
+          <BackIcon />
+        </Link>
+      }
+      tools={
+        !compact && (
+          <button type="button" aria-expanded={panelsOpen} onClick={() => setPanelsOpen((open) => !open)}>
+            Edit
+          </button>
+        )
       }
     >
       {scene && (compact || panelsOpen) && (
@@ -295,8 +298,7 @@ export default function PlanPage() {
           <ChatBox
             messages={messages}
             busy={busy}
-            selectionLabel={selection ? titleCase(selection.kind) : null}
-            aiMode={aiMode}
+            selectionLabel={selection?.kind ?? null}
             onSend={chat}
           />
           <div hidden={!SHOW_AI_TOOLS}>

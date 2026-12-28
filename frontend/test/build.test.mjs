@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { leafOn, planOf, sceneOf } from "../src/play/plans/build.ts";
+import { planOf, sceneOf } from "../src/play/plans/build.ts";
+import { leafOn } from "../src/play/plans/doors.ts";
 
 const folder = new URL("../../contracts/fixtures/", import.meta.url);
 const samples = readdirSync(folder).filter((name) => name.endsWith(".scene.json"));

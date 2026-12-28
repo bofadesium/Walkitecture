@@ -3,6 +3,7 @@ import type { Viewer } from "../viewer/engine";
 import { loadFixture } from "../viewer/fixtures";
 import type { Point } from "../viewer/roomSizes";
 import type { SceneResponse } from "../viewer/types";
+import { isTyping } from "../viewer/typing";
 import { type Destination, lengthOf, Walkways } from "./paths";
 import type { Track } from "./track";
 
@@ -118,13 +119,11 @@ export function useKeys(on: Record<string, (() => void) | undefined | false>): v
   useEffect(() => void (latest.current = on));
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const typing = target?.tagName === "SELECT" || (target?.tagName === "INPUT" && (target as HTMLInputElement).type !== "range");
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || typing || target?.isContentEditable) return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
       const act = latest.current[event.code];
       if (!act) return;
       // Enter and Space already press the button that has the focus.
-      if ((event.code === "Enter" || event.code === "Space") && target?.closest("button, a, select")) return;
+      if ((event.code === "Enter" || event.code === "Space") && (event.target as Element | null)?.closest?.("button, a, input")) return;
       event.preventDefault();
       act();
     };

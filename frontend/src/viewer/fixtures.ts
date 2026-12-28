@@ -8,15 +8,28 @@ const byName = new Map(
   Object.entries(modules).map(([path, load]) => [path.split("/").pop()!.replace(/\.scene\.json$/, ""), load]),
 );
 
+/** The plan that anyone may look at. */
+export const SAMPLE = "call-center-offices";
+
 /**
  * Hand-picked first views. The backend starts in the roomiest room, which in the sample office is an empty one;
  * the public sample opens in the waiting area instead, looking past its chairs to the reception desk and window.
  */
 export const START_VIEWS: Record<string, StartView> = {
-  "call-center-offices": { from: [2.3, 7.9], lookAt: [1.7, 2] },
+  [SAMPLE]: { from: [2.3, 7.9], lookAt: [1.7, 2] },
 };
 
 export const FIXTURE_NAMES = [...byName.keys()].sort();
+
+/** What the samples are called on the page. */
+const TITLES: Record<string, string> = {
+  [SAMPLE]: "Sample office",
+  "apartments-140202": "Sample house",
+  "demo-apartment": "Sample apartment",
+  "floor-plan-darkmode": "Sample house, from a picture",
+};
+
+export const titleOf = (name: string) => TITLES[name] ?? name;
 
 export async function loadFixture(name: string): Promise<SceneResponse> {
   const load = byName.get(name);

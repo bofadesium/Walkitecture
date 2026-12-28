@@ -1,17 +1,24 @@
 import type { Aim } from "../../viewer/engine";
 import type { Preview } from "../../viewer/ghost";
-import type { Point, Strip } from "../../viewer/roomSizes.ts";
+import type { Point } from "../../viewer/roomSizes.ts";
 import type { FurnitureSpec, MeshMeta } from "../../viewer/types";
-import { footprint, lengthOfWall, type Opening, type Plan, type Wall, wallBox } from "../plans/build.ts";
+import { footprint, lengthOfWall, type Opening, type Plan, sceneOf, type Wall, wallBox } from "../plans/build.ts";
 import { HOLES, type Library, PIECES, pieceOf } from "../plans/catalogue.ts";
+import { blockedDoors, fixedSwing, type Leaf, nextSwing, sameSwing, type Swing, swingOf, swingTowards } from "../plans/doors.ts";
 import { distance, sub, turn } from "../plans/geometry.ts";
-import { freshId, usualThickness, without, withFurniture, withOpening, withWall, withWallMoved } from "./edit.ts";
+import { freshId, usualThickness, without, withFurniture, withOpening, withSwing, withWall, withWallMoved } from "./edit.ts";
 import { fitFurniture, fitOpening, type Grip, gripOf, openingBox, startTrouble, type Trouble, wallEnd, wallShift, wallStart, wallTrouble } from "./fit.ts";
 
 /** What someone holds. `from`: the plan it was picked up from, for putting it back. */
 export type Held =
   | { kind: "piece"; name: string; item: FurnitureSpec; grip: Grip; /** Where on it they hold it, from its middle. */ at: Point; from: Plan | null }
-  | { kind: "hole"; name: string; hole: Omit<Opening, "offset">; from: Plan | null }
+  | {
+      kind: "hole"; name: string; hole: Omit<Opening, "offset">; from: Plan | null;
+      /** The way a door swings, for as long as it stays in this wall. In another one it finds its own way. */
+      swing?: { wall: string; way: Swing } | null;
+    }
+  /** A door by its leaf: it swings to wherever the pointer goes. `was`: the way it swung before. */
+  | { kind: "leaf"; name: string; id: string; was: Swing; way: Swing; from: Plan }
   /** Drawing walls, one after the other: the next one starts at `start`. */
   | { kind: "pencil"; name: string; start: Point | null; from: null }
   | { kind: "wall"; name: string; wall: Wall; grabbed: Point; from: Plan };
@@ -25,10 +32,13 @@ export interface Placement {
   meters: number | null;
   /** What they hold after putting it down. */
   next: Held | null;
+  /** A door: the way it swings there, and what is in its way, which doesn't keep it from going there. */
+  swing?: { wall: string; way: Swing; hits: string | null } | null;
 }
 
 const EIGHTH = Math.PI / 4;
 const POST = 0.25; // m: the start of a wall, before there is a wall
+const RIGHT = Math.PI / 2;
 
 /** Picks something from the template by its id: "wall", one of HOLES or one of PIECES. */
 export function take(id: string, plan: Plan, library: Library): Held | null {
@@ -49,17 +59,61 @@ export function take(id: string, plan: Plan, library: Library): Held | null {
 /** Which thing of the plan someone points at. `meta`: what the view says is there. */
 export function thingAt(aim: Aim, meta: MeshMeta | null, plan: Plan): string | null {
   if (meta?.kind === "furniture") return meta.objectId;
-  if (meta?.openingId) return meta.openingId;
   // Doorways have nothing in them to point at, and from above one sees the top of a wall rather than its foot.
-  const near = (strip: Strip, [x, z]: Point) => {
-    const [dx, dz] = turn([x - strip.x, z - strip.z], -strip.angle);
-    return Math.abs(dx) < strip.length / 2 && Math.abs(dz) < strip.thickness / 2 + 0.03;
-  };
+  return meta?.openingId ?? openingAt(aim.onWalls, plan) ?? openingAt(aim.spot, plan) ?? meta?.wallId ?? null;
+}
+
+function openingAt([x, z]: Point, plan: Plan): string | null {
   for (const wall of plan.walls) {
-    for (const opening of wall.openings) if (near(openingBox(wall, opening), aim.onWalls) || near(openingBox(wall, opening), aim.spot)) return opening.id;
+    for (const opening of wall.openings) {
+      const strip = openingBox(wall, opening);
+      const [dx, dz] = turn([x - strip.x, z - strip.z], -strip.angle);
+      if (Math.abs(dx) < strip.length / 2 && Math.abs(dz) < strip.thickness / 2 + 0.03) return opening.id;
+    }
   }
-  if (meta?.wallId) return meta.wallId;
   return null;
+}
+
+/** A door that swings, and what is in its way. */
+export interface Door {
+  id: string;
+  leaf: Leaf;
+  hits: string | null;
+}
+
+export function doorsOf(plan: Plan): Door[] {
+  const { openings } = sceneOf(plan).babylon;
+  const blocked = blockedDoors(plan, openings);
+  return openings.flatMap(({ id, leaf }) => (leaf ? [{ id, leaf, hits: blocked.get(id) ?? null }] : []));
+}
+
+/**
+ * The door whose swing someone points at from above: the quarter circle on the plan. Its lines come before anything that lies
+ * under them, and the area between them only before walls. `reach`: how near to a line is on it (m).
+ */
+export function swingAt(aim: Aim, meta: MeshMeta | null, plan: Plan, doors: readonly Door[], reach: number): string | null {
+  if (!aim.above || openingAt(aim.onWalls, plan)) return null; // that's the door itself
+  let inside: string | null = null;
+  for (const { id, leaf } of doors) {
+    const { hinge: [x, , z], rotationY, swing, size: [width] } = leaf;
+    const [dx, dz] = turn(sub(aim.onWalls, [x, z]), rotationY); // from the hinge, with the shut leaf along x
+    const [r, angle] = [Math.hypot(dx, dz), Math.atan2(dz, dx) * -Math.sign(swing)];
+    if (angle < 0 || angle > RIGHT + 0.2 || r > width + reach) continue;
+    if (Math.abs(r - width) < reach || r * Math.abs(Math.sin(angle - Math.abs(swing))) < reach) return id;
+    inside ??= angle < RIGHT ? id : null;
+  }
+  return meta?.kind === "furniture" ? null : inside;
+}
+
+/** Takes hold of a door's leaf. */
+export function takeLeaf({ id, leaf }: Door, plan: Plan): Held {
+  const way = swingOf(leaf, wallWith(id, plan));
+  return { kind: "leaf", name: "Door", id, was: way, way, from: plan };
+}
+
+/** The plan with a door swinging the next way, clockwise around its doorway. */
+export function swungOn({ id, leaf }: Door, plan: Plan): Plan {
+  return withSwing(plan, id, nextSwing(swingOf(leaf, wallWith(id, plan))));
 }
 
 /** Picks something up from the plan. The plan without it, for as long as it is held, is `without(plan, id)`. */
@@ -82,7 +136,8 @@ export function pickUp(id: string, aim: Aim, plan: Plan): Held | null {
     if (!opening) continue;
     const { offset: _, ...hole } = opening;
     const known = HOLES.find(({ type, width, sillHeight }) => type === hole.type && width === hole.width && sillHeight === hole.sillHeight);
-    return { kind: "hole", name: known?.name ?? (hole.type === "door" ? "Door" : "Window"), hole, from: plan };
+    const way = fixedSwing(plan, wall, opening);
+    return { kind: "hole", name: known?.name ?? (hole.type === "door" ? "Door" : "Window"), hole, from: plan, swing: way && { wall: wall.id, way } };
   }
   return null;
 }
@@ -91,12 +146,15 @@ export function pickUp(id: string, aim: Aim, plan: Plan): Held | null {
 export function shownWhile(held: Held | null, plan: Plan): Plan {
   if (!held?.from) return plan;
   if (held.kind === "piece") return without(plan, held.item.id);
+  if (held.kind === "leaf") return withSwing(plan, held.id, held.way);
   return held.kind === "hole" ? without(plan, held.hole.id) : plan;
 }
 
-/** Turns a piece an eighth of a circle clockwise. */
-export function turned(held: Held): Held {
-  return held.kind === "piece" ? { ...held, grip: { ...held.grip, turned: held.grip.turned - EIGHTH } } : held;
+/** Turns a piece an eighth of a circle clockwise, or makes a door swing the next way. `placement`: where it is held. */
+export function turned(held: Held, placement: Placement | null = null): Held {
+  if (held.kind === "piece") return { ...held, grip: { ...held.grip, turned: held.grip.turned - EIGHTH } };
+  const swing = placement?.swing;
+  return held.kind === "hole" && swing ? { ...held, swing: { wall: swing.wall, way: nextSwing(swing.way) } } : held;
 }
 
 /** Where what is held would go. `plan`: the plan without it. `step`: the grid for walls (m). */
@@ -115,7 +173,18 @@ export function placementOf(held: Held, aim: Aim, plan: Plan, step: number): Pla
       // From above, up to the top of the wall: that is all one sees of it.
       const to = aim.above ? wall.height + 0.03 : Math.min(wall.height, opening.sillHeight + opening.height);
       const block = { strip: { ...strip, thickness: strip.thickness + 0.06 }, from: opening.sillHeight, to };
-      return { preview: { block, ok: !trouble }, trouble, plan: trouble ? null : withOpening(plan, wall.id, opening), meters: null, next: null };
+      const inWall = withOpening(plan, wall.id, opening);
+      const put = held.swing?.wall === wall.id ? withSwing(inWall, opening.id, held.swing.way) : inWall;
+      const door = doorsOf(put).find(({ id }) => id === opening.id);
+      const swing = door && { wall: wall.id, way: swingOf(door.leaf, wall), hits: door.hits };
+      return { preview: { block, door: door && { ...door, blocked: !!door.hits }, ok: !trouble }, trouble, plan: trouble ? null : put, meters: null, next: null, swing };
+    }
+    case "leaf": {
+      const wall = wallWith(held.id, plan);
+      const way = swingTowards(aim.onWalls, wall, wall.openings.find(({ id }) => id === held.id)!);
+      const swung = withSwing(plan, held.id, way);
+      const { hits } = doorsOf(swung).find(({ id }) => id === held.id)!;
+      return { preview: { ok: true }, trouble: null, plan: sameSwing(way, held.was) ? null : swung, meters: null, next: null, swing: { wall: wall.id, way, hits } };
     }
     case "pencil": {
       const thickness = usualThickness(plan);
@@ -145,6 +214,8 @@ export function placementOf(held: Held, aim: Aim, plan: Plan, step: number): Pla
     }
   }
 }
+
+const wallWith = (opening: string, plan: Plan) => plan.walls.find(({ openings }) => openings.some(({ id }) => id === opening))!;
 
 function distanceTo(wall: Wall, point: Point): number {
   const box = wallBox(wall);

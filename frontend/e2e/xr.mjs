@@ -13,7 +13,8 @@
 // Room sizes are readable in VR and on the tabletop model, and a right-stick click switches meters and feet.
 // The onboarding card shows in front of you on entering and goes away once you walk.
 import puppeteer from "puppeteer-core";
-import { modelMissing, wearHeadset } from "./headset.mjs";
+import { lookAt, modelMissing, wearHeadset } from "./headset.mjs";
+import { openDrawer } from "./panel.mjs";
 
 const [base] = process.argv.slice(2);
 if (!base) {
@@ -79,6 +80,35 @@ async function press(hand, button) {
   await sleep(500);
 }
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+/**
+ * Walks for a second and checks the speed by the viewer's own clock: there, a frame counts for 0.1 s at most. A computer that draws
+ * only a few frames a second doesn't get as far, but it is no slower by that clock.
+ */
+async function walk(how, start) {
+  await page.evaluate(() => {
+    const { scene, xr } = window.__viewer;
+    const walk = (window.__walk = { meters: 0, seconds: 0 });
+    let last = xr.camera.position.clone();
+    const watching = scene.onAfterRenderObservable.add(() => {
+      const now = xr.camera.position.clone();
+      const step = Math.hypot(now.x - last.x, now.z - last.z);
+      if (step) walk.seconds += Math.min(scene.getEngine().getDeltaTime() / 1000, 0.1);
+      walk.meters += step;
+      last = now;
+    });
+    walk.stop = () => scene.onAfterRenderObservable.remove(watching);
+  });
+  await start();
+  await sleep(1000);
+  const { meters, seconds } = await page.evaluate(() => {
+    const { stop, ...walk } = window.__walk;
+    stop();
+    return walk;
+  });
+  const speed = meters / seconds;
+  check(meters > 0.1 && Math.abs(speed - 1.4) < 0.2, `${how}: ${meters.toFixed(2)} m in ${seconds.toFixed(2)} s`);
+  return speed;
+}
 
 try {
   await page.goto(`${base}/viewer?fixture=call-center-offices`, { waitUntil: "domcontentloaded" });
@@ -97,8 +127,8 @@ try {
   check(start.status?.mode === "vr" && start.sky && start.ceiling, `VR entered with sky and ceiling: ${JSON.stringify(start)}`);
   log("entered VR at", start.position.map((n) => n.toFixed(2)).join(", "));
   const guide = await page.evaluate(() => {
-    const plane = window.__viewer.scene.getMeshByName("xr-guide");
-    return { showing: window.__viewer.xr.guideShowing, ahead: plane ? Math.hypot(plane.position.x - window.__viewer.xr.camera.position.x, plane.position.z - window.__viewer.xr.camera.position.z) : null };
+    const plane = window.__viewer.scene.getMeshByName("xr-card");
+    return { showing: !!window.__viewer.xr.card.showing, ahead: plane ? Math.hypot(plane.position.x - window.__viewer.xr.camera.position.x, plane.position.z - window.__viewer.xr.camera.position.z) : null };
   });
   check(guide.showing && guide.ahead > 1 && guide.ahead < 1.6, `onboarding card in front on entering: ${JSON.stringify(guide)}`);
   await shot("xr-00-guide");
@@ -117,14 +147,11 @@ try {
   });
   check(laser.part === false && laser.collider && laser.doorway && laser.wall, `laser targets: ${JSON.stringify(laser)}`);
 
-  // Walk: left stick forward for 1 s (about 1.4 m/s), then on into a wall, which must stop you
-  await stick("left", 0, -1);
-  await sleep(1000);
+  // Walk: left stick forward for 1 s (1.4 m/s), then on into a wall, which must stop you
+  const speed = await walk("walk", () => stick("left", 0, -1));
   const walked = await state();
   check(walked.vignette > 0.9, `comfort vignette while walking: ${walked.vignette}`);
   await shot("xr-01-vr-walk-vignette");
-  const speed = flat(walked.position, start.position);
-  check(speed > 0.7 && speed < 2.5, `walking speed ${speed.toFixed(2)} m/s`);
   await sleep(10000);
   await stick("left", 0, 0);
   const stopped = await state();
@@ -132,7 +159,7 @@ try {
   check(reached < 11 * 1.4 * 0.8, `walls did not stop the walk: ${reached.toFixed(2)} m in 11 s`);
   check(Math.abs(stopped.position[1] - start.position[1]) < 0.01, "head height changed while walking");
   log(`walked ${speed.toFixed(2)} m/s; stopped by walls after ${reached.toFixed(2)} m`);
-  check(!(await page.evaluate(() => window.__viewer.xr.guideShowing)), "onboarding card still showing after walking away");
+  check(!(await page.evaluate(() => !!window.__viewer.xr.card.showing)), "onboarding card still showing after walking away");
   await sleep(600);
   check((await state()).vignette === 0, "vignette still shown after stopping");
   await shot("xr-01-vr-stopped");
@@ -203,7 +230,7 @@ try {
   await press("right", "a-button");
   const table = await state();
   check(table.status?.tabletop && table.scale > 1 && !table.ceiling && !table.sky && table.table, `tabletop: ${JSON.stringify(table)}`);
-  check(await page.evaluate(() => window.__viewer.xr.guideShowing), "no tabletop hint card");
+  check(await page.evaluate(() => !!window.__viewer.xr.card.showing), "no tabletop hint card");
   const onTable = await roomLabels();
   check(onTable.length === 12 && onTable.some((l) => l.includes(" × ")), `room labels on the tabletop model: ${JSON.stringify(onTable)}`);
   await shot("xr-02-tabletop");
@@ -265,11 +292,9 @@ try {
   const seated = await state();
   await press("left", "thumbstick");
   check((await state()).status?.vignette === false, "left-stick click did not turn the vignette off");
-  await stick("left", 0, -1);
-  await sleep(1000);
+  await walk("seated walk", () => stick("left", 0, -1));
   const seatedWalk = await state();
   await stick("left", 0, 0);
-  check(flat(seatedWalk.position, seated.position) > 0.7, `seated walk: ${flat(seatedWalk.position, seated.position).toFixed(2)} m`);
   check(
     Math.abs(seatedWalk.position[1] - seated.position[1]) < 0.01,
     `seated head height drifted: ${seated.position[1].toFixed(2)} -> ${seatedWalk.position[1].toFixed(2)}`,
@@ -290,12 +315,9 @@ try {
   await clickButton("Enter VR");
   await page.waitForFunction(() => window.__viewer.xr.current?.mode === "vr", { timeout: 30000 });
   await sleep(1000);
-  const k0 = await state();
-  await page.keyboard.down("KeyW");
-  await sleep(1000);
+  await walk("keyboard walk", () => page.keyboard.down("KeyW"));
   const k1 = await state();
   await page.keyboard.up("KeyW");
-  check(flat(k1.position, k0.position) > 0.7, `keyboard walk: ${flat(k1.position, k0.position).toFixed(2)} m`);
   check(k1.vignette > 0.9, `vignette while walking with the keyboard: ${k1.vignette}`);
   await page.keyboard.press("ArrowRight");
   await sleep(300);
@@ -306,6 +328,16 @@ try {
   await sleep(500);
   const k3 = await state();
   check(k3.status?.tabletop && k3.table && k3.status?.mode === "vr", `keyboard tabletop: ${JSON.stringify(k3.status)}`);
+  const leaf = await page.evaluate(() => {
+    const { id, leaf: { hinge, rotationY, size } } = window.__viewer.spec.openings.find((opening) => opening.leaf);
+    return { id, spot: [hinge[0] + (Math.cos(rotationY) * size[0]) / 2, 1.6, hinge[2] - (Math.sin(rotationY) * size[0]) / 2] };
+  });
+  const isOpen = () => page.evaluate((id) => window.__viewer.isDoorOpen(id), leaf.id);
+  const wasOpen = await isOpen();
+  await lookAt(page, leaf.spot);
+  await page.keyboard.press("KeyE");
+  check((await isOpen()) !== wasOpen, `E on the model left ${leaf.id} ${wasOpen ? "open" : "shut"}`);
+  await page.evaluate(() => window.__xrDevice.quaternion.set(0, 0, 0, 1));
   await page.keyboard.press("KeyT");
   await sleep(500);
   check(!(await state()).status?.tabletop, "T did not go back to life size");
@@ -315,11 +347,12 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
   check(await page.evaluate(() => window.__viewer.cameras.mode === "first-person"), "left VR in the top-down view");
-  log("keyboard: W walks, → turns, T tabletop, V vignette, Esc leaves");
+  log("keyboard: W walks, → turns, T tabletop, E opens its doors, V vignette, Esc leaves");
 
   // Height presets: the desktop walker's eyes move to the average man's (1.75 m tall: eyes 1.63 m), feet on the
   // floor; in VR the average woman's eyes (1.613 m: 1.493 m) although the real head is at 1.6 m; H cycles presets
   const walkerY = () => page.evaluate(() => window.__viewer.cameras.walker.position.y);
+  await openDrawer(page, "Sizes");
   await page.select('select[aria-label="Walker height"]', "man");
   await sleep(1500);
   const manEyes = await walkerY();

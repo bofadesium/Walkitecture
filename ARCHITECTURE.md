@@ -37,6 +37,8 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on the contract fixtures and on plans drawn in code, without an account or the backend. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
 | D16 | Reading uploaded files | `dwg2dxf`, OpenCV and PDFium run in a **sandbox** (`services/sandbox.py`): one short-lived process per file that starts without the server's environment, locks itself with Linux's **Landlock** (reads only system libraries and its temp folder, no view of other processes and, from Linux 6.7, no TCP) and has limits on memory, CPU time and file size. Results come back as plain files, checked before use | They are C and C++ code reading files from strangers, next to the OpenAI key and the database password. A picture of 1.6 MB could also fill the server's memory. This needs no extra container or rights; without Landlock (Linux before 5.13, Docker before late 2022) the empty environment, the hidden server process and the limits remain | A second container without network or secrets: stronger, since not even the kernel's process list is shared, but another service to deploy and a protocol to keep; the next step if this grows beyond a demo. The parse workers alone: they inherit the secrets, and answer with pickles, which can run code in the server |
 | D17 | The career: money, levels and lives | One set of rules over story and creative mode (`play/career/career.ts`, pure functions): a plan starts with 100 points, corrections cost points, and the level says how many must be left (easy 60, medium 75, hard 90) and how many lives there are (5, 4, 3). A plan that passes pays once, one that doesn't costs a life. What it pays is a month of a real starting salary (`pay.ts`: U.S. Bureau of Labor Statistics, May 2025, 10th percentile, each with its source). In creative mode three clients (`play/creative/clients.ts`, data like story mode's jobs) hand over a wish list; `survey.ts` measures the drawn plan (rooms, doors, windows, ways, what stands where) and `check.ts` compares the two. The same input always gives the same points, and every point lost has a sentence that says why. Kept in localStorage, next to the plans | Points need something to be measured against: a list of wishes is that, and a player can read it before drawing. Fixed rules can be tested: `npm test` draws a plan with 100 points for every client | An AI as the judge (costs money, needs the backend, and two tries at one plan could get two scores); points for the plans people draw for themselves (nobody asked for anything there); accounts and a leaderboard on the server (needs a database change, and scores from a browser can't be trusted) |
+| D18 | The plan seen from above | It looks like a floor plan on paper. Every door shows its open leaf and the quarter circle it swings through (`viewer/swings.ts`), and the rooms' names are ordinary text on the page, laid on the free floor of their room (`viewer/nameSpots.ts`: the picture in squares of a few pixels, and the spot that covers the least). In creative mode a click on a door takes the next of its four ways to open (`play/plans/doors.ts`). A way in which something is hit is drawn in red and named, not refused. The model on the table in a headset shows the doors too, and its walls are cut at 1.1 m (`viewer/cut.ts`) | People read a plan by its doors, and testers looked for a way to turn them. Names on boxes covered the furniture. Whoever turns a door in the wrong direction first wants to see why it doesn't work there | Names hanging in the 3D scene, as while walking (blurred, and in the way); choosing the way on a menu (it names what one could point at); full walls on the model (from the side, they hide everything) |
+| D19 | A drawn plan in PICO's app | The app shows the site in a panel, and hands the page to PICO Browser for VR (`pico-app/`). The two don't share their storage, so a plan that is being drawn travels in the address, after `#`, where no server sees it (`play/creative/address.ts`). Anyone can write an address, so that plan is only taken if the view can show it, its furniture and doors can only come from our own library, and Undo leads back to the plan that was there | Creative mode works without an account, and in the app it should lead into VR in one step | Saving it on the server (needs an account); passing it through the app's own web server (only there when the site is packed into the app) |
 
 ## 3. System overview
 
@@ -284,8 +286,10 @@ frontend/
   public/furniture/         23 furniture GLBs + the door leaf → served at /furniture/*.glb
   public/outdoors/          skies and materials of the neighborhood (CC0, see CREDITS.md) (D13), made from the original
                             photos by scripts/make_outdoor_images.py
+  public/landing/           the cabin on the front page, drawn and built (scripts/make-landing-pictures.mjs)
   e2e/smoke.mjs             browser smoke test (puppeteer-core + local Chrome), see §12; layout.mjs, outdoors.mjs,
-                            finishes.mjs, play.mjs and xr.mjs need no backend; headset.mjs is their emulated headset
+                            finishes.mjs, play.mjs and xr.mjs need no backend; headset.mjs is their emulated headset, panel.mjs
+                            opens the viewer's menus
   test/                     unit tests of the modules that need no browser (`npm test`)
   src/
     App.tsx                 routes: /login /register /plans /plans/:id /viewer /play /play/story/:job? /play/creative
@@ -295,12 +299,21 @@ frontend/
     api/endpoints.ts        one typed function per route used; api/schema.ts aliases over api/types.ts
     api/types.ts            generated from contracts/openapi.json (`npm run gen:types`)
     auth/                   AuthContext (token in localStorage, /me on start), AuthPage (login + register)
-    plans/PlanListPage.tsx  plans (live stage while processing), DWG upload (button or drag & drop), sample, delete
+    styles.css              what all pages share; every part of the site has its own style file next to its components
+    landing/                the front page; DrawnAndBuilt.tsx: a cabin as a drawing and in 3D, with a line to drag between them
+    plans/PlanListPage.tsx  "Your plans": upload (button or drag & drop), sample, PlanCard with every plan's drawing (PlanThumb)
     plans/PlanPage.tsx      processing screen → viewer + edit panel + chat; applies edit results, handles 409/422
-    plans/Processing.tsx    pipeline stages while processing (polls GET /plans/{id}), error + Retry when failed
-    edit/                   EditPanel (selection editor, ceiling + all-windows), ChatBox (activity log), AiPanel
+    plans/Processing.tsx    the pipeline's stages in five steps (steps.ts) while processing (polls GET /plans/{id}), error +
+                            Retry when failed
+    edit/                   EditPanel (selection editor, ceiling + all-windows), ChatBox (activity log), AiPanel; plainWords.ts
+                            says the server's summaries without IDs
     viewer/
-      ViewerPage.tsx        canvas, HUD, crosshair, click-to-select, overlay slot; loads once per `loadKey`
+      ViewerPage.tsx        canvas, crosshair, click-to-select, overlay slot; loads once per `loadKey`
+      Hud.tsx               the panel: view, and one drawer at a time: Materials.tsx or Sizes.tsx (units, height, room list)
+      HowTo.tsx             how to walk, until someone has
+      swings.ts             how doors swing, seen from above and on the model in a headset (D18)
+      RoomNames.tsx         names and sizes on the plan from above, where nameSpots.ts finds free floor (D18)
+      cut.ts                low walls for the model on the table
       engine.ts             Viewer: load(spec, {keepCamera}), applyUpdate(spec, affectedIds), pick, select,
                             cameraForward; HighlightLayer selection; spawn faces the longest clear sightline
       registry.ts           objectId (wallId / furniture id / room id) → nodes, for partial rebuilds
@@ -316,10 +329,12 @@ frontend/
                             materials.ts (their shaders), landscape.ts (puts one setting together, with its sky)
       load/furniture.ts     one AssetContainer per GLB, instances under a TransformNode, invisible footprint colliders
       load/doors.ts         door leaves on hinge pivots (animated open/close, moving collider), invisible doorway targets
-      load/labels.ts        billboard room names
+      load/labels.ts        room names that hang in the rooms while walking and in the headset
       cameras.ts            first-person UniversalCamera (WASD/arrows, pointer lock, gravity) ⇄ top-down ArcRotate
       fixtures.ts           contracts/fixtures/*.scene.json as lazy chunks for /viewer?fixture=<name>[&view=top]
       trail.ts, ghost.ts    dots on the floor that show the way; the thing someone is about to put down
+      xr.ts                 the headset: sticks, keys, doors, the model on the table; xrComfort.ts (vignette, table),
+                            xrCard.ts + xrGuide.ts (the card with the controls)
       xrBoard.ts            a page's words and questions in the headset, answered with the trigger
     play/                   story, creative and demo mode (D15)
       modes/                /play: the modes as a floor plan to walk into, also on the landing page
@@ -329,12 +344,15 @@ frontend/
       story/                jobs.ts (the jobs, as data), run.ts (plays them), board.ts (the same moment for a headset),
                             StoryPage, Result
       creative/             fit.ts (where a held thing goes, or why it can't), edit.ts and history.ts (changes and undo),
-                            hands.ts and useHands.ts (holding things with mouse, crosshair or finger), Stencil.tsx (the
-                            drawing template), saved.ts (the plan in localStorage); for paid work clients.ts (who wants what,
-                            as data), survey.ts (measures a plan), check.ts (compares the two), Wishes, ClientSheet
+                            hands.ts and useHands.ts (holding things and turning doors, with mouse, crosshair, finger or the
+                            trigger), Stencil.tsx (the drawing template), skills.ts (one hint at a time), saved.ts (the plan
+                            in localStorage) and address.ts (or in the address, D19), useSaved.ts; for paid work clients.ts
+                            (who wants what, as data), survey.ts (measures a plan), check.ts (compares the two), Wishes,
+                            ClientSheet
       demo/                 presets.ts, tour.ts (works out a tour through any plan), turntable.ts (the dollhouse)
-      plans/                build.ts (plan ⇄ scene spec), drawn.ts (plans drawn in code), catalogue.ts and symbols.ts
-                            (furniture, and how a plan draws it), rooms.ts (names rooms by what is in them)
+      plans/                build.ts (plan ⇄ scene spec), doors.ts (which way doors open, and what they hit), drawn.ts (plans
+                            drawn in code), catalogue.ts and symbols.ts (furniture, and how a plan draws it), rooms.ts (names
+                            rooms by what is in them)
       floor.ts              which room every spot belongs to; PlanMap.tsx draws it, track.ts notes where someone walked
       paths.ts              ways through doors and around furniture, for tours and "Show the way"
 ```
@@ -360,6 +378,8 @@ Behaviour:
 - **Doors:** single doors start closed. In first person, a door (or open doorway) under the crosshair within 2.5 m
   shows "Press E to open/close the door"; E swings it on its hinge (0.45 s). Its collider moves with it, so a closed
   door blocks the walker. Open doors stay open across edits.
+- **Seen from above:** doors show how they swing, and names lie on the free floor (D18). In creative mode, a click on a door or
+  on its quarter circle opens it another way, dragging the leaf takes the way under the pointer, and R turns a door in hand.
 - **Map end:** the lot and its neighborhood are shown only in first person (top-down keeps the blueprint background,
   mixed reality your own room); the ground and the boundary walls behind the fence are invisible but solid, and so are
   the lot's tree trunks. If the walker ever falls below the floor or
@@ -636,17 +656,18 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
   y → z, glTF +z front, chair faces table); the frontend type-checks against the generated types.
 - **Frontend:** `npm run build` type-checks against the generated contract types.
 - **On every pull request** (`.github/workflows/ci.yml`): all of the above and the unit tests, ruff, ESLint
-  (`npm run lint`), the migrations against the models, and the Docker image: built, started and converting `/examples`.
+  (`npm run lint`), the migrations against the models, and the Docker image: built, started and converting `/examples`. When the
+  site or the app changes, `pico-apk.yml` also builds PICO's app with that site inside and runs its tests.
 - **Browser smoke test:** `cd frontend && npm run e2e -- <baseUrl> [dwgFile]` (puppeteer-core driving the local
-  Chrome): login redirect → register → sample plan → click a window in 3D → +50% → undo → look at a door, its hint
+  Chrome): login redirect → register → sample plan → click a window in 3D → 50% wider → undo → look at a door, its hint
   appears, E opens and closes it → chat ceiling edit → AI panel hidden → (optional) upload a DWG, follow the processing
   stages, walk it, check the map end and the respawn guard → plan list → logout → public sample viewer → the
   `furniture-library` fixture loads and places every GLB. Fails on any step, 5xx, or page error. Needs a
   dev build (`npm run dev`) or a production URL; against production it registers a throwaway `e2e_*` account.
 - **Unit tests:** `cd frontend && npm test` (node's own runner, no browser): room sizes, outlines, roofs and dividers;
   creative mode builds the same scene as the backend for every contract fixture, and its rules for where things go; demo
-  tours walk through open doors and no walls; story mode's jobs can be walked to the end on their plans, and what is said
-  about the plans is true; the career's rules, and for every client a plan that is drawn by the same rules as with the mouse
+  tours walk through open doors and no walls; doors open all four ways and say what they hit; names find free floor; story
+  mode's jobs can be walked to the end on their plans, and what is said about the plans is true; the career's rules, and for every client a plan that is drawn by the same rules as with the mouse
   and reaches 100 points, and what each missing thing costs.
 - **Play test:** `npm run e2e:play -- <baseUrl> [part]` plays all three modes with the mouse, the keyboard and a finger, and
   in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger. In the part `career` it hands in an
@@ -655,3 +676,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 - **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
   fence on all four sides, grass in the yard but not in the house or on paths, clear doors, how much there is to draw,
   how the grass follows the device's speed, and that the fence and trees stop the walker. No backend needed.
+- **Layout test:** `npm run e2e:layout -- <baseUrl>` opens the viewer, the plans and the front page on a desktop and on phones:
+  nothing covers the plan, buttons are large enough for a finger, and dragging walks, turns and moves the line on the front
+  page. No backend needed.
+- **Headset test:** `npm run e2e:xr -- <baseUrl>` walks a plan in an emulated headset, in VR and mixed reality, with controllers
+  and with the keyboard alone, and checks the card, the vignette, the doors and the model on the table. No backend needed.

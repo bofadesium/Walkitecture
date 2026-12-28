@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { RedoIcon, UndoIcon } from "../../brand/Icons";
 import type { Viewer } from "../../viewer/engine";
+import HowTo from "../../viewer/HowTo";
 import type { RoomSize } from "../../viewer/roomSizes";
 import type { SceneResponse } from "../../viewer/types";
 import { formatLength, type Units, useUnits } from "../../viewer/units";
@@ -11,6 +13,7 @@ import { handIn, startCareer, useCareer } from "../career/store";
 import { workById } from "../career/work";
 import { type Plan, sceneOf } from "../plans/build";
 import { type Library, type SheetId } from "../plans/catalogue";
+import { isHinged } from "../plans/doors";
 import { nameRooms } from "../plans/rooms";
 import { loadLibrary, type Start, startById } from "../plans/starts";
 import "../play.css";
@@ -21,18 +24,18 @@ import { type Client, clientById } from "./clients";
 import ClientSheet, { type Checked } from "./ClientSheet";
 import "./creative.css";
 import { changedIds, withCeiling } from "./edit";
-import { begin, change, type History, redo, undo } from "./history";
+import { begin, change, redo, undo } from "./history";
 import Materials from "./Materials";
-import { type Build, loadBuild, saveBuild } from "./saved";
+import { useSkills } from "./skills";
 import Starts from "./Starts";
 import Stencil, { cutsOf } from "./Stencil";
 import { type Hands, useHands } from "./useHands";
+import { useSaved } from "./useSaved";
 import Wishes from "./Wishes";
 
 const STEP = { metric: 0.25, imperial: 0.3048 }; // m: the grid for walls, 25 cm or a foot
 const LENS = 0.36; // radians: from above through a long lens, walls hide less of what stands beside them
 const NAMES_AFTER = 60; // ms: naming the rooms takes a moment, so it waits until something is put down
-const SAVE_AFTER = 400; // ms
 const NEWS = 6000; // ms that a room's new name is announced
 
 /** A plan the view shows, with its rooms measured and named. */
@@ -54,10 +57,7 @@ export default function CreativePage() {
 function Bench({ client }: { client?: Client }) {
   const [query, setQuery] = useSearchParams();
   const from = startById(client ? client.start : query.get("from"));
-  const [builds, setBuilds] = useState<History<Build> | null>(() => {
-    const saved = loadBuild(client?.id);
-    return saved && begin(saved);
-  });
+  const [builds, setBuilds] = useSaved(client?.id);
   const [choosing, setChoosing] = useState(false);
   // Paid work begins and ends on the client's sheet.
   const career = useCareer();
@@ -118,15 +118,10 @@ function Bench({ client }: { client?: Client }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
   }, [from]);
 
-  useEffect(() => {
-    if (!now) return;
-    const timer = window.setTimeout(() => saveBuild(now, client?.id), SAVE_AFTER);
-    return () => window.clearTimeout(timer);
-  }, [now, client]);
-
   const commit = (plan: Plan) => setBuilds((history) => history && change(history, { ...history.now, plan }));
   const sheetOpen = client ? sheetOut : choosing || (!now && !from);
-  const hands = useHands({ viewer, plan: now?.plan ?? null, library, step: STEP[units], touch, off: sheetOpen || inHeadset, commit });
+  const { tip, learn } = useSkills();
+  const hands = useHands({ viewer, plan: now?.plan ?? null, library, step: STEP[units], touch, off: sheetOpen || inHeadset, commit, onSkill: learn });
   const { held, shown } = hands;
 
   // The view follows at once; the rooms' names and sizes a moment later.
@@ -169,6 +164,10 @@ function Bench({ client }: { client?: Client }) {
     viewer.setFinishes(look.finishes);
     if (viewer.surroundings.id !== look.surroundings) viewer.setSurroundings(look.surroundings);
   }, [viewer, look]);
+
+  useEffect(() => {
+    if (walking) learn("walk");
+  }, [walking, learn]);
 
   const step = (way: typeof undo) => {
     hands.cancel();
@@ -231,7 +230,6 @@ function Bench({ client }: { client?: Client }) {
     mouse.free();
   };
 
-  const built = !!builds && (builds.past.length > 0 || builds.future.length > 0);
   const overlay = (view: ViewControls) => (
     <div className={`play creative${view.compact ? " compact" : ""}${client ? " for-client" : ""}`}>
       <Watch view={view} onChange={setSeen} />
@@ -239,6 +237,17 @@ function Bench({ client }: { client?: Client }) {
         <div className="creative-tools">
           {!client && <h1 className="unseen">Creative mode</h1>}
           <div className="row">
+            <div className="undo">
+              <button type="button" title="Undo (Ctrl Z)" disabled={!builds?.past.length} onClick={() => step(undo)}>
+                <UndoIcon /> <span>Undo</span>
+              </button>
+              <button type="button" title="Redo (Ctrl Y)" disabled={!builds?.future.length} onClick={() => step(redo)}>
+                <RedoIcon /> <span>Redo</span>
+              </button>
+            </div>
+            <button type="button" aria-expanded={materials} onClick={() => setMaterials(!materials)}>
+              Materials
+            </button>
             {!client && (
               <button type="button" onClick={() => setChoosing(true)}>
                 New plan
@@ -249,15 +258,6 @@ function Bench({ client }: { client?: Client }) {
                 Wish list
               </button>
             )}
-            <button type="button" disabled={!builds?.past.length} onClick={() => step(undo)}>
-              Undo
-            </button>
-            <button type="button" disabled={!builds?.future.length} onClick={() => step(redo)}>
-              Redo
-            </button>
-            <button type="button" aria-expanded={materials} onClick={() => setMaterials(!materials)}>
-              Materials
-            </button>
           </div>
           {materials && (
             <Materials
@@ -270,7 +270,7 @@ function Bench({ client }: { client?: Client }) {
           )}
         </div>
       )}
-      {!sheetOpen && <PlayTools view={view} />}
+      {!sheetOpen && <PlayTools view={view} walkFirst={!client} />}
       {!sheetOpen && client && career && (!view.compact || listOut) && (
         <Wishes client={client} level={levelOf(career.level)} findings={findings} onHandIn={handItIn} onReset={() => load(from!)} />
       )}
@@ -278,7 +278,8 @@ function Bench({ client }: { client?: Client }) {
       {!sheetOpen && now && !view.xr && (
         <div className="creative-bench">
           <div className="bench-line">
-            <InHand hands={hands} touch={view.touch} units={units} news={news} hint={hint(now.plan, built, walking, view.touch)} />
+            <InHand hands={hands} touch={view.touch} units={units} news={news} tip={walking ? null : tip(view.touch, now.plan.walls.some(({ openings }) => openings.some(isHinged)))} />
+            {walking && !templateOut && !held && !view.touch && viewer && <HowTo viewer={viewer} locked={view.locked} />}
             {walking && !templateOut && !held && (
               <button type="button" className="template-out" onClick={toggleTemplate}>
                 Get the template {!view.touch && <kbd>Q</kbd>}
@@ -344,10 +345,11 @@ function Bench({ client }: { client?: Client }) {
       loadKey={String(named?.key ?? "")}
       initialMode="top-down"
       look={firstLook ?? NEUTRAL}
-      takesMouse={!held}
+      takesMouse={!held && walking}
       onReady={(ready) => {
         ready.cutWalls = true;
         ready.cameras.overhead.fov = LENS;
+        ready.cameras.turnsToFit = true;
         setViewer(ready);
       }}
       overlay={overlay}
@@ -357,20 +359,11 @@ function Bench({ client }: { client?: Client }) {
 
 const NEUTRAL = { finishes: { roofFromAbove: false }, surroundings: "suburban" };
 
-/** What to do next, for someone who hasn't done anything yet. */
-function hint(plan: Plan, built: boolean, walking: boolean, touch: boolean): string | null {
-  if (!plan.walls.length && !walking) return "Nothing here yet. Take the wall from the template and draw the first one.";
-  if (built || walking) return null;
-  return touch
-    ? "Tap something on the template, then tap where it goes. Tap a piece in the plan to move it."
-    : "Pick something from the template, or drag what's already in the plan. Walls move too.";
-}
-
-/** What is in hand and what can be done with it; otherwise what just happened. */
-function InHand({ hands, touch, units, news, hint }: { hands: Hands; touch: boolean; units: Units; news: string | null; hint: string | null }) {
+/** What is in hand and what can be done with it; otherwise what just happened, or what they could try next. */
+function InHand({ hands, touch, units, news, tip }: { hands: Hands; touch: boolean; units: Units; news: string | null; tip: string | null }) {
   const { held } = hands;
   if (!held) {
-    const text = news ?? hint;
+    const text = news ?? tip;
     return text ? (
       <p className="play-line said" role="status">
         {text}
@@ -383,6 +376,7 @@ function InHand({ hands, touch, units, news, hint }: { hands: Hands; touch: bool
     hole: held.from ? `Moving: ${held.name}` : `${held.name}: point at a wall`,
     pencil: drawing && held.start ? "Now where the wall ends" : "Point where the wall starts",
     wall: "Moving a wall. The rooms on both sides follow.",
+    leaf: "Let go where the door should open.",
   }[held.kind];
   const { meters, text, trouble } = hands.tag;
   return (
@@ -392,18 +386,18 @@ function InHand({ hands, touch, units, news, hint }: { hands: Hands; touch: bool
       {touch && (meters || text || trouble) && (
         <span className={trouble ? "trouble" : undefined}>{trouble ?? text ?? formatLength(meters!, units)}</span>
       )}
-      {held.kind === "piece" && (
+      {(held.kind === "piece" || (held.kind === "hole" && isHinged(held.hole))) && (
         <button type="button" onClick={hands.turn}>
-          Turn {!touch && <kbd>R</kbd>}
+          {held.kind === "piece" ? "Turn" : "Open it another way"} {!touch && <kbd>R</kbd>}
         </button>
       )}
-      {held.from && (
+      {held.from && held.kind !== "leaf" && (
         <button type="button" onClick={hands.remove}>
           Remove {!touch && <kbd>Del</kbd>}
         </button>
       )}
       {touch && !drawing && (
-        <button type="button" className="play-go" onClick={() => hands.putDown()}>
+        <button type="button" className="primary" onClick={() => hands.putDown()}>
           Put here
         </button>
       )}

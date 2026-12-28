@@ -1,9 +1,11 @@
 import "@babylonjs/loaders/glTF";
 import {
   type AssetContainer,
+  Color3,
   LoadAssetContainerAsync,
   MeshBuilder,
   type Observer,
+  PBRMaterial,
   type Scene,
   TransformNode,
 } from "@babylonjs/core";
@@ -13,6 +15,9 @@ import type { MeshMeta } from "../types";
 
 type OpeningSpec = components["schemas"]["OpeningSpec"];
 
+/** Every door is oak, unlike the walls and the glass around it. LEAF is what the model calls the leaf; the rest is its handle. */
+const OAK = "#c08a54";
+const LEAF = "mat20";
 /** Seconds a door takes to open or close. */
 const SWING_SECONDS = 0.45;
 
@@ -42,7 +47,10 @@ export class Doors {
     let pending = this.containers.get(url);
     if (!pending) {
       pending = LoadAssetContainerAsync(url, this.scene).then((container) => {
-        for (const material of container.materials) material.backFaceCulling = false;
+        for (const material of container.materials) {
+          material.backFaceCulling = false;
+          if (material.name === LEAF && material instanceof PBRMaterial) material.albedoColor = Color3.FromHexString(OAK).toLinearSpace();
+        }
         return container;
       });
       this.containers.set(url, pending);

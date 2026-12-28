@@ -1,6 +1,6 @@
-# Builds the PICO app (pico-app/, PICO Spatial SDK) into an installable APK.
+# Builds the PICO app (pico-app/, PICO Spatial SDK) into an installable APK, with the site as it is here packed inside.
 #
-# - Every pull request that touches pico-app/, or a manual run (Actions -> PICO APK -> Run workflow): build it and keep the APK as a workflow artifact.
+# - Every pull request that changes the app or the site, or a manual run (Actions -> PICO APK -> Run workflow): build it and keep the APK as a workflow artifact.
 # - A pushed tag such as v1.0-pico: also attach the APK to a GitHub release for that tag (the hackathon's
 #   "installable APK attached as a release"). Create the tag on GitHub (Releases -> Draft a new release) or with
 #   `git tag v1.0-pico && git push origin v1.0-pico`.
@@ -10,7 +10,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: ["pico-app/**", ".github/workflows/pico-apk.yml"]
+    paths: ["pico-app/**", "frontend/**", "contracts/**", ".github/workflows/pico-apk.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,14 @@ jobs:
         working-directory: pico-app
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # as in the Dockerfile
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the site
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npm run build
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -35,7 +43,8 @@ jobs:
       - name: Build the APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug testDebugUnitTest
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest -PbundledWeb=../frontend/dist
+          unzip -l app/build/outputs/apk/debug/app-debug.apk assets/web/index.html # fails if the site isn't in there
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk "dist/walkitecture-pico-${GITHUB_REF_NAME//\//-}.apk"
       - uses: actions/upload-artifact@v4

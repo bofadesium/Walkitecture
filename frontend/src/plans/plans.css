@@ -1,0 +1,244 @@
+/* A person's own plans: where they come in, the list of them, and the page while one is built. */
+
+.plans,
+.processing {
+  padding: 36px 0 72px;
+}
+
+.plans h1,
+.processing h1 {
+  margin: 0 0 22px;
+  font-size: clamp(2rem, 4vw, 2.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Where they come in ----------------------------------------------------------------------- */
+
+.plan-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-bottom: 40px;
+  padding: 22px 26px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  transition: background 0.15s;
+}
+
+.plan-upload[data-over] {
+  border-style: solid;
+  border-color: var(--ink);
+  background: var(--lit);
+}
+
+.plan-upload > div:first-child {
+  flex: 1 1 340px;
+}
+
+.plan-upload p {
+  margin: 0;
+}
+
+.plan-upload h2 {
+  margin: 0 0 4px;
+}
+
+.plan-upload > p {
+  flex-basis: 100%;
+}
+
+/* ---- The list ----------------------------------------------------------------------------------- */
+
+.plan-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 40px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plan-thumb {
+  display: grid;
+  place-items: center;
+  height: 210px;
+  margin: 0 0 12px;
+  padding: 10px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  color: var(--ink-soft);
+  text-align: center;
+  transition: background 0.3s;
+}
+
+.plan-thumb.error {
+  overflow: auto;
+  color: var(--redline);
+}
+
+.plan-thumb svg {
+  width: 100%;
+  height: 188px;
+}
+
+.plan-name {
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.14rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan > .muted {
+  margin: 0 0 10px;
+  font-size: 0.94rem;
+}
+
+/* The way in is as large as the plan, as with the rooms on the page to pick a mode. */
+.plan-go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.plan .quiet {
+  position: relative;
+}
+
+.plan:has(.plan-go:hover, .plan-go:focus-visible) .plan-thumb {
+  border-color: var(--line);
+  background: var(--lit);
+}
+
+/* ---- While a plan is built ------------------------------------------------------------------------ */
+
+.processing {
+  max-width: 640px;
+}
+
+.processing h1 {
+  margin-bottom: 10px;
+}
+
+.processing p {
+  margin: 0;
+}
+
+.processing .row {
+  margin-top: 24px;
+}
+
+/* A way with a stop for every step. The yellow dot walks along it. */
+.stages {
+  --stop: 15px;
+  margin: 30px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stages li {
+  position: relative;
+  padding: 0 0 20px 34px;
+  color: var(--ink-soft);
+  font-size: 1.06rem;
+  line-height: 1.4;
+}
+
+.stages li::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--stop);
+  height: var(--stop);
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+}
+
+.stages li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 1px;
+  left: calc(var(--stop) / 2 - 1px);
+  border-left: 2px dotted var(--line-faint);
+}
+
+.stages li.done {
+  color: var(--ink);
+}
+
+.stages li.done::before {
+  border-color: var(--walk);
+  border-width: 4px;
+  scale: 0.55;
+}
+
+.stages li.done::after {
+  border-color: var(--walk);
+}
+
+.stages li.active {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.stages li.active::before {
+  border-color: var(--walk);
+  background: var(--walk);
+  animation: stage-active 1.6s ease-out infinite;
+}
+
+@keyframes stage-active {
+  from {
+    box-shadow: 0 0 0 0 rgba(255, 207, 74, 0.6);
+  }
+
+  to {
+    box-shadow: 0 0 0 12px rgba(255, 207, 74, 0);
+  }
+}
+
+@media (max-width: 560px) {
+  .plans,
+  .processing {
+    padding-top: 24px;
+  }
+
+  .plan-upload {
+    padding: 18px;
+  }
+
+  .plan-upload .row {
+    width: 100%;
+  }
+
+  .plan-upload .row > button {
+    flex: 1 1 100%;
+  }
+
+  .plan .row > * {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stages li.active::before {
+    animation: none;
+    outline: 4px solid rgba(255, 207, 74, 0.3);
+  }
+}

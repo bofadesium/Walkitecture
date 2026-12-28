@@ -54,7 +54,7 @@ export default function Ruler({ from, to, units, onAnswer }: Props) {
           aria-valuetext={formatLength(value, units)}
         />
       </div>
-      <button type="button" className="play-go" onClick={() => onAnswer(value)}>
+      <button type="button" className="primary" onClick={() => onAnswer(value)}>
         I say {formatLength(value, units)}
       </button>
     </div>

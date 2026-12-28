@@ -13,20 +13,26 @@ const VERSION = 1;
 /** The person's own plan, or the one for a client. */
 const keyOf = (client?: string) => (client ? `walkitecture.build.${client}` : "walkitecture.build");
 
+export const textOf = ({ plan, look }: Build) => JSON.stringify({ version: VERSION, plan, look });
+
+export function buildFrom(text: string | null): Build | null {
+  const kept = JSON.parse(text ?? "null") as (Build & { version: number }) | null;
+  if (kept?.version !== VERSION || !Array.isArray(kept.plan?.walls) || !Array.isArray(kept.plan.furniture) || !kept.look) return null;
+  return { key: 0, plan: kept.plan, look: kept.look };
+}
+
 /** The plan this browser was last building, or null. */
 export function loadBuild(client?: string): Build | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(keyOf(client)) ?? "null") as (Build & { version: number }) | null;
-    if (saved?.version !== VERSION || !Array.isArray(saved.plan?.walls) || !Array.isArray(saved.plan.furniture) || !saved.look) return null;
-    return { key: 0, plan: saved.plan, look: saved.look };
+    return buildFrom(localStorage.getItem(keyOf(client)));
   } catch {
     return null; // private mode, or not ours
   }
 }
 
-export function saveBuild({ plan, look }: Build, client?: string): void {
+export function saveBuild(build: Build, client?: string): void {
   try {
-    localStorage.setItem(keyOf(client), JSON.stringify({ version: VERSION, plan, look }));
+    localStorage.setItem(keyOf(client), textOf(build));
   } catch {
     // private mode or full: the plan lives as long as the page
   }

@@ -203,17 +203,17 @@ function JobPage({ job }: { job: Job }) {
                 </span>
               )}
               {step.kind === "ask" && (
-                <button type="button" className="play-go" onClick={() => goOn({ type: "ready" })}>
+                <button type="button" className="primary" onClick={() => goOn({ type: "ready" })}>
                   {step.ready}
                 </button>
               )}
               {step.kind === "search" && (
-                <button type="button" className={hasLooked(run) ? "play-go" : ""} onClick={() => goOn({ type: "give up" })}>
+                <button type="button" className={hasLooked(run) ? "primary" : ""} onClick={() => goOn({ type: "give up" })}>
                   {step.giveUp}
                 </button>
               )}
               {step.kind === "stand" && (
-                <button type="button" className="play-go" disabled={!here || !step.rooms[here]} onClick={() => goOn({ type: "here", space: here })}>
+                <button type="button" className="primary" disabled={!here || !step.rooms[here]} onClick={() => goOn({ type: "here", space: here })}>
                   {step.confirm}
                 </button>
               )}
@@ -278,7 +278,7 @@ function JobPage({ job }: { job: Job }) {
                 {run.reply!.cost > 0 && <span className="correction-cost">−{run.reply!.cost} points</span>}
               </p>
               <div className="play-answers">
-                <button type="button" className="play-go" onClick={() => goOn({ type: "next" })}>
+                <button type="button" className="primary" onClick={() => goOn({ type: "next" })}>
                   Go on
                 </button>
               </div>
@@ -361,7 +361,7 @@ function Steps({ count, at }: { count: number; at: number }) {
       {Array.from({ length: count + 1 }, (_, i) => (
         <path key={i} className={i <= at ? "done" : "ahead"} d={`M${place(i) - 4} 12l8 -8`} />
       ))}
-      <circle className="pd-dot" r="4.5" cy="8" style={{ cx: place(at + 0.5) }} />
+      <circle className="walker-dot" r="4.5" cy="8" style={{ cx: place(at + 0.5) }} />
     </svg>
   );
 }

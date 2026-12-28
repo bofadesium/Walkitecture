@@ -18,9 +18,10 @@
 //             of its door, done jobs carry their stamp; on a phone, scrolling walks down the hall; a page whose files
 //             don't arrive says so, and can be loaded again.
 //   headset   (emulated) a whole job is played on the board that hangs in front of you, answered with the trigger;
-//             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk.
+//             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk; doors of the
+//             model on the table open another way, with the trigger or from a keyboard; a plan goes along to another browser.
 import puppeteer from "puppeteer-core";
-import { frames, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
+import { frames, letGo, lookAt, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
 
 const [base, only] = process.argv.slice(2);
 if (!base) {
@@ -361,6 +362,20 @@ async function creative() {
     await press("2"); // a door
     await click([2, 3], 3);
     now = await plan(page, "plan.walls[4].openings.length === 1", "the door isn't in the wall");
+    const door = now.walls[4].openings[0].id;
+    const ways = [await wayOf(page, door)];
+    const arc = await onArc(page, door);
+    for (let i = 0; i < 4; i++) {
+      await click(arc, 3); // where the arc was at first: they click again without moving the mouse
+      ways.push(await wayOf(page, door));
+    }
+    check(new Set(ways).size === 4 && ways[4] === ways[0], `creative: clicks into a door's arc open it like this: ${ways.join(", ")}`);
+    const [x, z] = await onArc(page, door, 1, 0.8); // on the open leaf
+    await drag([x, z], [x, 6 - z], 3);
+    check((await wayOf(page, door)) !== ways[0], "creative: a door's leaf can't be pulled through to the other side of the wall");
+    await point(await onArc(page, door), 3);
+    check((await tag()).includes("open it another way"), `creative: a door's arc says "${await tag()}"`);
+    await shot("creative-door");
     await waitFor(page, ".stencil-scale", "1:", "creative: template");
     await (await page.waitForSelector('::-p-xpath(//button[@role="tab"][.="Bedroom"])')).click();
     const bed = await (await page.$('.cut[data-symbol^="bed"]')).boundingBox();
@@ -391,6 +406,21 @@ async function creative() {
     check(!(await page.$(".starts")), "creative: a reload asks again what to build on");
     check((await page.evaluate(() => window.__viewer.spec.furniture.length)) === 1, "creative: the bed is gone after a reload");
 
+    await page.waitForSelector(".cut");
+    await sleep(500);
+    await drag([6, 1.2], [8, 1.2], 3);
+    now = await plan(page, "plan.walls.some(({ start, end }) => start[0] === 8 && end[0] === 8)", "the outer wall doesn't move");
+    await page.mouse.wheel({ deltaY: 400 });
+    await (await page.waitForSelector('::-p-xpath(//button[normalize-space(.)="Straighten"])')).click();
+    await sleep(600);
+    const off = await page.evaluate(() => {
+      const { min, max } = window.__viewer.spec.bounds;
+      const { left, top, width, height } = document.querySelector("[data-stage]").getBoundingClientRect();
+      const [x, y] = window.__viewer.project([(min[0] + max[0]) / 2, (min[2] + max[2]) / 2], max[1]);
+      return Math.hypot(x - left - width / 2, y - top - height / 2);
+    });
+    check(off < 5, `creative: "Straighten" leaves a plan that has grown ${Math.round(off)} px off the middle`);
+
     log("creative: building while walking");
     await press("t");
     await page.waitForSelector(".template-out", { timeout: 15000 });
@@ -412,6 +442,25 @@ async function creative() {
   }
   await close();
 }
+
+/** A spot in the quarter circle a door goes through: `part` of the way from shut to open, `out` of the way along its leaf. */
+const onArc = (page, id, part = 0.5, out = 0.6) =>
+  page.evaluate(
+    (id, part, out) => {
+      const { hinge, rotationY, swing, size } = window.__viewer.spec.openings.find((opening) => opening.id === id).leaf;
+      const angle = -(rotationY + swing * part);
+      return [hinge[0] + Math.cos(angle) * size[0] * out, hinge[2] + Math.sin(angle) * size[0] * out];
+    },
+    id,
+    part,
+    out,
+  );
+/** Where a door's hinge is, and which way it opens. */
+const wayOf = (page, id) =>
+  page.evaluate((id) => {
+    const { hinge, swing } = window.__viewer.spec.openings.find((opening) => opening.id === id).leaf;
+    return `${hinge[0].toFixed(1)} ${hinge[2].toFixed(1)} ${swing > 0 ? "+" : "-"}`;
+  }, id);
 
 async function career() {
   await Promise.all([paidWork(), lastLife(), paidWorkOnPhone()]);
@@ -494,7 +543,7 @@ async function lastLife() {
     await press(page, "Start drawing");
     await press(page, "Hand it in");
     await waitFor(page, ".life-lost", "That was your last life. This career ends with $3,928.", "career: no lives left");
-    check(!(await page.$(".job-sheet .play-go")), "career: it goes on without lives");
+    check(!(await page.$(".job-sheet .primary")), "career: it goes on without lives");
     await sleep(600);
     await shot("career-over");
     await press(page, "Easy");
@@ -536,7 +585,7 @@ async function paidWorkOnPhone() {
 async function fingers() {
   log("creative: with a finger");
   const { page, shot, close } = await open("/play/creative?from=cabin", { width: 390, height: 780, phone: true });
-  const tap = async (spot) => page.touchscreen.tap(...(await pixel(page, spot)));
+  const tap = async (spot, height = 0) => page.touchscreen.tap(...(await pixel(page, spot, height)));
   try {
     await loaded(page);
     await page.waitForSelector(".cut");
@@ -548,6 +597,13 @@ async function fingers() {
     await shot("creative-phone");
     await tap([2.9, 0.9]);
     await plan(page, `plan.furniture.length === ${before.furniture.length + 1}`, "a tap doesn't put it down");
+    const door = await page.evaluate(() => window.__viewer.spec.openings.find(({ leaf }) => leaf).id);
+    const was = await wayOf(page, door);
+    await tap(await onArc(page, door), 3);
+    await sleep(200);
+    check((await wayOf(page, door)) !== was, "creative: a tap on a door's arc doesn't open it another way");
+    const lying = await page.evaluate(() => Math.abs(window.__viewer.cameras.turned + Math.PI / 2) < 0.01);
+    check(lying, "creative: a wide plan isn't turned on its side on an upright phone");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(wide <= 0, `creative: the page is ${wide} px wider than a phone`);
   } catch (error) {
@@ -723,7 +779,7 @@ async function modes() {
         const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect();
         return [(left + right) / 2, (top + bottom) / 2];
       };
-      const [[x, y], [dx, dy]] = [middle(".mode-walker .pd-dot"), middle(`[data-to="${m}"] .mode-gap`)];
+      const [[x, y], [dx, dy]] = [middle(".mode-walker .walker-dot"), middle(`[data-to="${m}"] .mode-gap`)];
       return Math.hypot(dx - x, dy - y);
     }, mode);
   try {
@@ -813,14 +869,21 @@ async function modes() {
 }
 
 async function headset() {
-  await Promise.all([storyInHeadset(), othersInHeadset()]);
+  await Promise.all([storyInHeadset(), othersInHeadset(), doorsInHeadset(), handedOver()]);
 }
 
 const WORN = { width: 760, height: 420, headset: true };
-/** Presses the button and waits for the headset's view. The emulator's own picture covers the page after that. */
+/** Presses the button and waits for the headset's view, and until both hands have their laser. The emulator's own picture covers the page after that. */
 const enterVr = async (page) => {
   await press(page, "Enter VR");
   await page.waitForFunction(() => !!window.__viewer.xr.current, { timeout: 30000 });
+  await page.waitForFunction(
+    () => {
+      const { controllers } = window.__viewer.xr.helper.input;
+      return controllers.length === 2 && controllers.every(({ motionController }) => motionController);
+    },
+    { timeout: 20000 },
+  );
 };
 /** Walks with the left stick for a moment, which also puts the card with the controls away. */
 const walkInVr = async (page, seconds) => {
@@ -931,6 +994,121 @@ async function othersInHeadset() {
     }
     await close();
   }
+}
+
+/** Creative mode as a model on the table. */
+/** PICO's app shows the site in a panel, and opens the same page in PICO Browser for VR: that has a storage of its own. */
+async function handedOver() {
+  log("headset: a plan goes along from the app's panel to PICO Browser");
+  const [panel, headset] = await Promise.all([open("/play/creative?from=cabin", { width: 1280, height: 720 }), open("/play/creative?from=empty-room", WORN)]);
+  try {
+    await Promise.all([loaded(panel.page), loaded(headset.page)]);
+    await panel.page.waitForSelector(".cut");
+    await sleep(500);
+    const door = await panel.page.evaluate(() => window.__viewer.spec.openings.find(({ leaf }) => leaf).id);
+    const before = await wayOf(panel.page, door);
+    const [x, y] = await pixel(panel.page, await onArc(panel.page, door), 3);
+    await panel.page.mouse.move(x, y, { steps: 3 });
+    await sleep(150);
+    await panel.page.mouse.click(x, y);
+    await sleep(150);
+    const way = await wayOf(panel.page, door);
+    check(way !== before, `headset: a click on ${door} in the panel changes nothing`);
+    await panel.shot("headset-panel");
+
+    const address = await panel.page.evaluate(() => window.addressForHeadset());
+    await headset.page.goto(`${base}/play`);
+    await headset.page.goto(address, { waitUntil: "domcontentloaded" });
+    await loaded(headset.page);
+    check((await wayOf(headset.page, door)) === way, `headset: ${door} opens like this in the panel: ${way}, and like this in PICO Browser: ${await wayOf(headset.page, door)}`);
+    check(await headset.page.evaluate(() => location.pathname + location.search + location.hash === "/play/creative"), "headset: the plan stays in the address, and a reload would bring it back as it was");
+    await press(headset.page, "Undo");
+    await headset.page.waitForFunction(() => !window.__viewer.spec.furniture.length, { timeout: 10000 }).catch(() => problems.push("headset: undo doesn't go back to the plan that was in PICO Browser"));
+
+    // Once more, with this page still open there: the browser changes the address only, and loads nothing.
+    await headset.page.evaluate((to) => {
+      window.stillOpen = true;
+      location.href = to;
+    }, address);
+    await headset.page.waitForFunction(() => window.__viewer.spec.furniture.length && !location.hash, { timeout: 10000 }).catch(() => problems.push("headset: the plan doesn't arrive in a page that is open already"));
+    check(await headset.page.evaluate(() => window.stillOpen), "headset: the page was loaded again, so this didn't test an open one");
+  } catch (error) {
+    problems.push(`a plan for the headset: ${error.message}`);
+    await headset.shot("headset-handed-over-stuck");
+  }
+  await Promise.all([panel.close(), headset.close()]);
+}
+async function doorsInHeadset() {
+  log("headset: a door on the model opens another way");
+  const { page, shot, close } = await open("/play/creative?from=cabin", WORN);
+  try {
+    await loaded(page);
+    await page.waitForSelector(".cut");
+    await enterVr(page);
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => window.__viewer.xr.current?.tabletop, { timeout: 10000 });
+    await sleep(500);
+    const drawn = await page.evaluate(() => window.__viewer.scene.meshes.some((mesh) => mesh.name.startsWith("swings") && mesh.isEnabled() && mesh.isVisible));
+    check(drawn, "headset: the model doesn't show how the doors swing");
+    await shot("headset-model");
+    const doors = await page.evaluate(() => window.__viewer.spec.openings.filter(({ leaf }) => leaf).map(({ id }) => id));
+    /** Pulls the trigger on a door four times, and says which ways it opened. */
+    const waysOf = async (door, spotOf) => {
+      const ways = [await wayOf(page, door)];
+      for (let i = 0; i < 4; i++) {
+        await pullTrigger(page, await spotOf(door));
+        await sleep(150);
+        ways.push(await wayOf(page, door));
+      }
+      return ways;
+    };
+    const leaf = (door) =>
+      page.evaluate((id) => {
+        const { hinge, rotationY, size } = window.__viewer.spec.openings.find((opening) => opening.id === id).leaf;
+        return [hinge[0] + (Math.cos(rotationY) * size[0]) / 2, 1.6, hinge[2] - (Math.sin(rotationY) * size[0]) / 2];
+      }, door);
+    const lit = () => page.evaluate(() => window.__viewer.swings.marked);
+    for (const door of doors) {
+      const ways = await waysOf(door, leaf);
+      check(new Set(ways).size === 4 && ways[4] === ways[0], `headset: pointed at in the model, ${door} opens like this: ${ways.join(", ")}`);
+      check((await lit()) === door, `headset: pointed at ${door} in the model, but ${await lit()} lights up`);
+    }
+    await shot("headset-model-doors");
+    // The same on what is drawn on the floor. From where they stand, no wall is in front of this one.
+    const arcs = await waysOf(doors[1], async (door) => {
+      const [x, z] = await onArc(page, door);
+      return [x, 0, z];
+    });
+    check(new Set(arcs).size > 1, `headset: pointed at its arc in the model, ${doors[1]} opens like this: ${arcs.join(", ")}`);
+    const tops = () => page.evaluate(() => Math.max(...window.__viewer.scene.meshes.filter(({ metadata }) => metadata?.kind === "wall").map((mesh) => mesh.getBoundingInfo().boundingBox.maximumWorld.y)));
+    const cut = await tops();
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => window.__viewer.xr.current && !window.__viewer.xr.current.tabletop, { timeout: 10000 });
+    await sleep(300);
+    check(cut < 1.2 && (await tops()) > 2, `headset: the walls are ${cut} m high in the model and ${await tops()} m at life size`);
+
+    log("headset: the same with a keyboard only, as in the PICO Emulator");
+    await letGo(page);
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => window.__viewer.xr.current?.tabletop && window.__viewer.xr.card.showing, { timeout: 10000 });
+    const card = await page.evaluate(() => window.__viewer.xr.card.showing);
+    check(card.controls.some(([key, does]) => key === "E" && does === "open a door another way"), `headset: without controllers, the card says ${JSON.stringify(card)}`);
+    for (const door of doors) {
+      const ways = [await wayOf(page, door)];
+      for (let i = 0; i < 4; i++) {
+        await lookAt(page, await leaf(door));
+        if (!i) check((await lit()) === door, `headset: looked at ${door} in the model, but ${await lit()} lights up`);
+        await page.keyboard.press("e");
+        ways.push(await wayOf(page, door));
+      }
+      check(new Set(ways).size === 4 && ways[4] === ways[0], `headset: with E in the model, ${door} opens like this: ${ways.join(", ")}`);
+    }
+    await shot("headset-model-keys");
+  } catch (error) {
+    problems.push(`doors in a headset: ${error.message}`);
+    await shot("headset-doors-stuck");
+  }
+  await close();
 }
 
 const PARTS = { story, mistakes, career, creative, fingers, demo, modes, headset };

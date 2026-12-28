@@ -1,6 +1,6 @@
 import { type CSSProperties, type MouseEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
+import { CALM, TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
 import Jobs from "../career/Jobs";
 import { useCareer } from "../career/store";
 import { nextUnpaid, WORK } from "../career/work";
@@ -46,7 +46,7 @@ export default function Modes({ heading: Heading = "h2", from }: Props) {
   const career = useCareer();
   const [presets] = useState(presetsNow);
   const [building] = useState(hasBuild);
-  const calm = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const calm = useMediaQuery(CALM);
   const touch = useMediaQuery(TOUCH);
   const [lit, setLit] = useState<Mode | null>(null);
   const [at, setAt] = useState<Mode | null>(from ?? null);
@@ -129,21 +129,21 @@ export default function Modes({ heading: Heading = "h2", from }: Props) {
     <div className="modes" ref={plan}>
       {room("story", "Story mode", (next ?? walks[0]).to, story, (
         <>
-          <p>You're new at a small architecture studio. Walk three buildings before anyone builds them, and sign them off.</p>
+          <p>You're new at a small architecture studio. Walk three buildings before anyone builds them, and get paid for judging them well.</p>
           <Jobs mode="story" onClick={enter("story")} />
           <Furniture pieces={STUDIO} width={8.45} depth={4.3} />
         </>
       ))}
       {room("creative", "Creative mode", "/play/creative", building ? "Keep building" : "Start building", (
         <>
-          <p>Put up walls, hang doors, furnish the rooms. Do it for yourself, or for a client who pays.</p>
+          <p>Put up walls, hang doors, furnish the rooms. Do it for yourself or for a client who pays.</p>
           <Jobs mode="creative" onClick={enter("creative")} />
           <Template />
         </>
       ))}
       {room("demo", "Demo mode", "/play/demo", "Play them all", (
         <>
-          <p>Sit back. Pick a preset and it walks itself.</p>
+          <p>Sit back. Pick a building and the tour walks itself.</p>
           <ul className="mode-list">
             {presets.map((preset) => (
               <li key={preset.id}>
@@ -186,9 +186,9 @@ function Walker({ door, spot, waiting }: { door: Point; spot: Spot; waiting: boo
     <div className="mode-walk" aria-hidden>
       <span className="mode-way" style={way} />
       <svg className="mode-walker" viewBox="-50 -50 100 100" style={{ transform: `translate(${spot.x}px, ${spot.y}px)` }}>
-        <path className="pd-fov" d="M0 0L46 -20A50 50 0 0 1 46 20Z" style={{ transform: `rotate(${spot.turn}rad)` }} />
-        <circle className="pd-halo" r="11" />
-        <circle className="pd-dot" r="6" />
+        <path className="walker-view" d="M0 0L46 -20A50 50 0 0 1 46 20Z" style={{ transform: `rotate(${spot.turn}rad)` }} />
+        <circle className="walker-halo" r="11" />
+        <circle className="walker-dot" r="6" />
       </svg>
       {waiting && (
         <span className="mode-here" style={{ left: spot.x, top: spot.y }}>

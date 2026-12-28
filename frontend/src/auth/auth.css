@@ -1,0 +1,44 @@
+/* Logging in and creating an account: one sheet in the middle of the page. */
+
+.auth {
+  display: grid;
+  grid-template-columns: min(400px, 100%);
+  place-content: center;
+  gap: 26px;
+  min-height: 100vh;
+  padding: 24px 20px;
+}
+
+.auth .logo {
+  justify-self: start;
+}
+
+.auth .sheet {
+  padding: 26px;
+}
+
+.auth h1 {
+  margin: 0 0 18px;
+  font-size: 1.7rem;
+}
+
+.auth form {
+  gap: 18px;
+}
+
+.auth button {
+  min-height: 46px;
+}
+
+.auth p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.auth .error {
+  color: var(--redline);
+}
+
+.auth form + p {
+  margin-top: 20px;
+}

@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
-import Jobs from "../career/Jobs";
+import { Link } from "react-router-dom";
+import { dollars, payOf, ROLES } from "../career/pay";
+import Stamp from "../career/Stamp";
+import { useCareer } from "../career/store";
+import { workById } from "../career/work";
+import { Floor } from "../floor";
+import PlanMap, { MARGIN } from "../PlanMap";
 import { type Plan, sceneOf } from "../plans/build";
 import { type Start, STARTS } from "../plans/starts";
-import { Floor } from "../floor";
-import PlanMap from "../PlanMap";
+import { CLIENTS } from "./clients";
 
-const PAPER = 1.4; // m that a map adds around its plan
-/** Pixels per meter: all plans are drawn at one scale, so that one sees how large they are. Two rows of them fit most
- * windows: 22 m of plans, and 500 px of everything else. */
-const SCALE = { most: 22, least: 11, narrow: 15 };
-const TWO_ROWS = { meters: 22, rest: 500 };
+/** Side by side, all plans are drawn at one scale, so that one sees how large they are: so many meters of plans in a row,
+ * between these widths of the window (px). */
+const ROW = { meters: 68, taken: 205, most: 1120 };
+/** In a list on a phone, each one fills its place (px). */
+const PLACE = { width: 112, height: 68 };
 
 interface Props {
   compact: boolean;
@@ -18,7 +23,7 @@ interface Props {
   onBack?: () => void;
 }
 
-/** The plans to begin from, side by side at one scale. */
+/** What to draw on: a plan to begin from, or a client who pays. */
 export default function Starts({ compact, onPick, onBack }: Props) {
   const [drawn, setDrawn] = useState<Record<string, { plan: Plan; floor: Floor }>>({});
   const [failed, setFailed] = useState(false);
@@ -32,31 +37,31 @@ export default function Starts({ compact, onPick, onBack }: Props) {
     }
     return () => void (alive = false);
   }, []);
-  const scale = compact ? SCALE.narrow : Math.min(SCALE.most, Math.max(SCALE.least, (window.innerHeight - TWO_ROWS.rest) / TWO_ROWS.meters));
+  const scale = (Math.min(window.innerWidth, ROW.most) - ROW.taken) / ROW.meters;
+  const sizeOf = ({ x0, x1, z0, z1 }: Floor["bounds"]) =>
+    compact ? PLACE : { width: (x1 - x0 + 2 * MARGIN) * scale, height: (z1 - z0 + 2 * MARGIN) * scale };
   return (
     <div className="job-sheet-back">
       <section className="starts" aria-labelledby="starts-title">
         <h1 id="starts-title">What do you want to build on?</h1>
-        <p>All drawn at one scale. You can change or undo anything, and your plan stays in this browser.</p>
+        <p>You can change everything, and undo everything. Your plan stays in this browser.</p>
         {failed && <p className="error">Some of the plans didn't load. Check your connection and open this page again.</p>}
         <div className="starts-plans">
           {STARTS.map((start) => {
             const ready = drawn[start.id];
-            const { x0, x1, z0, z1 } = ready?.floor.bounds ?? { x0: 0, x1: 8, z0: 0, z1: 6 };
-            const [width, height] = [(x1 - x0 + PAPER) * scale, (z1 - z0 + PAPER) * scale];
             return (
               <button key={start.id} type="button" className="start" disabled={!ready} onClick={() => ready && onPick(start, ready.plan)}>
-                {ready ? <PlanMap floor={ready.floor} width={width} height={height} label="" /> : <span className="start-blank" style={{ width, height }} />}
+                <span className="start-drawing">{ready && <PlanMap floor={ready.floor} {...sizeOf(ready.floor.bounds)} names={false} label="" />}</span>
                 <strong>{start.name}</strong>
-                <span>{start.about}</span>
+                <span className="start-about">{start.about}</span>
               </button>
             );
           })}
         </div>
         <h2>Or draw for a client who pays</h2>
-        <Jobs mode="creative" />
+        <Clients />
         {onBack && (
-          <p>
+          <p className="starts-back">
             <button type="button" onClick={onBack}>
               Back to my plan
             </button>
@@ -64,5 +69,28 @@ export default function Starts({ compact, onPick, onBack }: Props) {
         )}
       </section>
     </div>
+  );
+}
+
+/** The clients: what they want, whose work it is, and what it pays or how it went. */
+function Clients() {
+  const career = useCareer();
+  return (
+    <ul className="clients">
+      {CLIENTS.map(({ id, title, asks }) => {
+        const { role, to } = workById(id);
+        const paid = career?.paid[id];
+        return (
+          <li key={id}>
+            <Link to={to}>
+              <strong>{title}</strong>
+              <span>{asks}</span>
+              <span>{ROLES[role].name}</span>
+              {paid ? <Stamp kind={paid.stamp} small /> : <span className="client-pay">{dollars(payOf(role))}</span>}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

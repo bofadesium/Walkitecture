@@ -5,6 +5,9 @@ export const COMPACT = "(max-width: 720px), (pointer: coarse) and (max-height: 5
 /** The main pointer is a finger: touch instructions instead of keyboard and mouse. */
 export const TOUCH = "(pointer: coarse)";
 
+/** The device asks for less motion. */
+export const CALM = "(prefers-reduced-motion: reduce)";
+
 /** Whether a CSS media query matches, kept up to date. */
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);

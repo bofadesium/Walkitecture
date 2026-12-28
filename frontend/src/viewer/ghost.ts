@@ -1,6 +1,7 @@
 import { Color3, Mesh, MeshBuilder, type Scene, StandardMaterial, type TransformNode, VertexData } from "@babylonjs/core";
 import type { FurnitureLibrary } from "./load/furniture";
 import { corners, type Strip } from "./roomSizes";
+import { type HungDoor, Swings } from "./swings";
 import type { FurnitureSpec } from "./types";
 
 const INK = "#eef5ff"; // --ink in styles.css
@@ -18,6 +19,8 @@ export interface Preview {
   outline?: Strip | null;
   /** A wall, a door or a window: a see-through block from height `from` to `to` (m). */
   block?: { strip: Strip; from: number; to: number } | null;
+  /** A door's swing, seen from above. */
+  door?: HungDoor | null;
   /** It can go there: drawn like ink, otherwise in the reviewer's red. */
   ok: boolean;
 }
@@ -28,12 +31,15 @@ export class Ghost {
   private readonly glass: StandardMaterial;
   private readonly outline: Mesh;
   private readonly block: Mesh;
+  private readonly swing: Swings;
   private model: { item: FurnitureSpec; root: TransformNode | null } | null = null;
 
   constructor(
     scene: Scene,
     private readonly furniture: FurnitureLibrary,
+    pixelsPerMeter: () => number,
   ) {
+    this.swing = new Swings(scene, "ghost:swing", pixelsPerMeter);
     this.paint = new StandardMaterial("ghost:line", scene);
     this.glass = new StandardMaterial("ghost:block", scene);
     this.glass.alpha = GLASSY;
@@ -69,6 +75,10 @@ export class Ghost {
       this.block.rotation.y = -strip.angle;
       this.block.scaling.set(strip.length, to - from, strip.thickness);
     }
+
+    const door = block && preview.door;
+    this.swing.setVisible(!!door);
+    if (door) this.swing.show([{ ...door, blocked: door.blocked || !preview.ok }], block.to);
   }
 
   private showModel(item: FurnitureSpec | null): void {
@@ -111,6 +121,7 @@ export class Ghost {
     this.showModel(null);
     this.outline.dispose();
     this.block.dispose();
+    this.swing.dispose();
     this.paint.dispose();
     this.glass.dispose();
   }

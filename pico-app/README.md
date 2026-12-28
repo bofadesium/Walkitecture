@@ -3,27 +3,42 @@
 An installable PICO OS 6 app, built with the **PICO Spatial SDK 6.3** (Kotlin, SpatialUI), that hosts the
 Walkitecture web app.
 
-![The app in the PICO Emulator](docs/screenshot-panel.png)
+![The app in the PICO Emulator, version 1.2](docs/screenshot-panel.png)
 
 ## What it does
 
-- Opens a **SpatialUI panel** (a planar `WindowContainer`) with a toolbar (Back, My plans, Sample office, Reload,
+- Opens a **SpatialUI panel** (a planar `WindowContainer`) with a toolbar (Back, Play, My plans, Sample office, Reload,
   Walk in VR / MR) above the Walkitecture web app in a WebView. It starts on the sample office, which needs no
   login, so the 3D walkthrough is visible right away.
-- **Upload a floor plan** from the panel: the page's file input opens the system file picker.
+- **Play** has story, creative and demo mode, also without a login. **My plans** has your uploads: the page's file input
+  opens the system file picker.
 - **Walk in VR / MR** hands the current page to **PICO Browser**, because Android's WebView has no WebXR. There
   the site's own **Enter VR** and **Enter MR** buttons start the life-size walkthrough (controllers as described
   in the main README).
+- **A plan you are drawing comes along.** The panel and PICO Browser each keep their own data, so the plan travels in the
+  address. Undo in PICO Browser goes back to the plan that was there. Money and lives stay where they were earned, and
+  your own uploads need a login in PICO Browser too.
 
-![Enter VR after the hand-off](docs/screenshot-vr-session.png)
+![Enter VR after the hand-off, version 1.2](docs/screenshot-vr-session.png)
+
+The pictures are from the PICO Emulator and show the site as it looked in version 1.2.
+
+## Get the APK
+
+GitHub builds one for every pull request that changes the app or the site: open the pull request's **PICO APK** check, then
+**Summary**, and download **walkitecture-pico-apk** (you have to be signed in to GitHub). That APK carries the site as it is
+in the pull request. Finished versions are under [Releases](../../../releases).
+
+Every build is signed with another key. If `adb install -r` says `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, run
+`adb uninstall com.walkitecture.pico` first. That also deletes what you drew and earned in the panel.
 
 ## Where the web app comes from
 
-The panel loads the deployed site, **https://walkitecture.severyn.xyz**, over HTTPS. WebXR needs a secure origin, and
-uploads and the AI features need the backend, so the site is not bundled into the APK by default. The site must be the current
-`main` build for Enter VR / Enter MR to show in PICO Browser.
+Without any option, the panel loads the deployed site, **https://walkitecture.severyn.xyz**, over HTTPS: WebXR needs a secure
+origin, and uploads and the AI features need the backend. The site must be the current `main` build for the app to show what
+is described here.
 
-To pack the current frontend into the APK instead, build it first and point Gradle at it:
+To pack the current frontend into the APK instead, as GitHub does, build it first and point Gradle at it:
 
 ```bash
 (cd frontend && npm ci && npm run build)
@@ -66,7 +81,8 @@ adb shell am start -n com.walkitecture.pico/.platform.LaunchActivity
 | `.../web/WalkitectureWebView.kt` | WebView settings, in-site navigation, file uploads. |
 | `.../web/PicoBrowser.kt` | Opens a URL in PICO Browser (falls back to any browser). |
 | `.../web/FilePickerActivity.kt` | Invisible activity behind the page's file input. |
-| `.../web/SiteLinks.kt` | Site URL (from the `walkitectureUrl` Gradle property) and the start page. |
+| `.../web/SiteLinks.kt` | Site URL (from the `walkitectureUrl` Gradle property), its pages, and the address for PICO Browser. |
+| `.../web/BundledSiteServer.kt` | Serves the site that is packed into the APK. |
 | `app/src/main/AndroidManifest.xml` | Window size (1280×800 dp), permissions, PICO Browser visibility. |
 
 ## Notes for later work

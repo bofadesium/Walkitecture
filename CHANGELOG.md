@@ -2,6 +2,111 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — "Straighten" shows a plan that has grown, and links with a plan in them are checked
+
+- **"Straighten" shows the whole plan as it is now.** When walls were added outside the first ones, or an outer wall was moved,
+  it went back to where the plan had been, and part of it stayed off the screen.
+- **A bad link can't break creative mode.** A plan that comes along in the address, as from the PICO app, is only taken if it can
+  be shown, and its doors come from our own library like its furniture. Otherwise the plan that is there stays.
+- **After "New plan", room names start out in their own rooms,** not where the last plan had its rooms.
+- How it works: `play/creative/address.ts` (new, out of `saved.ts`), `Cameras.update` in `viewer/cameras.ts`.
+- Tested: 103 unit tests, ESLint, type check and build; the parts `creative` (which now straightens a plan that has grown) and
+  `headset` of `npm run e2e:play`, the layout, finishes and outdoors tests, and the headset test in a 740 × 300 window.
+
+## 2026-12-28 — The README shows the new look
+
+- **New pictures** of "Pick a door" and of a paycheck, and a moving one of a door that opens another way with every click. The
+  README and ARCHITECTURE.md (D18, D19) describe the new viewer, the doors and the PICO app. The three recordings at the top
+  of the README still show the first version, from November.
+- On "Pick a door", the door of creative mode no longer swings over the pay of a job.
+- Tested: every part of `npm run e2e:play`, the layout, outdoors, finishes and headset tests, and for the first time on the cloud
+  machine the whole smoke test, with a backend, a database and an uploaded picture.
+
+## 2026-12-28 — The PICO app brings your plan along, and the PICO Emulator needs no controller
+
+- **PICO app 1.3:** a **Play** button for story, creative and demo mode. A plan you are drawing in the panel comes along when you
+  press **Walk in VR / MR**. PICO Browser keeps plans of its own, so it showed another one before; Undo there leads back to it.
+- **GitHub packs the site into the app.** Every pull request that changes the app or the site gets an APK with exactly that
+  site inside. Without that, the app shows the deployed site, which can be older.
+- **The doors of the model on the table work without a controller,** as in the PICO Emulator: look at one and press E. With or
+  without one, the door you point at lights up.
+- **The card in the headset lists the keys** instead of the sticks when nobody holds a controller.
+- `npm run pico -- --page play` opens any page of the site in the emulator.
+- On browsers from before September 2023, as on older headsets, lists on "Pick a door" and in creative mode line up too.
+- How it works: the plan travels in the page's address (`play/creative/saved.ts`, `useSaved.ts`; `HomePage.kt` in the app);
+  `viewer/xrCard.ts` is the card.
+- Tested: 102 unit tests, ESLint, type check and build. In the emulated headset, the headset test in a 740 × 300 window (its
+  walking speeds no longer depend on how fast the computer is) and the part `headset` of `npm run e2e:play`: a plan changed in
+  one browser arrives in a second one, and the model's doors open with E alone. The part `creative` passes too. The app itself
+  is built and tested by GitHub; it hasn't run in the PICO Emulator yet.
+
+## 2026-12-28 — In a headset: a model you can look into, and doors that open the other way
+
+- **The model on the table has low walls,** 1.1 m instead of 3 m, like an architect's model. The full walls hid the rooms, the
+  furniture and the doors. At life size nothing changes.
+- **The model shows how every door opens,** as the view from above does on a screen. In creative mode, point at a door or at its
+  quarter circle and pull the trigger, and the door opens another way.
+- How it works: `viewer/cut.ts` cuts the walls, `Viewer.standAsModel` swaps them when the model comes out.
+- Tested: 101 unit tests, ESLint and type check. In the emulated headset: the headset test in a 740 × 300 window, and the part
+  `headset` of `npm run e2e:play`, which now opens three doors on the model all four ways. Not tried on a real PICO yet.
+
+## 2026-12-28 — A front page that shows it, and plans you can recognize
+
+- **The front page shows what Walkitecture does:** one cabin as a drawing and in 3D, one exactly on the other, with a line
+  between them to drag. Under it, what to do with a plan of your own, and the cabin's living room as the yellow dot sees it.
+- **"Your plans" shows every plan's drawing** instead of a table of file names, sizes and seconds. Anywhere on a plan is the way
+  in. What went wrong with an upload stands in its place, with a button to try again.
+- **While a plan is built, the yellow dot walks along five steps** in plain words. It was a list of ten, such as "AI: classifying
+  the drawing's layers and blocks".
+- **Calmer pages:** sentences instead of small capital letters, sheet numbers and arrows, nothing smaller than 14 px, a fainter
+  grid behind the text, and one solid button per page. Creating an account says what a username and a password need before
+  you send it.
+- **"Pick a door" explains the levels** (points, pay and lives), and its pay table is easier to read.
+- Creative mode shows the walking keys too, the first time you step into your plan. Glass is clearer.
+- How it works: `landing/DrawnAndBuilt.tsx` (its pictures come from `scripts/make-landing-pictures.mjs`), `plans/PlanCard.tsx`,
+  `PlanThumb.tsx` and `steps.ts`. Each part of the site has its own style file now.
+- Tested: 100 unit tests, ESLint and type check. The layout test drags the line with a mouse, a finger and the keys, and looks at
+  the list of plans on a desktop and a small phone. The parts `modes` and `career` of `npm run e2e:play` pass too.
+
+## 2026-12-28 — A 3D viewer that is easier to use, with clean rooms
+
+- **The viewer's panel is short.** One button switches between walking and the view from above. **Materials** has the walls,
+  floors, roof and surroundings, **Sizes** has meters or feet, your height and the size of every room, and only one of them is
+  open at a time. It was a column of ten menus before.
+- **The walking keys are drawn as they lie on the keyboard,** until you have walked a few steps. They work at once now: before,
+  nothing happened until you clicked the view, and they went dead after a choice in the panel.
+- **Clean walls.** The plaster looked like stained concrete under a brown ceiling. It is evenly white now, the light reaches the
+  ceiling, and doors are oak.
+- **The signs in the rooms are readable.** Their colors came out almost black. On the model on the table, in a headset, they
+  leave out the height, which is the same for all rooms.
+- **On slow phones, a finger turns you as fast as on quick ones.** Seen from above, the button at the bottom no longer covers
+  the plan, and neither does a hint.
+- **Plainer words when you change a plan:** "50% wider" instead of "+50%", and "Window: width 1.50 m to 2.25 m." instead of
+  "Window window_1: width 1.50 m -> 2.25 m."
+- How it works: `viewer/Hud.tsx`, `Materials.tsx`, `Sizes.tsx`, `HowTo.tsx` and `viewer.css`; `edit/plainWords.ts`; the light and the
+  plaster in `viewer/load/materials.ts` and `scripts/make_building_images.py`.
+- Tested: 98 unit tests, ESLint and type check. In a browser: the layout and finishes tests, the headset test in a 740 × 300
+  window, and the smoke test with a backend and database, up to the public sample.
+
+## 2026-12-28 — Doors that open the other way, and a creative mode that is easier to use
+
+- **Seen from above, every door shows how it opens:** its open leaf and the quarter circle it swings through, as on a real
+  floor plan. In creative mode, click it and the door opens another way: hinges left or right, into the one room or the other.
+  Dragging the leaf works too, and R for a door in hand. If something is in a door's way, it turns red and says what it is.
+- **Room names no longer cover the furniture.** From above they are written on the free floor of their room, and move out of the
+  way of doors and furniture. The white boxes are gone.
+- **The template has larger symbols,** and every sheet of it is equally high, so the plan no longer jumps when you change the
+  sheet. Each sheet has its own scale, from 1:50 to 1:75.
+- **One hint at a time.** Creative mode says the next thing to try, until you have done it once.
+- **The page to pick a plan** shows all five in a row at one scale, and the three clients who pay under them. On a phone all of
+  it fits on about one screen.
+- **"Straighten" puts the plan right again** after it was turned, moved or zoomed from above.
+- **On an upright phone, a wide plan lies on its side,** so that it is larger and easier to tap.
+- How it works: `play/plans/doors.ts` (which way doors open), `viewer/swings.ts` (the drawing), `viewer/nameSpots.ts` (where names
+  go), `play/creative/skills.ts` (hints).
+- Tested: 96 unit tests, ESLint and type check. In a browser: four clicks in one place open a door all four ways, dragging its
+  leaf, and tapping it on a phone (`npm run e2e:play`, parts `creative` and `fingers`).
+
 ## 2026-12-28 — Pages no longer stay empty on a shared link
 
 - **Behind a free Cloudflare tunnel, pages sometimes stayed blue and empty.** A 3D page asked for 228 scripts at once, and

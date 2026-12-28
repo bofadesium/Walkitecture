@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { cutAt, MODEL_WALLS } from "../src/viewer/cut.ts";
 import { roomDividers } from "../src/viewer/dividers.ts";
 import { Footprint } from "../src/viewer/footprint.ts";
 import { buildRoof, gables } from "../src/viewer/roof.ts";
@@ -124,4 +125,17 @@ test("a real drawing: the living room ends at the hallway, and a crack beside a 
   const dividers = roomDividers(fixture("apartments-140202.scene.json"));
   assert.deepEqual(dividers.map(({ rooms }) => rooms), [["SALÓN COMEDOR", "bathroom 2"]]);
   near(length(dividers[0]), 1.25, 0.1, "length");
+});
+
+test("the model on the table has low walls: headers are gone, sills and what stands on the floor stay", () => {
+  for (const file of fixtures) {
+    const { babylon } = fixture(file);
+    const { meshes } = cutAt(babylon, MODEL_WALLS);
+    const walls = meshes.filter(({ wallId }) => wallId);
+    assert.ok(walls.every(({ position, size }) => position[1] + size[1] / 2 <= MODEL_WALLS + 1e-9 && size[1] > 0));
+    assert.ok(!walls.some(({ kind }) => kind === "header"));
+    const standing = (list) => list.filter(({ kind, wallId }) => wallId && kind !== "header" && kind !== "glass").map(({ id }) => id);
+    assert.deepEqual(standing(meshes), standing(babylon.meshes));
+    assert.deepEqual(meshes.filter(({ wallId }) => !wallId), babylon.meshes.filter(({ wallId }) => !wallId));
+  }
 });

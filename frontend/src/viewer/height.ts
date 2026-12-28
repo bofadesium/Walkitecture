@@ -67,8 +67,7 @@ export function formatHeight(height: number, units: Units): string {
   return units === "imperial" ? formatLength(height, units) : `${Math.round(height * 100)} cm`;
 }
 
-/** "Average man · 175 cm"; the default is the plan's 6 ft walker, or yourself in the headset. */
+/** "Average man, 175 cm"; the default is the plan's 6 ft walker, or yourself in the headset. */
 export function presetLabel(preset: HeightPreset, units: Units): string {
-  if (preset.height === null) return `${preset.label} (${formatHeight(DEFAULT_HEIGHT, units)} · your own height in the headset)`;
-  return `${preset.label} · ${formatHeight(preset.height, units)}`;
+  return `${preset.label}, ${formatHeight(preset.height ?? DEFAULT_HEIGHT, units)}`;
 }

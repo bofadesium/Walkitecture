@@ -4,33 +4,30 @@ import { WORK } from "./work";
 /** What the work pays and why, as a table on a drawing: a schedule. */
 export default function PaySchedule() {
   const roles = [...new Set(WORK.map(({ role }) => role))];
+  const worksOf = (id: RoleId) => WORK.filter(({ role }) => role === id);
   return (
     <section className="schedule" aria-labelledby="pay-title">
       <h2 id="pay-title">What the work pays</h2>
-      <p>A plan that passes pays a month of a real starting salary: that of whoever does this work for a living.</p>
+      <p>A plan that passes pays you what someone new in the profession earns in a month.</p>
       <table>
         <thead>
           <tr>
             <th scope="col">You work as</th>
+            <th scope="col">On</th>
             <th scope="col">Starting salary</th>
             <th scope="col">A plan pays</th>
-            <th scope="col">Plans</th>
           </tr>
         </thead>
         <tbody>
           {roles.map((id: RoleId) => (
             <tr key={id}>
               <th scope="row">{ROLES[id].name}</th>
+              <td>{worksOf(id).length > 1 ? "Every job in story mode" : worksOf(id)[0].title}</td>
               <td>
                 <a href={ROLES[id].source}>{dollars(ROLES[id].starting)} a year</a>
               </td>
               <td>
                 <strong>{dollars(payOf(id))}</strong>
-              </td>
-              <td>
-                {WORK.filter(({ role }) => role === id)
-                  .map(({ title }) => title)
-                  .join(", ")}
               </td>
             </tr>
           ))}

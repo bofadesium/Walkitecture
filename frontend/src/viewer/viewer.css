@@ -1,0 +1,610 @@
+/* The 3D viewer: the view, what is written over it, and the panels at its edges. */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  background: var(--blueprint-deep);
+  overflow: hidden;
+}
+
+.viewer-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+
+/* The rooms' names on the plan from above: lettering on the floor, with an edge in the paper's blue so that it reads on any
+   floor. */
+.room-names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.room-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: 9em;
+  color: var(--ink);
+  font-size: 1.05rem;
+  line-height: 1.15;
+  text-align: center;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px rgba(10, 43, 82, 0.62);
+  text-shadow: 0 0 7px rgba(10, 43, 82, 0.95);
+}
+
+.room-name strong {
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+.room-name span {
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.room-name:is([data-shows="name"], [data-shows="small"]) span,
+.room-name[data-shows="nothing"] {
+  display: none;
+}
+
+.compact .room-name {
+  font-size: 0.88rem;
+  -webkit-text-stroke-width: 2.4px;
+}
+
+.compact .room-name span {
+  font-size: 0.76rem;
+}
+
+.room-name[data-shows="small"] {
+  font-size: 0.76rem;
+}
+
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  pointer-events: none;
+  background:
+    linear-gradient(#fff, #fff) center / 2px 14px no-repeat,
+    linear-gradient(#fff, #fff) center / 14px 2px no-repeat;
+  filter: drop-shadow(0 0 1px #000);
+}
+
+/* ---- What to do, over the view ---------------------------------------------------------------- */
+
+.door-hint,
+.how-to,
+.touch-hint,
+.viewer-wait {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  background: rgba(9, 38, 72, 0.88);
+  color: var(--ink);
+  pointer-events: none;
+}
+
+/* Under the crosshair while a door is within reach. */
+.door-hint {
+  top: calc(50% + 28px);
+  padding: 7px 14px 8px;
+}
+
+.door-hint kbd {
+  margin: 0 3px;
+}
+
+.door-button {
+  min-height: 44px;
+  border-color: var(--ink);
+  pointer-events: auto;
+}
+
+/* Touch screens: how to move, until the first drag. */
+.touch-hint {
+  bottom: var(--hint-bottom, 84px);
+  max-width: min(330px, calc(100% - 32px));
+  padding: 10px 16px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.viewer-wait {
+  bottom: 24px;
+  padding: 9px 18px 10px;
+}
+
+/* The keys, laid out as they are on the keyboard. */
+.how-to {
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px 30px;
+  padding: 13px 24px;
+  list-style: none;
+}
+
+p.how-to {
+  padding: 9px 18px 10px;
+}
+
+.how-to li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.how-to kbd {
+  min-width: 27px;
+  padding: 0 7px;
+  border-color: var(--line);
+  color: var(--ink);
+  font-size: 0.86rem;
+  line-height: 25px;
+}
+
+.wasd {
+  display: grid;
+  grid-template-columns: repeat(3, 27px);
+  gap: 3px;
+}
+
+.wasd kbd {
+  grid-row: 2;
+}
+
+.wasd kbd:first-child {
+  grid-area: 1 / 2;
+}
+
+/* Beside the page's panels. */
+.viewer:has(> .overlays):not(.compact) :is(.how-to, .viewer-wait) {
+  left: calc(50% - 178px);
+}
+
+@media (max-width: 1160px) {
+  .viewer:has(> .overlays):not(.compact) .how-to {
+    left: 16px;
+    max-width: calc(100% - 388px);
+    flex-wrap: wrap;
+    transform: none;
+  }
+}
+
+/* ---- Panels ------------------------------------------------------------------------------------ */
+
+.hud,
+.panel {
+  background: rgba(11, 50, 96, 0.94);
+  border: 1px solid var(--line-faint);
+}
+
+.hud {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  gap: 12px;
+  width: max-content;
+  max-width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+}
+
+/* PICO OS 6 web app (WebSpatial): the panel is lifted off the page as its own sheet of glass, in front of the 3D view.
+   These custom properties are ignored by ordinary browsers. */
+html.is-spatial .hud {
+  --xr-back: 60px;
+  --xr-background-material: translucent;
+  background: rgba(9, 38, 72, 0.78);
+}
+
+.hud-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hud h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.28rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -9px;
+  color: var(--ink-soft);
+}
+
+.hud-back:hover {
+  color: var(--ink);
+}
+
+.hud-extra {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.hud-extra a {
+  color: var(--ink);
+}
+
+:is(.hud, .panel) button:where(:not(.primary, .link)) {
+  background: rgba(9, 38, 72, 0.86);
+  border-color: var(--line-faint);
+}
+
+:is(.hud, .panel) button:where(:not(.primary, .link)):is([aria-expanded="true"], :hover:not(:disabled)) {
+  background: var(--blueprint);
+  border-color: var(--ink);
+}
+
+.hud .error {
+  margin: 0;
+}
+
+.hud-help summary {
+  color: var(--ink-soft);
+}
+
+.hud-help dl,
+.hud-help p {
+  margin: 10px 0 0;
+}
+
+.hud-help p {
+  color: var(--ink-soft);
+}
+
+.hud-help dl > div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.hud-help dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* What a panel has to set: its name on the left, the choice on the right. */
+.settings {
+  display: grid;
+  gap: 8px;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 196px;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.setting select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  background: rgba(9, 38, 72, 0.5);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  font-size: 0.94rem;
+}
+
+.setting option {
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.setting output {
+  font-variant-numeric: tabular-nums;
+}
+
+.setting > output {
+  text-align: right;
+}
+
+.setting input[type="range"],
+.setting .slider {
+  grid-column: 1 / -1;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.slider output {
+  flex: none;
+  min-width: 4.5em;
+  text-align: right;
+}
+
+.units {
+  display: flex;
+  gap: 18px;
+}
+
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.tick input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* Length, width and height of every room. */
+.room-sizes {
+  max-height: min(340px, 40vh);
+  margin-top: 4px;
+  overflow-y: auto;
+}
+
+.compact .room-sizes {
+  max-height: none; /* the panel itself scrolls */
+}
+
+.room-sizes table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-sizes th,
+.room-sizes td {
+  padding: 6px 0 6px 14px;
+  border-top: 1px solid var(--line-faint);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.room-sizes :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.room-sizes thead th {
+  border: none;
+  color: var(--ink-soft);
+}
+
+.room-sizes small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.room-sizes p {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+}
+
+/* ---- The page's own panels: changing the plan -------------------------------------------------- */
+
+.overlays {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: min(340px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.overlays > * {
+  pointer-events: auto;
+}
+
+.panel {
+  display: grid;
+  gap: 14px;
+  padding: 13px 16px 16px;
+}
+
+.panel p {
+  margin: 0;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-head h3 {
+  margin: 0;
+  font-size: 1.28rem;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.selection {
+  display: grid;
+  gap: 10px;
+  padding: 11px 14px 14px;
+  background: var(--blueprint);
+}
+
+.selection strong {
+  font-weight: 500;
+}
+
+.chat-examples {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-examples button {
+  text-align: left;
+}
+
+.chat-log {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.panel .msg {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.panel .msg.user {
+  justify-self: end;
+  max-width: 88%;
+  padding: 6px 12px 7px;
+  background: var(--lit);
+}
+
+.msg.working {
+  color: var(--ink-soft);
+}
+
+.msg.error {
+  color: var(--redline);
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+}
+
+.warnings {
+  max-height: 140px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
+}
+
+/* ---- Phones (COMPACT in useMediaQuery.ts): a short bar on top, the page's panels in a sheet at the bottom ------------- */
+
+.compact .hud {
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  width: auto;
+  max-width: none;
+  max-height: calc(100% - 20px);
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+
+.compact .hud .row {
+  gap: 6px;
+}
+
+:is(.compact .hud, .compact .panel) button:not(.link),
+.compact .setting select,
+.compact .tick,
+.sheet-open,
+.sheet-close {
+  min-height: 44px;
+}
+
+.compact .hud button {
+  padding-inline: 12px;
+}
+
+.compact .hud-back {
+  width: 44px;
+  height: 44px;
+  margin: -6px -2px -6px -13px;
+}
+
+.compact .overlays {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 46%;
+  gap: 0;
+  background: var(--sheet);
+  border-top: 1px solid var(--line-faint);
+  pointer-events: auto;
+}
+
+.compact .overlays .panel {
+  flex: none;
+  border-width: 0 0 1px;
+  background: none;
+}
+
+.sheet-open {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+}
+
+.sheet-close {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  border-width: 0 0 1px;
+  border-color: var(--line-faint);
+  background: var(--sheet);
+}

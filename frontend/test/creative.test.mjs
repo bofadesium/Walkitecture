@@ -2,13 +2,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { changedIds, usualThickness, without, withFurniture, withOpening, withWall, withWallMoved } from "../src/play/creative/edit.ts";
+import { addressWith, broughtAlong } from "../src/play/creative/address.ts";
+import { changedIds, usualThickness, without, withFurniture, withOpening, withSwing, withWall, withWallMoved } from "../src/play/creative/edit.ts";
 import { fitFurniture, fitOpening, freeWall, gripOf, wallEnd, wallStart, wallTrouble } from "../src/play/creative/fit.ts";
-import { pickUp, placementOf, shownWhile, take, thingAt, turned } from "../src/play/creative/hands.ts";
+import { doorsOf, pickUp, placementOf, shownWhile, swingAt, swungOn, take, takeLeaf, thingAt, turned } from "../src/play/creative/hands.ts";
 import * as history from "../src/play/creative/history.ts";
 import { footprint, lengthOfWall, planOf, sceneOf, wallBox } from "../src/play/plans/build.ts";
 import { HOLES, libraryOf, PIECES } from "../src/play/plans/catalogue.ts";
 import { cabin, emptyRoom } from "../src/play/plans/drawn.ts";
+import { swingOf } from "../src/play/plans/doors.ts";
 import { put } from "../src/play/plans/furnish.ts";
 import { overlap } from "../src/play/plans/geometry.ts";
 import { kindOf, nameRooms } from "../src/play/plans/rooms.ts";
@@ -231,4 +233,112 @@ test("doors, doorways and windows can be pointed at from above", () => {
   assert.equal(held.name, "Door");
   assert.equal(shownWhile(held, plan).walls[0].openings.length, 2);
   assert.equal(placementOf(held, { spot: [2, 3], onWalls: [2, 3] }, shownWhile(held, plan), 0.25), null);
+});
+
+/** Pointing at a spot from above. */
+const above = (x, z) => ({ spot: [x, z], onWalls: [x, z], above: true });
+/** The middle of a door's open leaf. */
+const openLeaf = ({ leaf: { hinge, rotationY, swing, size } }) => {
+  const angle = -(rotationY + swing);
+  return [hinge[0] + (Math.cos(angle) * size[0]) / 2, hinge[2] + (Math.sin(angle) * size[0]) / 2];
+};
+const doorOf = (plan, id) => doorsOf(plan).find((door) => door.id === id);
+
+test("a door opens four ways, one after the other, and any of them with a pull at its leaf", () => {
+  let plan = emptyRoom();
+  const { id } = doorsOf(plan)[0];
+  const start = openLeaf(doorOf(plan, id));
+  const corners = [];
+  for (let i = 0; i < 4; i++) {
+    plan = swungOn(doorOf(plan, id), plan);
+    corners.push(openLeaf(doorOf(plan, id)));
+  }
+  close(corners[3], start, 1e-9);
+  assert.equal(new Set(corners.map((corner) => corner.map((v) => v.toFixed(2)).join())).size, 4);
+  // Pulled to each of the four places, that is where the leaf ends up.
+  for (const [x, z] of corners) {
+    const held = takeLeaf(doorOf(plan, id), plan);
+    const placement = placementOf(held, above(x, z), shownWhile(held, plan), 0.25);
+    const there = placement.plan ?? plan;
+    close(openLeaf(doorOf(there, id)), [x, z], 0.05);
+    assert.equal(placement.plan === null, Math.hypot(x - start[0], z - start[1]) < 0.05, "a door that stays as it is isn't a change");
+  }
+});
+
+test("the way someone wants a door to open stays, wherever it goes in its wall, and leaves with the door", () => {
+  let plan = emptyRoom();
+  const [{ id }] = doorsOf(plan);
+  plan = swungOn(doorOf(plan, id), plan);
+  const wayIn = (one) => swingOf(doorOf(one, id).leaf, one.walls[0]);
+  const chosen = wayIn(plan);
+  // Along its wall.
+  const held = pickUp(id, above(1.4, 0), plan);
+  const along = placementOf(held, above(4.6, 0), shownWhile(held, plan), 0.25);
+  assert.equal(along.trouble, null);
+  assert.deepEqual(wayIn(along.plan), chosen);
+  // With its wall, and with a wardrobe in its way, that it runs into then.
+  assert.deepEqual(wayIn(withWallMoved(plan, "wall_1", 0.5).plan), chosen);
+  const [x, z] = openLeaf(doorOf(plan, id));
+  assert.equal(doorOf(plan, id).hits, null);
+  const blocked = withFurniture(plan, put({ ...library.get("closet"), id: "closet" }, [x, z], [0, 1]));
+  assert.deepEqual(wayIn(blocked), chosen);
+  assert.equal(doorOf(blocked, id).hits, "the wardrobe");
+  // R turns it on while it is held.
+  assert.notDeepEqual(turned(held, along).swing.way, chosen);
+  // In another wall it finds its own way, and so does the next door of the same name.
+  assert.deepEqual(Object.keys(placementOf(held, above(0, 3), shownWhile(held, plan), 0.25).plan.swings), []);
+  assert.deepEqual(without(plan, id).swings, {});
+  assert.deepEqual(without(plan, "wall_1").swings, {});
+});
+
+test("from above, a door's swing can be pointed at: its lines before what lies under them, its area before the floor only", () => {
+  const plan = withSwing(emptyRoom(), doorsOf(emptyRoom())[0].id, { atStart: true, side: 1 }); // into the room
+  const [door] = doorsOf(plan);
+  const { hinge: [x, , z], size: [width] } = door.leaf;
+  const at = (dx, dz, meta = null, seen = above(x + dx, z + dz)) => swingAt(seen, meta, plan, [door], 0.05);
+  const sofa = { kind: "furniture", objectId: "sofa" };
+  assert.equal(at(width * 0.4, width * 0.4), door.id);
+  assert.equal(at(width * 0.4, width * 0.4, sofa), null);
+  assert.equal(at(width * Math.SQRT1_2, width * Math.SQRT1_2, sofa), door.id); // on the arc
+  assert.equal(at(0.02, width * 0.6, sofa), door.id); // on the leaf
+  assert.equal(at(width, width), null); // beyond the arc
+  assert.equal(at(width * 0.4, -width * 0.4), null); // the other side of the wall
+  assert.equal(at(width * 0.5, 0), null); // the doorway: that's the door itself
+  assert.equal(at(width * 0.4, width * 0.4, null, { ...above(x + width * 0.4, z + width * 0.4), above: false }), null);
+});
+
+test("a plan travels in an address, whatever its rooms are called", () => {
+  const look = { finishes: { walls: "wood", pattern: "none", floor: "tiles", roof: "flat", roofFromAbove: false }, surroundings: "rural" };
+  const build = { key: 1, plan: { ...planOf(sample("demo-apartment")), rooms: [{ id: "r1", name: "Kid’s Küche 🛁", polygon: null }] }, look };
+  const address = addressWith(build, "http://localhost:8377/play/creative?for=teo#plan=old");
+  assert.match(address, /^http:\/\/localhost:8377\/play\/creative\?for=teo#plan=[\w-]+$/);
+  const { hash } = new URL(address);
+  const { key, ...brought } = broughtAlong(hash);
+  assert.deepEqual(brought, { plan: build.plan, look });
+  assert.ok(key > 1, "another plan than the one before");
+  for (const broken of ["", "#", "#plan=", "#plan=%%%", hash.slice(0, -40), `#plan=${btoa("{}")}`, "#rooms"]) assert.equal(broughtAlong(broken), null, broken.slice(0, 20));
+});
+
+test("a plan from an address is one that the view can show, with our own models only", () => {
+  const plan = planOf(sample("demo-apartment"));
+  const look = { finishes: {}, surroundings: "rural" };
+  const bring = (changes, looks = look) => broughtAlong(new URL(addressWith({ key: 1, plan: { ...plan, ...changes }, look: looks }, "http://localhost/")).hash);
+  assert.ok(bring({}));
+  const [first, ...others] = plan.furniture;
+  const [door, leaf] = Object.entries(plan.leaves)[0];
+  for (const url of ["https://elsewhere.example/bed.glb", "/furniture/../../secret.glb", "//elsewhere.example/furniture/bed.glb"]) {
+    assert.equal(bring({ furniture: [{ ...first, url }, ...others] }), null, `furniture from ${url}`);
+    assert.equal(bring({ leaves: { ...plan.leaves, [door]: { ...leaf, url } } }), null, `a door from ${url}`);
+  }
+  const [wall] = plan.walls;
+  for (const [what, changes] of Object.entries({
+    "a wall without ends": { walls: [{ id: "w1", openings: [] }] },
+    "a wall without openings": { walls: [{ ...wall, openings: undefined }] },
+    "a wall as long as a city": { walls: [{ ...wall, end: [1e5, 0] }] },
+    "no height": { ceiling: null },
+    "no start": { start: undefined },
+    "no doors": { leaves: undefined },
+  })) assert.equal(bring(changes), null, what);
+  // Materials that this version of the site doesn't have.
+  assert.deepEqual(bring({}, { ...look, finishes: { walls: "gold", floor: "tiles" } }).look.finishes, { walls: "plaster", pattern: "none", floor: "tiles", roof: "gabled", roofFromAbove: false });
 });

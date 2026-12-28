@@ -51,7 +51,7 @@ export default function Stakes({ work, go, waiting, headset, onStart }: Props) {
       )}
       <div className="row">
         {on ? (
-          <button type="button" className="play-go" disabled={!!waiting} onClick={() => onStart()}>
+          <button type="button" className="primary" disabled={!!waiting} onClick={() => onStart()}>
             {waiting ?? go}
           </button>
         ) : (

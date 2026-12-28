@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { FIXTURE_NAMES, loadFixture, START_VIEWS } from "./fixtures";
+import { Link } from "react-router-dom";
+import { BackIcon } from "../brand/Icons";
 import type { Viewer } from "./engine";
+import { FIXTURE_NAMES, loadFixture, SAMPLE, START_VIEWS, titleOf } from "./fixtures";
 import type { SceneResponse } from "./types";
 import ViewerPage from "./ViewerPage";
 
-/** `/viewer?fixture=<name>[&view=top]`: walk a committed fixture without logging in or a running backend. */
+/** `/viewer[?fixture=<name>][&view=top]`: walk the sample office, or another committed fixture, without logging in or a running backend. */
 export default function FixtureViewer() {
   const params = new URLSearchParams(window.location.search);
-  const name = params.get("fixture") ?? FIXTURE_NAMES[0] ?? "";
+  const name = params.get("fixture") ?? SAMPLE;
   const initialMode = params.get("view") === "top" ? "top-down" : undefined;
   const [scene, setScene] = useState<SceneResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export default function FixtureViewer() {
         <ul>
           {FIXTURE_NAMES.map((n) => (
             <li key={n}>
-              <a href={`/viewer?fixture=${encodeURIComponent(n)}`}>{n}</a>
+              <a href={`/viewer?fixture=${encodeURIComponent(n)}`}>{titleOf(n)}</a>
             </li>
           ))}
         </ul>
@@ -35,19 +37,20 @@ export default function FixtureViewer() {
     <ViewerPage
       scene={scene}
       loadKey={name}
-      title={`Sample: ${name}`}
+      title={titleOf(name)}
       initialMode={initialMode}
       startView={START_VIEWS[name]}
       onReady={setViewer}
       onSelect={(meta) => viewer?.select(meta?.objectId ?? null)}
-      hudExtra={
-        <div className="hud-links">
-          <a href="/">← Walkitecture</a>
-          <a href="/play">Play: story, creative and demo mode</a>
-          <span>
-            <a href="/login">Log in</a> to upload your own DWG and edit it.
-          </span>
-        </div>
+      back={
+        <Link to="/" className="hud-back" aria-label="To the front page" title="To the front page">
+          <BackIcon />
+        </Link>
+      }
+      extra={
+        <p className="hud-extra">
+          Your turn: <Link to="/plans">upload a floor plan</Link> or <Link to="/play/creative">draw one</Link>
+        </p>
       }
     />
   );

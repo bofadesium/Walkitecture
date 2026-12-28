@@ -1,82 +1,48 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PlanDetail } from "../api/schema";
-import { Logo } from "../brand/Logo";
-
-/** Pipeline steps, in order (backend app/services/pipeline.py STAGES). AI steps may be skipped. */
-const STAGES: [string, string][] = [
-  ["queued", "Waiting to start"],
-  ["converting", "Converting the DWG"],
-  ["reading", "Reading walls, doors, windows, rooms and furniture"],
-  ["classifying", "AI: classifying the drawing's layers and blocks"],
-  ["rebuilding", "Rebuilding with the AI's layer roles"],
-  ["furniture", "AI: identifying unknown furniture"],
-  ["checking", "Checking furniture, windows and room entrances"],
-  ["rendering", "Drawing the plan for the AI to look at"],
-  ["reviewing", "AI: comparing the drawing with the model, room by room, and deciding fixes"],
-  ["fixing", "Applying the fixes"],
-  ["saving", "Building the 3D model"],
-];
-
-export function stageLabel(stage: string | null | undefined): string {
-  return STAGES.find(([id]) => id === stage)?.[1] ?? "Processing";
-}
+import SiteHeader from "../brand/SiteHeader";
+import { SAMPLE } from "../viewer/fixtures";
+import { planName } from "./names";
+import "./plans.css";
+import { STEP_LABELS, stepOf } from "./steps";
 
 /** Shown while a plan is processed in the background (status "processing") or after it failed. */
 export default function Processing({ plan, onRetry, retrying }: { plan: PlanDetail; onRetry(): void; retrying: boolean }) {
-  const [seconds, setSeconds] = useState(0);
-  const processing = plan.status === "processing";
-  useEffect(() => {
-    if (!processing) return;
-    const started = Date.now();
-    const timer = window.setInterval(() => setSeconds(Math.round((Date.now() - started) / 1000)), 1000);
-    return () => window.clearInterval(timer);
-  }, [processing]);
-
-  const current = STAGES.findIndex(([id]) => id === plan.stage);
+  const current = stepOf(plan.stage);
   return (
-    <main className="page">
-      <header className="topbar">
-        <Logo />
-        <span className="spacer" />
-        <Link to="/plans">← Your plans</Link>
-      </header>
-      <section className="card processing" aria-live="polite">
-        <span className="sheet-tag">A-201 · {plan.filename}</span>
-        {processing ? (
-          <>
-            <h2>Preparing your walkthrough…</h2>
-            <p className="muted">
-              Every drawing is read, classified and checked by AI before its 3D model is built, so nothing impossible ends
-              up in it. This usually takes one to four minutes; you can leave this page and come back.
-            </p>
-            <ol className="stages">
-              {STAGES.slice(1).map(([id, label], index) => {
-                const state = index + 1 < current ? "done" : index + 1 === current ? "active" : "todo";
-                return (
-                  <li key={id} className={state}>
-                    {label}
-                  </li>
-                );
-              })}
-            </ol>
-            <p className="muted small">{seconds > 0 ? `${seconds} s` : "Starting…"}</p>
-          </>
-        ) : (
-          <>
-            <h2>This drawing could not be turned into a building</h2>
-            <p className="error" role="alert">
-              {plan.error ?? "Unknown error."}
-            </p>
-            <div className="row">
-              <button className="primary" disabled={retrying} onClick={onRetry}>
-                {retrying ? "Starting…" : "Retry"}
-              </button>
-              <Link to="/plans">Back to your plans</Link>
-            </div>
-          </>
-        )}
-      </section>
-    </main>
+    <div className="site">
+      <SiteHeader />
+      {plan.status === "processing" ? (
+        <main className="processing">
+          <h1>Building “{planName(plan.filename)}”</h1>
+          <p className="muted">This usually takes one to four minutes. You can leave this page and come back.</p>
+          <ol className="stages" aria-live="polite">
+            {STEP_LABELS.map((label, step) => (
+              <li key={label} className={step < current ? "done" : step === current ? "active" : undefined} aria-current={step === current ? "step" : undefined}>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <p>
+            Meanwhile, you can <a href={`/viewer?fixture=${SAMPLE}`}>walk a sample office</a>.
+          </p>
+        </main>
+      ) : (
+        <main className="processing">
+          <h1>“{planName(plan.filename)}” couldn't be built</h1>
+          <p className="error" role="alert">
+            {plan.error ?? "Something went wrong while reading the file."}
+          </p>
+          <div className="row">
+            <button type="button" className="primary" disabled={retrying} onClick={onRetry}>
+              {retrying ? "Starting…" : "Try again"}
+            </button>
+            <Link className="button" to="/plans">
+              Choose another file
+            </Link>
+          </div>
+        </main>
+      )}
+    </div>
   );
 }

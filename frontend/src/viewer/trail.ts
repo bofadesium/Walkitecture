@@ -1,4 +1,5 @@
 import { Color3, Matrix, type Mesh, MeshBuilder, type Observer, type Scene, StandardMaterial } from "@babylonjs/core";
+import { CALM } from "./useMediaQuery";
 
 const YELLOW = "#ffcf4a"; // --walk in styles.css: the walker's color on every drawing
 const HEIGHT = 0.03; // m: above the floor and its dividers
@@ -28,7 +29,7 @@ export class FloorTrail {
       mesh.alwaysSelectAsActiveMesh = true;
       mesh.setEnabled(false);
     }
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = window.matchMedia(CALM).matches;
     this.breathe = scene.onBeforeRenderObservable.add(() => {
       if (!still && this.ring.isEnabled()) this.ring.scaling.setAll(1 + RING.swing * Math.sin((performance.now() / 1000 / RING.seconds) * 2 * Math.PI));
     });

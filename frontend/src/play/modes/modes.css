@@ -67,6 +67,7 @@
 
 .mode-room[data-mode="creative"] {
   grid-area: creative;
+  padding-bottom: calc(var(--door) + 8px); /* its door opens below the jobs */
 }
 
 .mode-room[data-mode="demo"] {
@@ -382,7 +383,7 @@
       / 48px minmax(0, 1fr);
   }
 
-  .mode-room {
+  .mode-room[data-mode] {
     gap: 12px;
     padding: 16px 16px 22px 20px;
   }

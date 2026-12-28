@@ -87,9 +87,8 @@ to walk around the proposal.
    looking at a picture of the original drawing next to a picture of the model and comparing them room by room.
 4. **Procedural 3D generation:** The backend turns the building JSON into a render-ready Babylon.js scene spec—walls
    with real openings, doors that open, floors, and furniture placements at real-world scale—and one generic browser
-   loader draws it, on a fenced lot with 3D grass on a suburban street or in the countryside (pick it under
-   **Surroundings**). Pick plaster or wood walls, a wall pattern, a
-   plank or tile floor and a triangle or flat roof in the same panel.
+   loader draws it, on a fenced lot with 3D grass on a suburban street or in the countryside. Pick that under
+   **Materials**, and plaster or wood walls, a wall pattern, a plank or tile floor and a triangle or flat roof.
 5. **Browser walkthrough:** Explore with WASD + mouse, press E to open doors, step outside; switch to an overhead
    view to see the whole layout.
 6. **Live editing:** Change a supported property while walking; only the affected meshes are rebuilt—**no reload, no
@@ -119,14 +118,17 @@ nothing to upload, and you don't need an account.
   costs points.
 - **Creative mode:** Build a plan of your own, from an empty room or from a cabin, a family house or an office. Walls, doors,
   windows and furniture come off a drawing template. Furniture turns its back to the wall, and a room with a bed in it
-  becomes the bedroom. Press T to walk through what you have so far. The plan stays in your browser. Or draw for one of three
-  clients, who hand you a wish list and pay.
+  becomes the bedroom. From above, every door shows how it opens: click it, and it opens another way. Press T to walk through
+  what you have so far. The plan stays in your browser. Or draw for one of three clients, who hand you a wish list and pay.
 - **Demo mode:** Sit back and watch. A house, a cabin and an office rise from their drawings and show you around, and a
   dollhouse turns while its walls and roof change. What you are building in creative mode is a preset too. Press W at any
   moment to walk on by yourself.
 
+![Creative mode from above: with every click, the bedroom door opens another way, into the one room or the other, hinges left or right](docs/play-doors.gif)
+
 All three work with a mouse and keyboard and on phones. In a headset you can walk through all of them, and story mode's
-questions hang in front of you: point at an answer and pull the trigger. Building needs a screen.
+questions hang in front of you: point at an answer and pull the trigger. With your plan as a model on the table, the trigger
+also opens its doors another way. The rest of building needs a screen.
 
 ### A career: money, lives and three levels
 

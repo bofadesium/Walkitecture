@@ -2,6 +2,15 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — The README shows the new look
+
+- **New pictures** of "Pick a door" and of a paycheck, and a moving one of a door that opens another way with every click. The
+  README and ARCHITECTURE.md (D18, D19) describe the new viewer, the doors and the PICO app. The three recordings at the top
+  of the README still show the first version, from November.
+- On "Pick a door", the door of creative mode no longer swings over the pay of a job.
+- Tested: every part of `npm run e2e:play`, the layout, outdoors, finishes and headset tests, and for the first time on the cloud
+  machine the whole smoke test, with a backend, a database and an uploaded picture.
+
 ## 2026-12-28 — The PICO app brings your plan along, and the PICO Emulator needs no controller
 
 - **PICO app 1.3:** a **Play** button for story, creative and demo mode. A plan you are drawing in the panel comes along when you

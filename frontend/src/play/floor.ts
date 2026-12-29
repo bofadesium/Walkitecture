@@ -8,8 +8,9 @@ import { pieceSymbol, type Symbol } from "./plans/symbols.ts";
 const CELL = 0.05; // m
 /** A room its walls don't close in still counts as entered this close to its name (m). */
 const NEAR_NAME = 1.5;
-/** A closed-in piece of floor without a name counts as a space (a hallway) from this size (m²). */
+/** A closed-in piece of floor without a name counts as a space (a hallway) from this size (m²) and width (cells to both sides). */
 const LEAST_SPACE = 0.5;
+const LEAST_REACH = 3;
 const SPOTS_EVERY = 0.25; // m
 const DOORSTEP = 1.3; // m from the middle of a door to a spot in front of it
 
@@ -82,7 +83,7 @@ export class Floor implements PlanLines {
     this.rooms = rooms.filter((room) => !room.repeated);
     this.grid = new FloorGrid(wallStrips(spec), spec.bounds, CELL);
     this.spaces = this.rooms.map((room) => room.id);
-    this.owner = this.share(spec, model);
+    this.owner = this.share(model);
     this.outdoors = new Uint8Array(this.owner.length);
     this.findHallways();
     this.covered = new FloorGrid(spec.furniture.map(footprint), spec.bounds, CELL).solid;
@@ -90,15 +91,14 @@ export class Floor implements PlanLines {
   }
 
   /** Gives every cell to the room whose name you reach first from there without passing a wall, a door or a window. */
-  private share(spec: SceneResponse["babylon"], model: SceneResponse["model"]): Uint8Array {
+  private share(model: SceneResponse["model"]): Uint8Array {
     const { grid } = this;
     const owner = new Uint8Array(grid.solid.length);
     const outlines = new Map((model.rooms ?? []).map((room) => [room.id, room.polygon as Point[] | null | undefined]));
     const queue: number[] = [];
     this.rooms.forEach((room, i) => {
-      const at = spec.rooms.find((label) => label.id === room.id)!.position;
       const outline = outlines.get(room.id);
-      const start = grid.floorNear([at[0], at[2]], outline);
+      const start = grid.floorNear(room.label, outline);
       if (start === null || grid.fill(start) === null) return; // not closed in: see `roomAt`
       for (const cell of outline ? (grid.fill(start, outline) ?? []) : [start]) {
         if (owner[cell]) continue;
@@ -141,6 +141,9 @@ export class Floor implements PlanLines {
       if (seen[start] || owner[start] || grid.solid[start]) continue;
       const cells = flood(start);
       if (cells.length * grid.cell ** 2 < LEAST_SPACE) continue;
+      const here = new Set(cells);
+      const sides = [-LEAST_REACH, LEAST_REACH];
+      if (!cells.some((cell) => sides.every((up) => sides.every((along) => here.has(cell + up * grid.columns + along))))) continue; // a crack
       spaces.push(`hallway_${spaces.length - this.rooms.length + 1}`);
       for (const cell of cells) owner[cell] = spaces.length;
     }

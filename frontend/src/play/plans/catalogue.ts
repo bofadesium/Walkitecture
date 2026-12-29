@@ -12,7 +12,7 @@ export const SHEETS: readonly { id: SheetId; label: string }[] = [
   { id: "study", label: "Study" },
 ];
 
-/** What a piece makes of a room without a name, and how strongly (names.ts). */
+/** What a piece makes of a room without a name, and how strongly (rooms.ts). */
 export type RoomKind = "Bedroom" | "Bathroom" | "Kitchen" | "Living room" | "Dining room" | "Study";
 
 /** A piece of furniture you can place. */
@@ -40,7 +40,7 @@ export const PIECES: readonly Piece[] = [
   piece("sideboard", "Sideboard", "living", "Living room", 0.5),
   piece("bookcase_wide", "Bookcase", "living", null),
   piece("bookcase_narrow", "Shelf", "living", null),
-  piece("kitchen_sink", "Sink", "kitchen", "Kitchen", 3),
+  piece("kitchen_sink", "Sink", "kitchen", "Kitchen", 2),
   piece("kitchen_cabinet", "Cupboard", "kitchen", "Kitchen", 1),
   piece("kitchen_bar", "Bar", "kitchen", "Kitchen", 1, false),
   piece("kitchen_fridge", "Fridge", "kitchen", "Kitchen", 2),

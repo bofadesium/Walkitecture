@@ -2,6 +2,20 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-29 — The README describes the app as it is now, and says what is not live yet
+
+- **New section "Where to see it":** the live site still shows the first version, from November 8, and the released PICO app the
+  one from December 21. The README says what is missing in each. The steps for the judges no longer use the `demo` login, which
+  the live site refuses, and say that drawing a plan needs app 1.3.
+- **New section "In the viewer":** the keys and fingers, room names and sizes, your height, materials, surroundings and sound.
+  Most of it stood under "PICO headsets", or nowhere.
+- **New pictures at the top:** a cabin that goes from its drawing to a walk through it, a house from above and the list of room
+  sizes. The recordings there were from November and 86 MB together; these are 3 MB. The old files are still in `examples/`.
+- **Corrected:** the building model's version is 1, two edit operations were missing, a DWG's DXF is kept on the server, units
+  and scale can only be changed through the API, and the door model's license isn't confirmed yet.
+- Tested: every link and heading that the README points to exists, and the diagram draws. The site was built, and the new
+  pictures were taken from it. Only documentation changed, so the other tests were not run here; they run on the pull request.
+
 ## 2026-12-28 — Room names in English, inside their rooms, that a sink doesn't change
 
 - **Room names are in English, like the rest of the page.** The names come from the drawing, and the sample house's drawing calls

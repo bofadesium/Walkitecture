@@ -200,8 +200,8 @@ async function roomSizes() {
   };
   await openDrawer(page, "Sizes");
   const same = (seen, wanted, what) => check(JSON.stringify(seen) === JSON.stringify(wanted), `${what}: ${JSON.stringify(seen)}`);
-  const metric = ["Living Room | 7.85 × 5.85 m", "Bedroom 1 | 3.85 × 3.85 m", "Bedroom 2 | 3.85 × 3.85 m"].map((l) => `${l} | Height 3.05 m (assumed)`);
-  const feetFromAbove = ["Living Room | 25′ 9″ × 19′ 2″", "Bedroom 1 | 12′ 8″ × 12′ 8″", "Bedroom 2 | 12′ 8″ × 12′ 8″"];
+  const metric = ["Living room | 7.85 × 5.85 m", "Bedroom 1 | 3.85 × 3.85 m", "Bedroom 2 | 3.85 × 3.85 m"].map((l) => `${l} | Height 3.05 m (assumed)`);
+  const feetFromAbove = ["Living room | 25′ 9″ × 19′ 2″", "Bedroom 1 | 12′ 8″ × 12′ 8″", "Bedroom 2 | 12′ 8″ × 12′ 8″"];
   const feet = feetFromAbove.map((l) => `${l} | Height 10′ 0″ (assumed)`);
   await pick("metric");
   same(await labels(page), metric, "labels while walking, metric");
@@ -213,7 +213,7 @@ async function roomSizes() {
   same(await written(page), feetFromAbove, "names on the plan from above");
 
   const list = () => page.$eval(".room-sizes", (e) => e.innerText.replace(/\s+/g, " "));
-  check((await list()).includes("Living Room 25′ 9″ 19′ 2″ 10′ 0″*") && (await list()).includes("Assumed"), `list in feet: ${await list()}`);
+  check((await list()).includes("Living room 25′ 9″ 19′ 2″ 10′ 0″*") && (await list()).includes("Assumed"), `list in feet: ${await list()}`);
   await planIsClear(page, "from above with the list open");
   await shot("layout-room-sizes");
 
@@ -222,7 +222,7 @@ async function roomSizes() {
   check(/10′ 0″/.test(await panel()) && !/\d (m|cm)\b/.test(await panel()), `edit panel in feet: ${await panel()}`);
   await page.keyboard.press("KeyU");
   await sleep(500);
-  check((await list()).includes("Living Room 7.85 m 5.85 m 3.05 m*"), `list in meters: ${await list()}`);
+  check((await list()).includes("Living room 7.85 m 5.85 m 3.05 m*"), `list in meters: ${await list()}`);
   check(/3\.05 m/.test(await panel()) && !/[′″]/.test(await panel()), `edit panel in meters: ${await panel()}`);
   await page.reload({ waitUntil: "domcontentloaded" });
   await openDrawer(page, "Sizes");

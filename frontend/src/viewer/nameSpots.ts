@@ -25,6 +25,9 @@ const SQUARE = 6;
 const MOST_SQUARES = 30_000;
 /** How bad it is to cover something, against free floor. */
 const BAD = { furniture: 1, swing: 0.9, wall: 0.7, elsewhere: 4 };
+/** The floor in front of a door is no place for a name either: there it reads as the door's. m from the doorway and
+ * beside it, and px as DETOUR. */
+const DOORSTEP = { reach: 1.1, beside: 0.5, detour: 2 };
 /** A name goes this much farther (px) from where it would like to be, for each hundredth of it that covers something. */
 const DETOUR = 14;
 const SEEN_AT = 0.6; // m: about how high furniture is
@@ -38,6 +41,7 @@ export class NameSpots {
   private readonly walls: Uint8Array;
   private readonly furniture: Uint8Array;
   private readonly swings: Uint8Array;
+  private readonly doorsteps: Uint8Array;
   /** Per cell of the floor: the room's place in `rooms` plus one, or 0. */
   private readonly owner: Uint16Array;
   private readonly wallHeight: number;
@@ -53,6 +57,7 @@ export class NameSpots {
     this.furniture = new FloorGrid(spec.furniture.map(standsOn), spec.bounds, CELL).solid;
     const leaves = spec.openings.flatMap(({ leaf }) => leaf ?? []);
     this.swings = Uint8Array.from(grid.solid, (_, cell) => (isSwept(grid.at(cell), leaves) ? 1 : 0));
+    this.doorsteps = new FloorGrid(spec.openings.filter(({ type }) => type === "door").map(inFrontOf), spec.bounds, CELL).solid;
     this.owner = new Uint16Array(grid.solid.length);
     rooms.forEach((room, i) => {
       if (room.repeated) return;
@@ -71,22 +76,27 @@ export class NameSpots {
     const [columns, rows] = [Math.floor(width / size), Math.floor(height / size)];
     const owner = new Uint16Array(columns * rows);
     const bad = new Float32Array(columns * rows);
-    const { floor, walls, furniture, swings } = this;
+    const steps = new Uint8Array(columns * rows);
+    const { floor, walls, furniture, swings, doorsteps } = this;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < columns; c++) {
         const { from, along } = line((c + 0.5) * size, (r + 0.5) * size);
         const cellAt = (up: number) => floor.cellAt(from[0] + (along[0] * (up - from[1])) / along[1], from[2] + (along[2] * (up - from[1])) / along[1]);
         const [below, middle, top] = [cellAt(0), cellAt(SEEN_AT), cellAt(this.wallHeight)];
         const square = r * columns + c;
-        if (below !== null) owner[square] = this.owner[below];
+        // Between the walls one sees the room that is under the wall tops there: its floor, or the inside of its walls.
+        const room = top === null ? 0 : this.owner[top];
+        const inRoom = (cell: number | null): cell is number => cell !== null && !!room && this.owner[cell] === room;
+        owner[square] = room;
+        steps[square] = inRoom(below) ? doorsteps[below] : 0;
         bad[square] =
           top !== null && swings[top] ? BAD.swing
           : top !== null && walls[top] ? BAD.wall
-          : middle !== null && furniture[middle] ? BAD.furniture
+          : inRoom(middle) && furniture[middle] ? BAD.furniture
           : 0;
       }
     }
-    return new Picture(this.rooms, { width, height, line }, size, columns, rows, owner, bad);
+    return new Picture(this.rooms, { width, height, line }, size, columns, rows, owner, bad, steps);
   }
 }
 
@@ -94,9 +104,9 @@ export class NameSpots {
 class Picture {
   private readonly sight: Sight;
   private readonly size: number;
-  private readonly areas = new Map<string, { c0: number; r0: number; columns: number; rows: number; cost: Float64Array }>();
+  private readonly areas = new Map<string, { c0: number; r0: number; columns: number; rows: number; cost: Sums; steps: Sums }>();
 
-  constructor(rooms: readonly RoomSize[], sight: Sight, size: number, columns: number, rows: number, owner: Uint16Array, bad: Float32Array) {
+  constructor(rooms: readonly RoomSize[], sight: Sight, size: number, columns: number, rows: number, owner: Uint16Array, bad: Float32Array, steps: Uint8Array) {
     this.sight = sight;
     this.size = size;
     const boxes = rooms.map(() => [Infinity, Infinity, -1, -1]);
@@ -112,17 +122,9 @@ class Picture {
       // Names may reach over the walls around their room, if there is no better place.
       [c0, r0, c1, r1] = [Math.max(0, c0 - 6), Math.max(0, r0 - 3), Math.min(columns - 1, c1 + 6), Math.min(rows - 1, r1 + 3)];
       const [w, h] = [c1 - c0 + 1, r1 - r0 + 1];
-      // Sums over all squares above and to the left of a corner: those of any rectangle follow from four of them.
-      const cost = new Float64Array((w + 1) * (h + 1));
-      for (let r = 0; r < h; r++) {
-        for (let c = 0; c < w; c++) {
-          const square = (r0 + r) * columns + c0 + c;
-          const here = owner[square] === i + 1 ? bad[square] : bad[square] || BAD.elsewhere;
-          const at = (r + 1) * (w + 1) + c + 1;
-          cost[at] = here + cost[at - 1] + cost[at - w - 1] - cost[at - w - 2];
-        }
-      }
-      this.areas.set(rooms[i].id, { c0, r0, columns: w, rows: h, cost });
+      const squareAt = (c: number, r: number) => (r0 + r) * columns + c0 + c;
+      const cost = new Sums(w, h, (c, r) => bad[squareAt(c, r)] || (owner[squareAt(c, r)] === i + 1 ? 0 : BAD.elsewhere));
+      this.areas.set(rooms[i].id, { c0, r0, columns: w, rows: h, cost, steps: new Sums(w, h, (c, r) => steps[squareAt(c, r)]) });
     });
   }
 
@@ -132,22 +134,44 @@ class Picture {
     if (!area) return null;
     const { size } = this;
     const [w, h] = [Math.ceil(width / size), Math.ceil(height / size)];
-    const wide = area.columns + 1;
     let best: { at: Point; covers: number; cost: number } | null = null;
     for (let r = 0; r + h <= area.rows; r++) {
       for (let c = 0; c + w <= area.columns; c++) {
         const at: Point = [(area.c0 + c + w / 2) * size, (area.r0 + r + h / 2) * size];
         const away = Math.hypot(at[0] - x, at[1] - y);
         if (away > reach || (best && away >= best.cost)) continue;
-        const { cost: sums } = area;
-        const covers = (sums[(r + h) * wide + c + w] - sums[r * wide + c + w] - sums[(r + h) * wide + c] + sums[r * wide + c]) / (w * h);
-        const cost = away + covers * 100 * DETOUR;
+        const covers = area.cost.mean(c, r, w, h);
+        const cost = away + covers * 100 * DETOUR + area.steps.mean(c, r, w, h) * 100 * DOORSTEP.detour;
         if (!best || cost < best.cost) best = { at, covers, cost };
       }
     }
     if (!best) return null;
     const { from, along } = this.sight.line(...best.at);
     return { at: best.at, covers: best.covers, floor: [from[0] - (along[0] * from[1]) / along[1], from[2] - (along[2] * from[1]) / along[1]] };
+  }
+}
+
+/** Sums over all squares above and to the left of a corner: those of any rectangle follow from four of them. */
+class Sums {
+  private readonly sums: Float64Array;
+  private readonly wide: number;
+
+  constructor(columns: number, rows: number, value: (c: number, r: number) => number) {
+    const wide = columns + 1;
+    this.wide = wide;
+    this.sums = new Float64Array(wide * (rows + 1));
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < columns; c++) {
+        const at = (r + 1) * wide + c + 1;
+        this.sums[at] = value(c, r) + this.sums[at - 1] + this.sums[at - wide] - this.sums[at - wide - 1];
+      }
+    }
+  }
+
+  /** The mean of a rectangle of `w` × `h` squares. */
+  mean(c: number, r: number, w: number, h: number): number {
+    const { sums, wide } = this;
+    return (sums[(r + h) * wide + c + w] - sums[r * wide + c + w] - sums[(r + h) * wide + c] + sums[r * wide + c]) / (w * h);
   }
 }
 
@@ -159,6 +183,11 @@ const nearer = (a: RoomSize, b: RoomSize, [x, z]: Point) => Math.hypot(a.spot[0]
 /** The floor a piece of furniture stands on. */
 function standsOn({ footprintCenter: [x, , z], footprint: [length, thickness], facing }: Spec["furniture"][number]): Strip {
   return { x, z, length, thickness, angle: Math.atan2(facing[1], facing[0]) - Math.PI / 2 };
+}
+
+/** The floor on both sides of a doorway. */
+function inFrontOf({ position: [x, , z], width, rotationY }: Spec["openings"][number]): Strip {
+  return { x, z, length: width + 2 * DOORSTEP.beside, thickness: 2 * DOORSTEP.reach, angle: -rotationY };
 }
 
 /** Whether a door swings over a spot. */

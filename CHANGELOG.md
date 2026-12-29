@@ -2,6 +2,25 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-28 — Room names in English, inside their rooms, that a sink doesn't change
+
+- **Room names are in English, like the rest of the page.** The names come from the drawing, and the sample house's drawing calls
+  one room "SALÓN COMEDOR". That is "Living and dining room" now. It works for the usual room names in Spanish, Catalan, Italian,
+  French, Portuguese and German; a name with a word we don't know stays as it is written. Under **Sizes** the drawing's own word
+  stands below the translation. The site itself has no language setting.
+- **Every name lies in its own room, away from the doors.** Seen from above, names moved to free floor, and that is mostly the
+  floor in front of a door. While walking in creative mode they hung there too; now they hang in the middle of the room.
+- **A name that the drawing wrote beside its room goes into it.** "Bathroom 2" of the sample house stood in the hallway.
+- **In creative mode, one piece from another room doesn't change what a room is.** A bed and a sink are a bedroom (it became a
+  "Studio"), and a toilet and a kitchen sink a bathroom. A room that really is two things says so: "Bedroom and bathroom". The
+  other rooms keep their numbers when one of them gets a name.
+- **Two sizes were wrong:** where a wall ended a few centimeters before the next one, two rooms counted as one. "Bathroom 1" of the
+  sample house is 3.05 × 2.87 m, not an "Open area" of 13.94 × 6.68 m.
+- How it works: `viewer/roomWords.ts` (new), `roomLabels` in `viewer/roomSizes.ts`, `viewer/nameSpots.ts`, `play/plans/rooms.ts`.
+- Tested: 111 unit tests (8 new ones in `test/names.test.mjs`), ESLint, type check and build. In a browser: every part of
+  `npm run e2e:play`, the layout, finishes and outdoors tests, and the headset test in a 740 × 300 window. The smoke test was not
+  run (it needs the backend and database).
+
 ## 2026-12-28 — "Straighten" shows a plan that has grown, and links with a plan in them are checked
 
 - **"Straighten" shows the whole plan as it is now.** When walls were added outside the first ones, or an outer wall was moved,

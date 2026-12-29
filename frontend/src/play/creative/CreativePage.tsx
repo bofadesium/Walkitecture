@@ -432,7 +432,9 @@ function renamed(before: RoomSize[], after: RoomSize[]): string | null {
       const away = Math.hypot(one.spot[0] - x, one.spot[1] - z);
       return away < 2.5 && (!best || away < Math.hypot(best.spot[0] - x, best.spot[1] - z)) ? one : best;
     }, null);
-    return was ? `${was.name} is the ${room.name.toLowerCase()} now.` : `There's a ${room.name.toLowerCase()} now.`;
+    // "Room 1 is the bedroom now", but "Room 2 is Bedroom 2 now".
+    const [the, a] = /\d/.test(room.name) ? [room.name, room.name] : ["the", "a"].map((word) => `${word} ${room.name.toLowerCase()}`);
+    return was ? `${was.name} is ${the} now.` : `There's ${a} now.`;
   }
   return null;
 }

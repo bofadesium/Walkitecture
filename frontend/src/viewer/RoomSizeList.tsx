@@ -1,11 +1,14 @@
 import type { RoomSize } from "./roomSizes";
 import { formatLength, type Units } from "./units";
 
-/** What to know about a room whose length and width aren't simply those of a rectangle. */
-function note(room: RoomSize): string | null {
-  if (room.length === null) return "not closed in by walls";
-  if (room.openTo.length) return `one open area with ${room.openTo.join(", ")}`;
-  return room.irregular ? "not a rectangle: widest points" : null;
+/** What else to know about a room: its name in the drawing, and when its length and width aren't simply those of a rectangle. */
+function notes({ written, length, openTo, irregular }: RoomSize): string[] {
+  const shape =
+    length === null ? "not closed in by walls"
+    : openTo.length ? `one open area with ${openTo.join(", ")}`
+    : irregular ? "not a rectangle: widest points"
+    : null;
+  return [...(written ? [`“${written}” in the drawing`] : []), ...(shape ? [shape] : [])];
 }
 
 /** Length, width and height of every room, as a list. */
@@ -30,7 +33,9 @@ export default function RoomSizeList({ rooms, units }: { rooms: RoomSize[]; unit
               <tr key={room.id}>
                 <th scope="row">
                   {room.name}
-                  {note(room) && <small>{note(room)}</small>}
+                  {notes(room).map((note) => (
+                    <small key={note}>{note}</small>
+                  ))}
                 </th>
                 <td>{side(room.length)}</td>
                 <td>{side(room.width)}</td>

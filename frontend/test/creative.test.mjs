@@ -153,14 +153,14 @@ test("rooms are called what they are used for", () => {
   assert.deepEqual(names(plan), ["Bedroom"]);
   assert.deepEqual(names(without(plan, plan.furniture[0].id)), ["Room 1"]);
   plan = add(plan, "kitchen_sink", [0.4, 2]);
-  assert.deepEqual(names(plan), ["Studio"]);
+  assert.deepEqual(names(plan), ["Bedroom"]); // more about that in names.test.mjs
   assert.equal(kindOf(["desk_by_kenney.glb", "desk_by_kenney.glb"]), "Office");
   assert.equal(kindOf(["couch_medium.glb", "table_round.glb", "bookcase_wide.glb"]), "Living room");
   assert.equal(kindOf([]), null);
   // The drawing's own names stay, until the furniture says otherwise.
   const drawn = planOf(sample("demo-apartment"));
-  assert.deepEqual(names(drawn), ["Living Room", "Bedroom 1", "Bedroom 2"]);
-  assert.deepEqual(names(add(drawn, "toilet", [9.5, 2])), ["Living Room", "Bathroom", "Bedroom 2"]);
+  assert.deepEqual(names(drawn), ["Living room", "Bedroom 1", "Bedroom 2"]);
+  assert.deepEqual(names(add(drawn, "toilet", [9.5, 2])), ["Living room", "Bathroom", "Bedroom 2"]);
   assert.deepEqual(names(add(drawn, "bed_single", [3, 1])), ["Bedroom 3", "Bedroom 1", "Bedroom 2"]);
 });
 

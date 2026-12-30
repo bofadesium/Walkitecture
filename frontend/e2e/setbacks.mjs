@@ -4,10 +4,10 @@
 //   npm run e2e:setbacks -- <baseUrl>            e.g. npm run e2e:setbacks -- http://localhost:5173
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag).
-// Checks: a login survives a server that doesn't answer for a moment, and ends when the server says so; a plan's page goes on
-// asking while its server restarts; the list of plans takes a message back once it loads again; nobody gets to read a proxy's
-// own error page; a slider goes back when a change isn't possible; a plan that is being drawn keeps a change made right before
-// leaving; two tabs share one career.
+// Checks: a login survives a server or a tunnel that doesn't answer for a moment, and ends when the server says so; a plan's page
+// goes on asking, too; the list of plans takes a message back once it loads again; nobody gets to read a proxy's own error page;
+// a slider goes back when a change isn't possible; a plan that is being drawn keeps a change made right before leaving; two tabs
+// share one career.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 
@@ -33,6 +33,8 @@ const json = (body, status = 200) => ({ status, contentType: "application/json",
 const error = (status, code, message) => json({ error: { code, message, problems: [] } }, status);
 /** What Cloudflare shows while the server behind it is starting again. */
 const PROXY = { status: 502, contentType: "text/html", body: "<!DOCTYPE html><html><head><title>502 Bad gateway</title></head></html>" };
+/** What a Cloudflare tunnel says beyond 200 requests at a time, those of all visitors together. */
+const BUSY = { status: 429, contentType: "text/html", body: "<!DOCTYPE html><html><head><title>429 Too Many Requests</title></head></html>" };
 const OFFLINE = "offline";
 const ME = json({ id: "u1", username: "e2e" });
 
@@ -72,8 +74,8 @@ const says = (page, words, timeout = 12_000) => page.waitForFunction((words) => 
 const token = (page) => page.evaluate(() => localStorage.getItem("walkitecture.token"));
 const TESTS = {
   "a login survives a server that is starting again": async (context) => {
-    const page = await open(context, "/plans", { "/api/auth/me": [OFFLINE, PROXY, ME], "/api/plans": [json([plan])] });
-    await says(page, "demo-apartment");
+    const page = await open(context, "/plans", { "/api/auth/me": [OFFLINE, BUSY, PROXY, ME], "/api/plans": [json([plan])] });
+    await says(page, "demo-apartment", 20_000);
     check((await token(page)) === "e2e", "the login is gone");
   },
 
@@ -86,9 +88,10 @@ const TESTS = {
   "the page of a plan that is being built goes on asking": async (context) => {
     const page = await open(context, "/plans/p1", {
       "/api/auth/me": [ME],
-      "/api/plans/p1": [json(working), json(working), PROXY, OFFLINE, json(plan)],
-      "/api/plans/p1/scene": [json({ ...scene, planId: "p1" })],
+      "/api/plans/p1": [BUSY, json(working), json(working), PROXY, OFFLINE, json(plan)],
+      "/api/plans/p1/scene": [BUSY, json({ ...scene, planId: "p1" })],
     });
+    await says(page, "The server isn't answering. Trying again");
     await says(page, "Building “");
     await page.waitForFunction(() => !!window.__viewer?.spec, { timeout: 30_000 });
   },
@@ -139,7 +142,11 @@ const TESTS = {
     await page.keyboard.press("Delete");
     await page.evaluate(() => document.querySelector('a[href^="/play"]').click());
     await page.waitForFunction(() => location.pathname === "/play", { timeout: 5000 });
-    check((await pieces()) === before - 1, `one of ${before} pieces of furniture was taken out, and ${await pieces()} are kept`);
+    await page // the address changes a moment before the page goes
+      .waitForFunction((left) => JSON.parse(localStorage.getItem("walkitecture.build")).plan.furniture.length === left, { timeout: 3000 }, before - 1)
+      .catch(() => undefined);
+    const after = await pieces();
+    check(after === before - 1, `one of ${before} pieces of furniture was taken out, and ${after} are kept`);
   },
 
   "two tabs share one career": async (context) => {

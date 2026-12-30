@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, errorMessage, isPassing } from "../api/client";
+import { ApiError, errorMessage, untilAnswered } from "../api/client";
 import * as endpoints from "../api/endpoints";
 import type { CheckReport, EditCommand, EditResponse, PlanDetail, SceneResponse } from "../api/schema";
 import { BackIcon } from "../brand/Icons";
@@ -65,16 +65,17 @@ export default function PlanPage() {
   }, []);
 
   const [retrying, setRetrying] = useState(false);
-  /** How often the server didn't answer while the drawing was being processed. */
-  const [missed, setMissed] = useState(0);
+  /** The server can't be reached for now. */
+  const [waiting, setWaiting] = useState(false);
 
   useEffect(() => {
     setPlan(null);
     setScene(null);
     setLoadError(null);
     setSelectedId(null);
+    setWaiting(false);
     let alive = true; // until they open another plan
-    endpoints.getPlan(id).then(
+    untilAnswered(() => endpoints.getPlan(id), () => !alive, () => setWaiting(true)).then(
       (loaded) => alive && setPlan(loaded),
       (e) => alive && setLoadError(errorMessage(e)),
     );
@@ -87,23 +88,23 @@ export default function PlanPage() {
     if (plan?.status !== "processing") return;
     let alive = true;
     const timer = window.setTimeout(() => {
-      endpoints.getPlan(id).then(
+      // The work goes on whether or not this page can ask about it.
+      untilAnswered(() => endpoints.getPlan(id), () => !alive).then(
         (now) => alive && setPlan(now),
-        // The work goes on whether or not this page can ask about it.
-        (e) => alive && (isPassing(e) ? setMissed((times) => times + 1) : setLoadError(errorMessage(e))),
+        (e) => alive && setLoadError(errorMessage(e)),
       );
     }, POLL_MS);
     return () => {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [id, plan, missed]);
+  }, [id, plan]);
 
   const ready = plan?.status === "parsed" && plan.hasModel;
   useEffect(() => {
     if (!ready) return;
     let alive = true;
-    endpoints.getScene(id).then(
+    untilAnswered(() => endpoints.getScene(id), () => !alive, () => setWaiting(true)).then(
       (loaded) => alive && setScene(loaded),
       (e) => alive && setLoadError(errorMessage(e)),
     );
@@ -290,6 +291,7 @@ export default function PlanPage() {
       scene={scene}
       loadKey={id}
       title={plan?.filename ?? "Loading…"}
+      wait={waiting ? "The server isn't answering. Trying again…" : undefined}
       onReady={(viewer) => (viewerRef.current = viewer)}
       onSelect={(meta) => select(meta?.objectId ?? null)}
       back={

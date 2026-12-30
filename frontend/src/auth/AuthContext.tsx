@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { getToken, isPassing, setToken, setUnauthorizedHandler } from "../api/client";
+import { getToken, setToken, setUnauthorizedHandler, untilAnswered } from "../api/client";
 import * as endpoints from "../api/endpoints";
 import type { TokenResponse, UserOut } from "../api/schema";
 
@@ -14,14 +14,11 @@ interface AuthState {
   logout(): void;
 }
 
-const TRY_AGAIN = { first: 1000, last: 15_000 }; // ms until the next try, twice as long every time
-
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserOut | null>(null);
   const [loading, setLoading] = useState(() => getToken() !== null);
-
   const [waiting, setWaiting] = useState(false);
 
   /** Forget the login in this browser. */
@@ -40,27 +37,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setUnauthorizedHandler(forget);
     const token = getToken();
-    let timer = 0;
     let alive = true;
-    /** Asks who this is. A server that doesn't answer for a moment ends no login. */
-    const ask = (wait: number) =>
-      endpoints.me().then(
+    const over = () => !alive || getToken() !== token; // logged in as someone, or logged out, since
+    // Who is this? A server that doesn't answer for a moment ends no login.
+    if (token) {
+      untilAnswered(endpoints.me, over, () => setWaiting(true)).then(
         (known) => {
-          if (!alive || getToken() !== token) return; // logged in as someone, or logged out, since
+          if (over()) return;
           setUser(known);
           setLoading(false);
         },
-        (error: unknown) => {
-          if (!alive || getToken() !== token) return;
-          if (!isPassing(error)) return forget();
-          setWaiting(true);
-          timer = window.setTimeout(() => void ask(Math.min(2 * wait, TRY_AGAIN.last)), wait);
+        () => {
+          if (!over()) forget();
         },
       );
-    if (token) void ask(TRY_AGAIN.first);
+    }
     return () => {
       alive = false;
-      window.clearTimeout(timer);
       setUnauthorizedHandler(null);
     };
   }, [forget]);

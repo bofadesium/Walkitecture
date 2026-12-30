@@ -41,6 +41,8 @@ interface Props {
    */
   loadKey: string;
   title?: string;
+  /** What to say until the plan shows. */
+  wait?: string;
   /** The way out, a link before the title. */
   back?: ReactNode;
   /** View to start in (e.g. from `?view=top`). */
@@ -76,7 +78,7 @@ const PLAN_GAP_PX = 12; // kept free around the plan seen from above, to the pan
 
 /** Full-screen Babylon canvas + HUD + crosshair; overlays from the parent go on the right. */
 export default function ViewerPage({
-  scene, loadKey, title, back, initialMode, startView, onReady, onSelect, children, tools, extra, overlay, look, roomSizes = "all", measured,
+  scene, loadKey, title, wait = "Putting up the walls…", back, initialMode, startView, onReady, onSelect, children, tools, extra, overlay, look, roomSizes = "all", measured,
   takesMouse = true,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -307,7 +309,7 @@ export default function ViewerPage({
       )}
       {!overlay && !loaded && (
         <p className="viewer-wait" role="status">
-          Putting up the walls…
+          {wait}
         </p>
       )}
       {!overlay && viewer && (

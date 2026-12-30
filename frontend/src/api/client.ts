@@ -37,9 +37,25 @@ export function setToken(token: string | null): void {
   }
 }
 
-/** Whether a call failed only for now: no connection, or a server that is starting again. */
-export function isPassing(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
+/** Whether a call failed only for now: no connection, a server that is starting again, or a tunnel with too much to do. */
+function isPassing(error: unknown): boolean {
+  return error instanceof ApiError && ([0, 408, 429].includes(error.status) || error.status >= 500);
+}
+
+const TRY_AGAIN = { first: 1000, last: 15_000 }; // ms until the next try, twice as long every time
+
+/** Asks the server, and asks again for as long as it doesn't answer. `over`: nobody is waiting for it any more. */
+export async function untilAnswered<T>(ask: () => Promise<T>, over: () => boolean, onWait?: () => void): Promise<T> {
+  for (let wait = TRY_AGAIN.first; ; wait = Math.min(2 * wait, TRY_AGAIN.last)) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!isPassing(error) || over()) throw error;
+      onWait?.();
+      await new Promise((done) => setTimeout(done, wait));
+      if (over()) throw error;
+    }
+  }
 }
 
 /** Called when the server rejects our token (expired / user deleted). Set by AuthProvider. */

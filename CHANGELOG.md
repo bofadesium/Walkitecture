@@ -2,6 +2,19 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Chat edits understand amounts and directions as people write them
+
+- **More sentences do what they say, without an AI key.** "80% as wide" made a window almost twice as wide, "narrow it by 10%" widened
+  it, "4 1/2 ft" was read as 2 ft and "from 1 m to 2 m" as 1 m. With a window selected, "all windows" meant only that one. "A foot",
+  "half a meter" and "cut in half" work, too.
+- **A wall doesn't pick a way of its own.** "Move it inward", "up" or "toward the window" moved it either way; now the chat asks.
+  "Push" is away from you, "pull" toward you. With an AI key, the AI is told which way left and right are.
+- **A tunnel that is busy ends no login.** A free Cloudflare tunnel refuses requests when too many come at once, and the page took
+  that for the end of the login. It asks again now, and so does the page of a plan when it opens.
+- How it works: `_plain`, `_amount`, `_factor` and `_direction_sign` in `services/interpreter.py`; `untilAnswered` in `api/client.ts`.
+- Tested: 588 backend tests (46 new ones; 3 skipped as below), ruff, 113 unit tests, ESLint, type check and build, and
+  `npm run e2e:setbacks`, where the tunnel is busy now, too. 580,000 random sentences don't crash the chat. Not tried with a real AI key.
+
 ## 2026-12-30 — A bug hunt: chat edits, uploads, lost logins and changes, and the headset
 
 - **Chat edits do what they say, also without an AI key.** "Delete the sofa" deleted the wall that happened to be selected, "50%

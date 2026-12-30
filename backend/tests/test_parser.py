@@ -197,13 +197,13 @@ def test_a_door_hangs_on_the_wall_its_swing_starts_from():
     """Door block in the corner gap between wall a (y=0, ends at x=2) and wall b (x=3): its leaf and arc
     touch both walls, but the hinge (2, 0) and the closed-leaf end (2.9, 0) lie on a's line."""
     from app.schemas.building import Wall
-    from app.services.dxf_parser import _door_line
+    from app.services.dxf_parser import _door_line, _Swing
 
     walls = [
         Wall(id="a", start=(0.0, 0.0), end=(2.0, 0.0), thickness=0.1, height=3.0),
         Wall(id="b", start=(3.0, 0.0), end=(3.0, 3.0), thickness=0.1, height=3.0),
     ]
-    swing = [((2.0, 0.0), (2.9, 0.0), (2.0, 0.9))]  # hinge, closed end, open end
+    swing = [_Swing(hinge=(2.0, 0.0), closed=(2.9, 0.0), leaf=(2.0, 0.9))]
     points = _door_line(swing, walls)
     assert sorted(points) == [(2.0, 0.0), (2.9, 0.0)]
     assert _door_line([], walls) is None
@@ -353,6 +353,48 @@ def _openings_at(walls):
             yield o.type, *(w.start[k] + (w.end[k] - w.start[k]) * share for k in (0, 1)), o.width
 
 
+@pytest.mark.parametrize("drawn", ["block", "polyline", "stretched", "lines"])
+@pytest.mark.parametrize("along", ["left", "right"])  # the open leaf lies along this wall of the hallway
+@pytest.mark.parametrize("doors", ["one", "double"])
+def test_a_door_across_a_hallway_gets_a_wall_of_its_own(settings, doors, along, drawn):
+    """Nothing but the door is drawn between the walls of the hallway, 1.2 m apart. It became a hole in one of them."""
+    boxes = [(0, 0, 200, 4000), (6800, 0, 7000, 4000), (0, 0, 7000, 200), (0, 3800, 7000, 4000)]
+    hallway = [(0, 1700, 7000, 1800), (0, 3000, 7000, 3100)]
+    doc = ezdxf.new("R2010")
+    doc.units = InsertUnits.Millimeters
+    msp = doc.modelspace()
+    for a, b in _wall_lines([*boxes, *hallway], []):
+        msp.add_line(a, b, dxfattribs={"layer": "A-WALL"})
+    width, out = 1200 if doors == "one" else 600, (1, 0) if along == "left" else (-1, 0)
+    if along == "left" or doors == "double":
+        _add_door(msp, (3000, 1800), width, (0, 1), out, drawn)
+    if along == "right" or doors == "double":
+        _add_door(msp, (3000, 3000), width, (0, -1), out, drawn)
+
+    walls = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.walls
+    assert len(walls) == 7 and [w.thickness for w in walls if w.openings] == [0.1]
+    want = [(3.0, 2.4, 1.2)] if doors == "one" else [(3.0, 2.1, 0.6), (3.0, 2.7, 0.6)]
+    for (kind, *place), at in zip(sorted(_openings_at(walls)), want, strict=True):
+        assert kind == "door" and place == pytest.approx(at, abs=0.06)
+
+
+@pytest.mark.parametrize("drawn", ["block", "polyline", "stretched", "lines"])
+@pytest.mark.parametrize("inner", [80, 150])
+def test_a_door_in_a_thick_outer_wall_beside_an_inner_wall(settings, inner, drawn):
+    """The open leaf lies along the inner wall, whose middle is closer to it than that of the outer wall."""
+    boxes = [(-300, -300, 6300, 0), (-300, 4000, 6300, 4300), (-300, -300, 0, 4300), (6000, -300, 6300, 4300)]
+    doc = ezdxf.new("R2010")
+    doc.units = InsertUnits.Millimeters
+    msp = doc.modelspace()
+    for a, b in _wall_lines([*boxes, (3000, 0, 3000 + inner, 4000)], [(3000 + inner, -300, 3900 + inner, 0)]):
+        msp.add_line(a, b, dxfattribs={"layer": "A-WALL"})
+    _add_door(msp, (3000 + inner, 0), 900, (1, 0), (0, 1), drawn)
+
+    walls = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.walls
+    [(kind, x, y, width)] = _openings_at(walls)
+    assert (kind, x, y, width) == ("door", *(pytest.approx(v, abs=0.03) for v in (3.75 + inner / 1000, 0.15, 0.9)))
+
+
 # --- Drawings as offices make them: layer standards, tags, bound drawings ---------------------------------------
 
 
@@ -431,6 +473,26 @@ def test_layers_named_as_offices_do(settings, layers):
     result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
     assert _found(result) == OFFICE_PLAN
     assert not any("named after walls" in w for w in result.warnings)
+
+
+@pytest.mark.parametrize("layer", ["MURO-PROY", "MUROS PROYECCION", "A-WALL-HEAD", "WALLS ABOVE", "MURI PROIEZIONE"])
+def test_a_doorway_without_a_door_is_open(settings, layer):
+    """Drawings that show the wall above every opening do so there, too. Its lines became a wall that closed it."""
+    doc = _office_plan()
+    msp = doc.modelspace()
+    for x, y0, y1, half in ((0, 1000, 1900, 125), (6000, 2500, 3400, 60), (6000, 5000, 5900, 60)):
+        for side in (x - half, x + half):
+            msp.add_line((side, y0), (side, y1), dxfattribs={"layer": layer})
+    [door] = [e for e in msp.query("INSERT") if tuple(e.dxf.insert)[:2] == (6000, 5000)]
+    msp.delete_entity(door)
+    assert _found(parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)) == OFFICE_PLAN
+
+
+@pytest.mark.parametrize("layer", ["MURO PROY", "WALLS PROJECT", "MUROS PROYECTO"])
+def test_walls_that_are_to_be_built_are_no_doorways(settings, layer):
+    """Such a layer can hold walls, too: those that are new."""
+    result = parse_dxf(_dxf_bytes(_office_plan(partition=layer)), ParseOptions(), settings)
+    assert _found(result) == OFFICE_PLAN
 
 
 @pytest.mark.parametrize("distance", [250, 500, 700])

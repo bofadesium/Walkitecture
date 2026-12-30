@@ -181,12 +181,14 @@ AI can choose, never invent geometry.
 
 The parser feeds these checks better geometry first: a window or door filling the gap between a wall's end and
 the next wall extends that wall; doors hang on the wall line through their swing arc's hinge and closed end (a
-door block's square outline touches two walls), also when the block is mirrored or stretched; double-line pairs
-shorter than 0.3 m rank after long pairs and count only when they cover most of both lines (tile grids drawn on
-the wall layer used to eat partitions); what is left of a wall beside an opening (a *stub*, shorter than the wall is
-thick) counts when it goes on from a longer piece on the same line; the lines across a wall's ends are no faces;
-an open leaf drawn as loose lines beside its arc is no door of its own; a cryptic door-like name with an arc is not
-a door on a sanitary layer (shower trays).
+door block's square outline touches two walls), also when the block is mirrored or stretched, and on the wall whose
+lines have a gap there; a door that fills a hallway or closet from side to side gets a thin wall of its own; two lines
+on a layer for the wall above openings ("MURO-PROY", "A-WALL-HEAD") with no door between them are a doorway without
+one; double-line pairs shorter than 0.3 m rank after long pairs and count only when they cover most of both lines
+(tile grids drawn on the wall layer used to eat partitions); what is left of a wall beside an opening (a *stub*,
+shorter than the wall is thick) counts when it goes on from a longer piece on the same line; the lines across a wall's
+ends are no faces; an open leaf drawn as loose lines beside its arc is no door of its own; a cryptic door-like name
+with an arc is not a door on a sanitary layer (shower trays).
 
 ### 4.5 Visual review — implemented (`services/plan_images.py`)
 

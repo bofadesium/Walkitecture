@@ -2,6 +2,21 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Doorways without a door are open, and a door across a hallway stands across the hallway
+
+- **A doorway without a door is no longer walled up.** Some drawings show the wall above every opening with two lines on a layer
+  such as "MURO-PROY". Where no door was drawn between them, they became a wall from floor to ceiling. In the sample office, nobody
+  could get into the kitchen and one of the bathrooms.
+- **A door that fills a hallway or a closet from wall to wall stands where it was drawn.** No wall is drawn beside such a door, so it
+  became a hole in the wall that it opens against. It gets a thin wall of its own now, also when it has two halves.
+- **A door beside a corner hangs in the wall that has a gap there.** In a thick outer wall beside a thin inner one, it hung on the inner
+  one.
+- How it works: `LINTEL_LAYER` in `classify.py`; `_passages`, `_between_walls`, `_door_line` and `_Lines` in `dxf_parser.py`.
+- The sample office and house still show the plans from before. They will be made again when the drawings are read as well as
+  we can; until then, GitHub's `image` check says that they differ.
+- Tested: 982 server tests, 32 of them new, 29 of which fail without the change. Of 60 made-up flats with doors across a hallway, none
+  came out as drawn before, and all 60 do now, in eight ways of drawing. The 60 usual ones are read as well as before.
+
 ## 2026-12-30 — A washing machine is no chair, and a "WC door" no toilet
 
 This is about uploads without an AI key, where the names of a drawing's blocks tell what they are.

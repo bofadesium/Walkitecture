@@ -36,6 +36,13 @@ ANNOTATION_WORDS = frozenset(
     "QUOTE QUOTATURE TESTO TESTI TRATTEGGIO TRATTEGGI RETINI COTES COTATION COTATIONS TEXTE TEXTES HACHURE HACHURES "
     "BEMASSUNG BEMASSUNGEN BESCHRIFTUNG SCHRAFFUR SCHRAFFUREN COTAGEM HACHURA HACHURAS".split()
 )
+# Layers for the pieces of wall above a doorway: "MURO-PROY", "A-WALL-HEAD", "MURI PROIEZIONE", "WALLS ABOVE". Not
+# "MUROS PROYECTO", the walls that are to be built.
+LINTEL_LAYER = re.compile(
+    r"(?<![a-z])(?:pro[yj](?:ecci[oó]n(?:es)?|ections?|e[çc](?:[ãa]o|[õo]es))?|proiezion[ei]|over\W?head|ovhd|above|head"
+    r"|headers?|lintels?|dintel(?:es)?|linteau[xs]?|architrav[ei]|st(?:u|ü|ue)rze?|vergas?|llindes?)(?![a-z])",
+    re.IGNORECASE,
+)
 # "PLAN$0$A-WALL", "PLAN|A-WALL": the name of the drawing that a layer or block came in with goes before its own.
 XREF_PREFIX = re.compile(r"^.*(?:\||\$\d+\$)")
 # Blocks that name or number something: "DOOR TAG", "Aec7_Window_Tag", "RMTAG", "DOOR_NUMBER", "WIN-NO".

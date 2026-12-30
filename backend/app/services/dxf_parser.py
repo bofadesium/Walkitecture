@@ -17,7 +17,9 @@ Declared drawing units are sanity-checked against the building size (real files 
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from ezdxf.disassemble import recursive_decompose, to_primitives
 from ezdxf.entities import DXFGraphic
@@ -27,7 +29,13 @@ from ezdxf.units import conversion_factor
 from app.config import Settings
 from app.schemas.building import Building, Opening, Point2, Room, Wall
 from app.schemas.parse import ParseOptions
-from app.services.classify import DrawingClassifier, is_annotation_layer, is_closed_shape, polyline_points
+from app.services.classify import (
+    LINTEL_LAYER,
+    DrawingClassifier,
+    is_annotation_layer,
+    is_closed_shape,
+    polyline_points,
+)
 from app.services.drawing_reader import DrawingReadError, read_dxf
 from app.services.furniture_catalog import category_from_size
 from app.services.furniture_placement import FurnitureCandidate, place_furniture
@@ -126,6 +134,7 @@ class _Collected:
     """Entities sorted by what the layer and block classifier thinks they are, gathered by `_collect`."""
 
     walls: list[DXFGraphic] = field(default_factory=list)
+    lintels: list[DXFGraphic] = field(default_factory=list)  # those of `walls` that only show the wall above a doorway
     layer0_lines: list[DXFGraphic] = field(default_factory=list)
     unclassified_lines: list[DXFGraphic] = field(default_factory=list)
     openings: list[tuple[str, DXFGraphic]] = field(default_factory=list)
@@ -184,6 +193,10 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     parts = _parts_of_doors(collected.openings, [pts for _, pts in opening_points], swings)
     whole = [k for k, (_, pts) in enumerate(opening_points) if pts and k not in parts]
     swings, opening_points = [swings[k] for k in whole], [opening_points[k] for k in whole]
+    lintels = [(to_plan(a), to_plan(b)) for e in collected.lintels for a, b in _segments(e)[0]]
+    passages = _passages(lintels, [pts for _, pts in opening_points], options)
+    opening_points += [("door", pts) for pts in passages]
+    swings += [[] for _ in passages]
 
     style = options.wall_style
     paired: list[_Centerline] | None = None
@@ -221,7 +234,12 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     outside = 0
     kept = [i for i, (_, pts) in enumerate(opening_points) if any(inside(p) for p in pts)]
     outside += len(opening_points) - len(kept)
-    kept_openings = [(opening_points[i][0], _door_line(swings[i], walls) or opening_points[i][1]) for i in kept]
+    above = {id(e) for e in collected.lintels}
+    drawn = _Lines([(to_plan(a), to_plan(b)) for e in wall_entities if id(e) not in above for a, b in _segments(e)[0]])
+    for i in kept:
+        if across := _between_walls(swings[i], swings, walls, drawn):
+            walls.append(across.model_copy(update={"id": f"wall_{len(walls) + 1}"}))
+    kept_openings = [(opening_points[i][0], _door_line(swings[i], walls, drawn) or opening_points[i][1]) for i in kept]
     if extended := _extend_into_openings(walls, kept_openings):
         warnings.append(f"Extended {extended} wall(s) through windows/doors that filled a gap up to another wall.")
     _place_openings(walls, kept_openings, options, settings, warnings)
@@ -320,6 +338,8 @@ def _collect(
         match cls.category:
             case "wall" if dxftype in LINEAR_TYPES:
                 out.walls.append(entity)
+                if LINTEL_LAYER.search(layer):
+                    out.lintels.append(entity)
             case "window" | "door":
                 out.openings.append((cls.category, entity))
             case "room":
@@ -839,17 +859,79 @@ def _place_openings(
             )
 
 
+MIN_PASSAGE = 0.6  # m: nobody walks through a narrower one
+
+
+def _passages(
+    lintels: list[tuple[Point2, Point2]], openings: list[list[Point2]], options: ParseOptions
+) -> list[list[Point2]]:
+    """Doorways without a door: some drawings show the wall above every opening with two lines on a layer of their own,
+    and here nothing else is drawn between them. Each as the corners of the doorway."""
+    pairs: list[_Centerline] = []
+    grid = SegmentGrid(lintels, cell=1.0)
+    for k, (a, b) in enumerate(lintels):
+        d, length = unit(sub(b, a)), math.dist(a, b)
+        for j in grid.near(*_box((a, b)), margin=options.max_wall_thickness):
+            off = [cross(d, sub(p, a)) for p in lintels[j]]
+            lo, hi = sorted(dot(sub(p, a), d) for p in lintels[j])
+            gap = abs(sum(off)) / 2
+            if (
+                j > k
+                and abs(off[0] - off[1]) < 0.02
+                and options.min_wall_thickness <= gap <= options.max_wall_thickness
+                and min(length, hi) - max(0.0, lo) >= max(MIN_PASSAGE, 0.9 * max(length, hi - lo))
+            ):
+                shift = scale((-d[1], d[0]), sum(off) / 4)
+                pairs.append(_Centerline(add(a, shift), add(b, shift), gap))
+
+    boxes = [_box(points) for points in openings]
+    drawn = SegmentGrid([((x0, y0), (x1, y1)) for x0, y0, x1, y1 in boxes], cell=1.0)
+
+    def filled(pair: _Centerline) -> bool:
+        """Whether a door or window is drawn in it."""
+        d, reach = unit(sub(pair.b, pair.a)), pair.thickness / 2 + 0.1
+        for j in drawn.near(*_box((pair.a, pair.b)), margin=reach):
+            ts = [dot(q, d) for p in openings[j] if abs(cross(d, q := sub(p, pair.a))) <= reach]
+            if ts and min(max(ts), pair.length) - max(min(ts), 0.0) >= pair.length / 2:
+                return True
+        return False
+
+    empty = [pair for pair in pairs if not filled(pair)]
+    if 2 * len(empty) > len(pairs):  # "PROY" may stand for the walls that are to be built as well
+        return []
+    corners = []
+    for pair in empty:
+        d = unit(sub(pair.b, pair.a))
+        side = scale((-d[1], d[0]), pair.thickness / 2)
+        corners.append([add(pair.a, side), sub(pair.a, side), add(pair.b, side), sub(pair.b, side)])
+    return corners
+
+
+def _box(points: Iterable[Point2]) -> tuple[float, float, float, float]:
+    """The box around some points: x0, y0, x1, y1."""
+    xs, ys = zip(*points, strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 DOOR_RADIUS = (0.45, 1.3)  # m: swing arcs of real doors (smaller arcs are handles, bigger ones not doors)
 
 
-def _swing_arcs(entity: DXFGraphic, to_plan) -> list[tuple[Point2, Point2, Point2]]:
-    """(hinge, end 1, end 2) of every door-sized arc in a door block, in plan coordinates. One end of a
-    swing arc is the latch side of the closed door, on the wall line through the hinge; the other end
-    is the open leaf."""
+class _Swing(NamedTuple):
+    """The swing of a door, from its arc. Unless the leaf is drawn, too, `closed` and `leaf` may be swapped."""
+
+    hinge: Point2
+    closed: Point2  # the latch side of the closed door, on the wall's line through the hinge
+    leaf: Point2  # the end of the open leaf
+    leaf_drawn: bool = False
+
+
+def _swing_arcs(entity: DXFGraphic, to_plan) -> list[_Swing]:
+    """Every door-sized arc in a door block, in plan coordinates."""
     parts: list[DXFGraphic] = []
     for part in recursive_decompose([entity]):
         in_polyline = part.dxftype() in ("LWPOLYLINE", "POLYLINE") and part.has_arc
         parts.extend(part.virtual_entities() if in_polyline else [part])
+    lines = [(to_plan(a), to_plan(b)) for e in parts if e.dxftype() in LINEAR_TYPES for a, b in _segments(e)[0]]
     out = []
     for part in parts:
         if part.dxftype() not in ("ARC", "ELLIPSE"):  # an ellipse in a block that is stretched to the door's width
@@ -861,14 +943,26 @@ def _swing_arcs(entity: DXFGraphic, to_plan) -> list[tuple[Point2, Point2, Point
         except Exception:  # noqa: BLE001 - odd arcs (non-planar, broken) just give no hint
             continue
         if all(DOOR_RADIUS[0] <= math.dist(center, end) <= DOOR_RADIUS[1] for end in (a, b)) and math.dist(a, b) > 0.2:
-            out.append((center, a, b))
+            along = [_has_line(center, end, lines) for end in (a, b)]
+            out.append(_Swing(center, *((b, a) if along[0] else (a, b)), leaf_drawn=along[0] != along[1]))
     return out
+
+
+def _has_line(a: Point2, b: Point2, lines: list[tuple[Point2, Point2]]) -> bool:
+    """Whether a line is drawn from a to b, or one beside it: the open leaf of a door is about 4 cm thick."""
+    d, length = unit(sub(b, a)), math.dist(a, b)
+    for c, e in lines:
+        if all(abs(cross(d, sub(p, a))) <= 0.08 for p in (c, e)):
+            t0, t1 = sorted(dot(sub(p, a), d) for p in (c, e))
+            if min(length, t1) - max(0.0, t0) > 0.7 * length:
+                return True
+    return False
 
 
 def _parts_of_doors(
     openings: list[tuple[str, DXFGraphic]],
     outlines: list[list[Point2]],
-    swings: list[list[tuple[Point2, Point2, Point2]]],
+    swings: list[list[_Swing]],
 ) -> set[int]:
     """Which of the loose lines on door layers belong to a door whose swing arc is there, too: its open leaf, its frame.
 
@@ -878,7 +972,7 @@ def _parts_of_doors(
         (hinge, sub(a, hinge), sub(b, hinge))
         for (_, entity), found in zip(openings, swings, strict=True)
         if entity.dxftype() != "INSERT"
-        for hinge, a, b in found
+        for hinge, a, b, _ in found
         if abs(cross(unit(sub(a, hinge)), unit(sub(b, hinge)))) > 0.3
     ]
     boxes = [
@@ -896,22 +990,45 @@ def _parts_of_doors(
     for k, ((kind, entity), points) in enumerate(zip(openings, outlines, strict=True)):
         if kind != "door" or swings[k] or entity.dxftype() == "INSERT" or not points:
             continue
-        xs, ys = zip(*points, strict=True)
-        if any(
-            all(within(p, *arcs[n]) for p in points) for n in grid.near(min(xs), min(ys), max(xs), max(ys), margin=0.2)
-        ):
+        if any(all(within(p, *arcs[n]) for p in points) for n in grid.near(*_box(points), margin=0.2)):
             parts.add(k)
     return parts
 
 
-def _door_line(swings: list[tuple[Point2, Point2, Point2]], walls: list[Wall]) -> list[Point2] | None:
+class _Lines:
+    """The lines that the walls were made of, to see whether a wall was drawn without a gap somewhere."""
+
+    def __init__(self, lines: list[tuple[Point2, Point2]] = ()):
+        self.lines = lines
+        self.grid = SegmentGrid(lines, cell=1.0)
+
+    def close(self, wall: Wall, p: Point2, q: Point2) -> bool:
+        """Whether both faces of a wall (or its one line) go through from p to q beside or in it."""
+        d = unit(sub(wall.end, wall.start))
+        (lo, hi), half = sorted(dot(sub(e, wall.start), d) for e in (p, q)), wall.thickness / 2
+        near = self.grid.near(*_box(add(wall.start, scale(d, t)) for t in (lo, hi)), margin=half + 0.05)
+        drawn = dict.fromkeys((-half, 0.0, half), 0.0)
+        for c, e in (self.lines[k] for k in near):
+            offsets = [cross(d, sub(x, wall.start)) for x in (c, e)]
+            t0, t1 = sorted(dot(sub(x, wall.start), d) for x in (c, e))
+            for face in drawn:
+                if all(abs(offset - face) <= 0.03 for offset in offsets):
+                    drawn[face] += max(0.0, min(hi, t1) - max(lo, t0))
+        most = 0.7 * (hi - lo)
+        return drawn[0.0] > most or (drawn[-half] > most and drawn[half] > most)
+
+
+def _door_line(swings: list[_Swing], walls: list[Wall], lines: _Lines | None = None) -> list[Point2] | None:
     """The door's jamb-to-jamb points on the wall line it sits in, from its swing arcs: the hinge and the
-    arc end that lie on one wall's line (the closest wall wins; a double door's two leaves share the line).
+    arc end that lie on one wall's line (a double door's two leaves share the line).
     A door block's leaf and arc make a square outline that touches walls on two sides, so hosting by the
-    outline alone hung doors on the wrong wall. None when the block has no usable arc."""
-    best: tuple[float, Wall] | None = None
-    for hinge, *ends in swings:
-        for end in ends:
+    outline alone hung doors on the wrong wall. None when the block has no usable arc.
+
+    Beside a corner, the open leaf lies along the next wall, and both ends of the arc are on a wall's line. The door's
+    wall has a gap there, then, and the other one doesn't."""
+    best: tuple[tuple[bool, float, bool, float], Wall] | None = None
+    for hinge, closed, leaf, leaf_drawn in swings:
+        for end in (closed, leaf):
             for wall in walls:
                 if wall.length <= 0:
                     continue
@@ -924,7 +1041,9 @@ def _door_line(swings: list[tuple[Point2, Point2, Point2]], walls: list[Wall]) -
                 beyond = max(0.0, min(ts) - wall.length, -max(ts))  # how far the door lies past the wall's ends
                 if beyond > MAX_BRIDGE_GAP:
                     continue
-                score = beyond + sum(offsets)
+                gap = beyond == 0 and lines is not None and not lines.close(wall, hinge, end)
+                outside = sum(max(0.0, offset - wall.thickness / 2) for offset in offsets)
+                score = (not gap, round(beyond + outside, 2), leaf_drawn and end is leaf, sum(offsets))
                 if best is None or score < best[0]:
                     best = (score, wall)
     if best is None:
@@ -932,8 +1051,58 @@ def _door_line(swings: list[tuple[Point2, Point2, Point2]], walls: list[Wall]) -
     wall = best[1]
     d = unit(sub(wall.end, wall.start))
     reach = max(wall.thickness, 0.3)
-    points = [p for hinge, *ends in swings for p in (hinge, *ends) if abs(cross(d, sub(p, wall.start))) <= reach]
+    points = [p for swing in swings for p in swing[:3] if abs(cross(d, sub(p, wall.start))) <= reach]
     return points if len(points) >= 2 else None
+
+
+FRAME = 0.12  # m: between the end of a swing arc and the wall that the door's frame is fixed to
+
+
+def _between_walls(door: list[_Swing], doors: list[list[_Swing]], walls: list[Wall], lines: _Lines) -> Wall | None:
+    """A thin wall for a door that fills a hallway or a closet from side to side, with no wall drawn beside it.
+
+    Its open leaf lies along the wall on one side, and the door would become a hole in that. A double door may be two of
+    the drawing's `doors`.
+    """
+    for hinge, closed, leaf, leaf_drawn in door:
+        for end, other in ((closed, leaf), (leaf, closed))[: 1 if leaf_drawn else 2]:
+            d = unit(sub(end, hinge))
+            arcs = [arc[:3] for found in doors for arc in found if any(math.dist(end, p) <= 0.1 for p in arc[1:3])]
+            on_line = [p for arc in arcs for p in arc if abs(cross(d, sub(p, hinge))) <= 0.05]
+            last = max(on_line, key=lambda p: dot(sub(p, hinge), d))  # noqa: B023
+            sides = [_wall_across(p, d, walls) for p in (hinge, last)]
+            if None in sides or sides[0] is sides[1] or not lines.close(sides[0], hinge, other):
+                continue
+            corners = [line_intersection(hinge, end, side.start, side.end) for side in sides]
+            if None in corners or _wall_along(*corners, walls):
+                continue
+            thickness = min(*(side.thickness for side in sides), 0.1)
+            return Wall(id="", start=_r(corners[0]), end=_r(corners[1]), thickness=thickness, height=sides[0].height)
+    return None
+
+
+def _wall_across(p: Point2, d: Point2, walls: list[Wall]) -> Wall | None:
+    """The wall that something going in direction d is fixed to at p."""
+    near = [
+        (distance, k)
+        for k, wall in enumerate(walls)
+        if wall.length > 0
+        and abs(dot(d, unit(sub(wall.end, wall.start)))) < 0.5
+        and (distance := point_segment_distance(p, wall.start, wall.end) - wall.thickness / 2) <= FRAME
+    ]
+    return walls[min(near)[1]] if near else None
+
+
+def _wall_along(a: Point2, b: Point2, walls: list[Wall]) -> bool:
+    """Whether a wall goes on from a or b, or fills the way between them."""
+    d, length = unit(sub(b, a)), math.dist(a, b)
+    for wall in walls:
+        ends = [sub(p, a) for p in (wall.start, wall.end)]
+        if wall.length > 0 and all(abs(cross(d, p)) <= max(wall.thickness, 0.3) for p in ends):
+            ts = sorted(dot(p, d) for p in ends)
+            if ts[0] < length + JAMB_REACH and ts[1] > -JAMB_REACH:
+                return True
+    return False
 
 
 JAMB_REACH = 0.45  # m: an extended wall end this close to another wall has reached the far jamb

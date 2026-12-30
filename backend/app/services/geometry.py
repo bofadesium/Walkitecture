@@ -2,7 +2,7 @@
 
 import math
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 from app.schemas.base import CamelModel
 from app.schemas.building import Building, Point2, Wall
@@ -107,6 +107,12 @@ def segment_distance(a: Point2, b: Point2, c: Point2, d: Point2) -> float:
         point_segment_distance(c, a, b),
         point_segment_distance(d, a, b),
     )
+
+
+def bounding_box(points: Iterable[Point2]) -> tuple[float, float, float, float]:
+    """The box around some points: x0, y0, x1, y1."""
+    xs, ys = zip(*points, strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 class SegmentGrid:

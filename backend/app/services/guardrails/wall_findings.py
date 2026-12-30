@@ -1,7 +1,6 @@
 """Findings about walls that are missing: holes in the facade, a whole outer wall, a bathroom open to a room."""
 
 import math
-import re
 from dataclasses import dataclass
 
 from app.schemas.building import Point2, Wall
@@ -21,6 +20,7 @@ from app.services.geometry import (
 from app.services.guardrails.boxes import _corners, _hull, _outside_hull, wall_boxes
 from app.services.guardrails.builder import _Builder, _what
 from app.services.guardrails.spaces import _region_label, _regions, _sides
+from app.services.room_names import BATHROOM, OUTDOOR_ROOM
 
 FACADE_GAP = (0.6, 4.0)  # m between a free wall end and the wall its line runs into
 ENTRANCE_DOOR = 0.9
@@ -147,9 +147,6 @@ def _gap_findings(b: _Builder) -> None:
         )  # fmt: skip
 
 
-BATHROOM = re.compile(
-    r"bath|ba[ñn]o|aseo|\bwc\b|w\.c|toilet|lavabo|restroom|lavatory|shower|ducha|servicio|sanitari", re.IGNORECASE
-)
 BATHROOM_GAP = 2.0  # m: widest hole considered a bathroom's door-free connection
 BATH_FIXTURES = ("toilet", "shower", "bathtub")
 
@@ -220,10 +217,6 @@ def _bathroom_findings(b: _Builder) -> None:
 
 
 OPEN_SIDE = (1.0, 12.0)  # m between two free wall ends that may be the two sides of a missing outer wall
-OUTDOOR_ROOM = re.compile(
-    r"balc|terra|veranda|porch|patio|yard|garden|jard[ií]n|deck|loggia|galer[ií]a|porche|tendedero|azotea",
-    re.IGNORECASE,
-)
 WIDE_WINDOW = 1.3  # x the building's typical window: a missing wall most likely held a wider window
 
 

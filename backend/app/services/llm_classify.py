@@ -75,12 +75,12 @@ labels), furniture, or ignore (dimensions, hatching, text, electrical, axes, pla
 sheets). For each block choose: door, window, """
     + ", ".join(FURNITURE_CATEGORIES)
     + """, or ignore
-(washbasins, bidets, stoves, washing machines, plants, symbols, arrows). "sink" is a kitchen sink counter,
-"kitchen" a kitchen counter/cabinet unit, "cabinet" a low or filing cabinet, "dresser" a chest of drawers.
+(bidets, washing machines, plants, symbols, arrows). "sink" is a washbasin or a kitchen sink, "kitchen" a kitchen
+counter/cabinet unit, stove or dishwasher, "cabinet" a low or filing cabinet, "dresser" a chest of drawers.
 Use names, entity types, counts, sizes and the categories the rules already assigned. For blocks, trust
 `placedSize` (the footprint as placed, in drawing units like `extents`; `size` is the block's own, often
 differently scaled, definition) and `nearRooms` (the room labels next to where it is placed): furniture must
-suit its room (a block in a bathroom is a toilet, shower, bathtub or "ignore" for washbasins, never a bed;
+suit its room (a block in a bathroom is a toilet, shower, bathtub or sink, never a bed;
 several identical small blocks around desks in offices are chairs). Prefer "ignore" over a wrong guess.
 Give a confidence from 0 to 1. Only list layers and blocks that appear in the input; include every layer
 that contains geometry."""

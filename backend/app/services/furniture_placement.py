@@ -6,21 +6,41 @@ Rules:
   closest to a wall running along it is the back. Free-standing items face away from the nearest wall.
 * Exception: a chair standing within reach of a table or desk faces that table/desk instead (and is an
   office chair at a desk).
+* A sink is a washbasin or a kitchen's. If its block's name doesn't say so, what stands in the same room does.
 * The footprint (width across the facing direction, depth along it) comes from the block's actual
   geometry in the drawing; height comes from the library model's typical real-world size.
 """
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.schemas.building import FurnitureItem, Point2, Wall
-from app.services.furniture_catalog import CATALOG, choose_model
-from app.services.geometry import add, dot, left_normal, point_segment_distance, scale, sub, unit
+from app.schemas.building import FurnitureItem, Point2, Room, Wall
+from app.services.furniture_catalog import CATALOG, choose_model, names_its_room
+from app.services.geometry import (
+    add,
+    dot,
+    left_normal,
+    point_segment_distance,
+    scale,
+    segments_intersect,
+    sub,
+    unit,
+)
+from app.services.room_names import ROOM_TYPES
 
 MAX_FOOTPRINT = 5.0  # m: anything larger is not a piece of furniture
 MIN_FOOTPRINT = 0.1  # m: smaller footprints fall back to the model's typical size
 CHAIR_TO_TABLE_REACH = 1.2  # m between chair center and table footprint edge
 BACK_TO_WALL_REACH = 0.6  # m between a furniture side and a wall face for "back against the wall"
+SAME_ROOM_REACH = 5.0  # m from a sink to what tells its room
+TELLS_THE_ROOM = {
+    "toilet": "bathroom",
+    "shower": "bathroom",
+    "bathtub": "bathroom",
+    "kitchen": "kitchen",
+    "fridge": "kitchen",
+}
 
 
 @dataclass
@@ -166,9 +186,41 @@ def _item(
     )
 
 
+def sink_hint(
+    name: str, center: Point2, things: list[tuple[str, Point2]], rooms: Sequence[Room], walls: Sequence[Wall]
+) -> str:
+    """What to add to a sink's name for `choose_model`: "bathroom" or "kitchen", by what is nearest to it with no
+    wall in between. Furniture (`things`: category and center) tells more than the name of a room. Empty when the
+    sink's own name says it, or nothing does."""
+    if names_its_room(name):
+        return ""
+
+    def nearest(clues: list[tuple[str, Point2]]) -> str:
+        for distance, kind, at in sorted((math.dist(center, at), kind, at) for kind, at in clues):
+            if distance > SAME_ROOM_REACH:
+                break
+            if not any(segments_intersect(center, at, w.start, w.end) for w in walls):
+                return kind
+        return ""
+
+    names = [
+        (kind, room.label_position)
+        for room in rooms
+        for kind in ("bathroom", "kitchen")
+        if room.label_position and ROOM_TYPES[kind].search(room.name)
+    ]
+    return nearest([(TELLS_THE_ROOM[c], at) for c, at in things if c in TELLS_THE_ROOM]) or nearest(names)
+
+
 def place_furniture(
-    candidates: list[FurnitureCandidate], walls: list[Wall], warnings: list[str], start_index: int = 1
+    candidates: list[FurnitureCandidate],
+    walls: list[Wall],
+    warnings: list[str],
+    start_index: int = 1,
+    placed: Sequence[FurnitureItem] = (),
+    rooms: Sequence[Room] = (),
 ) -> list[FurnitureItem]:
+    """`placed` is what stands in the plan already, and `rooms` have the names that the drawing gives them."""
     known_categories = {m.category for m in CATALOG}
     usable = [c for c in candidates if c.category in known_categories and c.points]
     unmatched = sorted({c.block for c in candidates if c.category not in known_categories})
@@ -177,6 +229,7 @@ def place_furniture(
         more = f" (+{len(unmatched) - 12} more)" if len(unmatched) > 12 else ""
         warnings.append(f"No library model for furniture blocks {shown}{more}; they were left out.")
 
+    things = [(c.category, c.center) for c in usable] + [(i.category, i.position) for i in placed]
     items: list[FurnitureItem] = []
     index = start_index
     # Tables and desks first, so chairs can turn toward them.
@@ -185,9 +238,11 @@ def place_furniture(
             candidate.points, candidate.rotation, walls, candidate.category
         ) or _free_standing_facing(candidate, walls)
         hint = ""
-        if candidate.category == "chair" and (table := _nearest_table(candidate.center, items)):
+        if candidate.category == "chair" and (table := _nearest_table(candidate.center, [*placed, *items])):
             facing = unit(sub(table.position, candidate.center)) if table.position != candidate.center else facing
             hint = "desk" if table.category == "desk" else ""  # a chair at a desk is an office chair
+        if candidate.category == "sink":
+            hint = sink_hint(candidate.block, candidate.center, things, rooms, walls)
         item = _item(candidate, facing, index, warnings, hint)
         if item:
             items.append(item)

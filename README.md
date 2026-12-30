@@ -34,10 +34,12 @@ This README describes the code on `main`. The live site and the released app are
 | --- | --- |
 | **This repository** | Everything described here. [Run your own copy](#run-your-own-copy-and-share-it) with Docker. |
 | **[Live site](https://walkitecture.severyn.xyz)** | The first version, from November 8: upload a DWG or DXF, walk through it, change it. **Not there yet:** VR and MR, PDFs and pictures, the three modes, room sizes, materials and surroundings. |
-| **PICO app 1.2**, under [Releases](../../releases) | The site of December 21, packed into the app, with VR and MR. **Not there yet:** the **Play** button and the three modes, room sizes, materials, 3D grass and fences. |
+| **PICO app 1.2**, under [Releases](../../releases) | The site of December 21, packed into the app, with VR and MR. **Not there yet:** the **Play** button and the three modes, room sizes, materials, 3D grass and fences. Choosing a file to upload doesn't work in it either. |
 | **PICO app 1.3** | The current site, with **Play**. Not released yet: GitHub builds it for pull requests, and [`pico-app/README.md`](pico-app/README.md#get-the-apk) says how to get it. |
 
-Both versions of the app send uploads to the live site's server, so they take only DWG and DXF until that is updated too.
+In app 1.2, the file picker greys out every file (a mistake in the app, fixed in 1.3). Upload in a browser instead, on the live
+site, and log in to the app with the same account. App 1.3 sends uploads to the live site's server, so it takes only DWG and
+DXF until that is updated too.
 
 ## For PICO Space Program judges
 
@@ -51,7 +53,7 @@ PICO Emulator 6.3.1, not yet on a real headset). **License:** MIT ([`LICENSE`](L
 | **Walk** | **Walk in VR / MR** hands the plan to PICO Browser. Press **Enter VR** (life size, with sky) or **Enter MR** (the building over your real room, through passthrough). A card in front of you explains the controls. |
 | **Draw** | Needs [app 1.3](#where-to-see-it): **Play** → **Start building**: put up walls, hang doors, furnish the rooms, then **Walk in VR / MR** to stand in it. No login needed. |
 | **Controls** | Left stick walks where you look · grip runs · right stick turns 30° · trigger (or pinch, with hand tracking) at a door opens it · A / X: the plan as a model on a table, where the trigger works on the doors too · B / Y: leave. |
-| **Your own plan** | **My plans** → **Sign up** (a username and a password) → upload a DWG from [`examples/`](examples/). The app sends it to the live site's server, which reads DWG and DXF only so far and takes one to four minutes. The `demo` login exists only on a copy that you run yourself. |
+| **Your own plan** | In a browser, on a computer or in PICO Browser: **Sign up** on the [live site](https://walkitecture.severyn.xyz) (a username and a password) and upload a DWG from [`examples/`](examples/). It reads DWG and DXF only so far and takes one to four minutes. Then log in under **My plans** in the app. Uploading from the app itself needs [app 1.3](#where-to-see-it). The `demo` login exists only on a copy that you run yourself. |
 | **Emulator, step by step** | [PICO Emulator (pico-cli)](#pico-headsets-vr-and-mixed-reality) below. |
 
 **What existed before the submission period, and what was added during it.** Walkitecture started as a one-day
@@ -59,8 +61,8 @@ browser MVP at Capitol Hacks 5.0 (November 7–8, 2026): DWG upload, AI classifi
 first-person walkthrough. Everything PICO was built during the PICO Space Program (from November 18, 2026):
 
 - **PICO Spatial SDK app** (`pico-app/`, Kotlin + SpatialUI, scaffolded and built with `pico-cli`): the installable
-  APK with a floating panel, file uploads and a hand-off to the immersive walk, which a plan you are drawing comes along to
-  (from version 1.3).
+  APK with a floating panel and a hand-off to the immersive walk. From version 1.3, you can also upload a file from the panel,
+  and a plan you are drawing comes along to the walk.
 - **WebXR VR and mixed reality** for PICO Browser: thumbstick walking with collisions, snap turning, doors, a
   tabletop model you can walk around for real, passthrough MR without sky or ceiling.
 - **PICO WebSpatial SDK**: as a PICO OS 6 spatial web app, the viewer's info panel floats in front of the 3D view as
@@ -286,7 +288,11 @@ drawing units—no pixel-based estimation needed. But a DWG is **not automatical
 
 - Two parallel lines may be a wall; physical thickness is inferred from the gap.
 - `lineweight` is a display property, not wall thickness.
-- A rectangle may be a room, a table, or a symbol; layer and block names help identify it.
+- A wall may be round. A rounded corner or a bay becomes a row of short straight walls that follow the curve, but only from a CAD
+  drawing, not from a picture.
+- A rectangle may be a room, a table, or a symbol; layer and block names help identify it. The usual ones are understood without
+  AI in English, Spanish, Italian, French, German, Portuguese and Catalan. What we have no 3D model for, such as a washing machine
+  or a plant, is left out.
 - A circle or hexagon with a number beside a door or window is only its tag. A room's tag gives the room its name.
 - Units may be missing or wrong, so the server guesses from the size of the building, and the API takes another unit or scale
   (`POST /api/plans/{id}/parse`).
@@ -344,7 +350,7 @@ cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone 
 cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
 cd frontend && npm run e2e:finishes -- http://localhost:5173  # wall, floor and roof choices, floor dividers (no backend needed)
 cd frontend && npm run e2e:play -- http://localhost:5173    # story, creative and demo mode, and the career (no backend needed)
-cd frontend && npm run e2e:setbacks -- http://localhost:5173  # logins, plans and the career when the server fails (no backend needed)
+cd frontend && npm run e2e:setbacks -- http://localhost:5173  # logins, plans, 3D models and the career when the server fails (no backend needed)
 cd frontend && npm run e2e:xr -- http://localhost:5173      # VR and MR on an emulated headset (no backend needed)
 ```
 
@@ -457,7 +463,8 @@ You need Docker. On Linux, put `sudo` in front of the `docker` commands if you g
    and run `cloudflared tunnel --url http://localhost:8000`. It prints a temporary `trycloudflare.com` address. The site
    is up while that command runs and the computer is awake, and each start gives a new address. This is for trying it
    out, not for production: Cloudflare lets 200 requests through at a time, those of all visitors together. That is enough
-   for about a dozen people who open a 3D page at the same moment.
+   for about a dozen people who open a 3D page at the same moment. When there are more, their pages ask again by themselves and take
+   a little longer.
 
 Anyone with the address can make an account and use your AI credit, up to the limits in `.env.example`. Set a
 spending limit, or turn off automatic top-up, at your AI provider.
@@ -468,7 +475,7 @@ To update your copy: `git pull`, then `docker compose up --build -d`.
 
 | Risk | Mitigation |
 | --- | --- |
-| Messy or unfamiliar DWG conventions | Raw JSON dump for inspection, LLM layer/block classification, other layers and blocks through the API |
+| Messy or unfamiliar DWG conventions | Layer and block names in seven languages, raw JSON dump for inspection, LLM layer/block classification, other layers and blocks through the API |
 | LibreDWG misreads a DWG version | All four examples parse today; ODA File Converter remains a possible fallback |
 | Missing or wrong scale | `$INSUNITS`, size-based guess with a warning, another unit or scale through the API |
 | AI invents geometry | LLM outputs classifications, allowlisted commands, and choices among precomputed fixes only; validation and the furniture rule are enforced by code afterwards |

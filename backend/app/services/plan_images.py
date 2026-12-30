@@ -24,6 +24,7 @@ from matplotlib.patches import Polygon  # noqa: E402
 
 from app.schemas.building import Building, Point2  # noqa: E402
 from app.services.drawing_reader import read_dxf  # noqa: E402
+from app.services.furniture_catalog import kind_of  # noqa: E402
 from app.services.guardrails import Box, furniture_box, wall_boxes  # noqa: E402
 
 LONG_SIDE_PX = 1600  # big enough to read labels and IDs, small enough for a vision model
@@ -112,12 +113,12 @@ def render_model(building: Building, crop: tuple[float, float, float, float]) ->
         fx, fy = item.facing
         ax.annotate("", xy=(box.cx + fx * box.hv, box.cy + fy * box.hv), xytext=(box.cx, box.cy),
                     arrowprops={"arrowstyle": "->", "color": "#7a4f1d", "lw": 0.8})  # fmt: skip
-        ax.text(box.cx, box.cy, f"{item.id.replace('furniture_', 'f')}\n{item.category}", fontsize=small * 0.9,
+        ax.text(box.cx, box.cy, f"{item.id.replace('furniture_', 'f')}\n{kind_of(item)}", fontsize=small * 0.9,
                 ha="center", va="center", color="#3d2508")  # fmt: skip
     for room in building.rooms:
         if room.label_position:
             ax.text(*room.label_position, room.name, fontsize=small * 1.2, ha="center", va="center", color="#0a7d32",
-                    fontweight="bold")  # fmt: skip
+                    fontweight="bold", parse_math=False)  # a "$" in a name is no formula  # fmt: skip
     ax.set_xlim(x0, x1)
     ax.set_ylim(y0, y1)
     ax.set_aspect("equal", adjustable="datalim")

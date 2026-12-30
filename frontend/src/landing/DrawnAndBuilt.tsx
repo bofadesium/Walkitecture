@@ -1,4 +1,5 @@
 import { type CSSProperties, useState } from "react";
+import Slider from "../Slider";
 
 /*
  * One cabin as it is drawn and as it is built, one picture exactly on the other (scripts/make-landing-pictures.mjs), with
@@ -25,13 +26,12 @@ export default function DrawnAndBuilt() {
             <circle className="walker-dot" r=".15" />
           </g>
         </svg>
-        <input
-          type="range"
+        <Slider
           aria-label="How much of the drawing is built"
           aria-valuetext={`${built} percent`}
           value={built}
-          onChange={(event) => {
-            setBuilt(event.target.valueAsNumber);
+          onChange={(share) => {
+            setBuilt(share);
             setMoved(true);
           }}
         />
@@ -41,7 +41,7 @@ export default function DrawnAndBuilt() {
           </svg>
         </span>
       </div>
-      <figcaption>Drag the line to build the rest of it.</figcaption>
+      <figcaption className={built === AT_FIRST ? undefined : "done"}>Drag the line to build the rest of it.</figcaption>
     </figure>
   );
 }

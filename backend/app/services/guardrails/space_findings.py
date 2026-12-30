@@ -1,6 +1,5 @@
 """Findings about getting around: rooms and buildings without a door, interior windows, narrow passages."""
 
-import re
 from collections import defaultdict
 from itertools import combinations
 
@@ -18,6 +17,7 @@ from app.services.guardrails.spaces import (
     _sides,
     _Spaces,
 )
+from app.services.room_names import CIRCULATION
 
 DOOR_WIDTH = 0.8
 WIDE_DOOR_WIDTH = 0.9
@@ -25,10 +25,6 @@ END_CLEARANCE = 0.15  # m between a new door and the end of its wall
 MAX_DOOR_CANDIDATES = 3
 MAX_CONVERTIBLE_WINDOW = 2.0  # m: wider "windows" are not turned into doors
 PLUG_WALL = (0.5, 1.5)  # m: a wall this long closing a room may be a door leaf drawn on the wall layer
-CIRCULATION = re.compile(
-    r"hall|corridor|passage|lobby|foyer|entr|living|lounge|pasillo|distrib|recib|vest[ií]bulo|sal[oó]n|estar",
-    re.IGNORECASE,
-)
 
 
 def _between(spaces: _Spaces, idx: int | None, group: set[int] | None) -> bool:

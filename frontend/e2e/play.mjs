@@ -852,12 +852,17 @@ async function modes() {
     await lost.page.setRequestInterception(true);
     lost.page.on("request", (request) => (gone && request.url().includes("CreativePage") ? request.abort() : request.continue()));
     await (await lost.page.waitForSelector('[data-mode="creative"] .mode-go')).click();
-    await waitFor(lost.page, ".loading", "This page didn't load.", "modes: a page without its files");
-    await lost.shot("modes-lost");
+    await waitFor(lost.page, ".loading", "Trying again", "modes: a page without its files");
     await lost.page.goBack();
     await lost.page.waitForSelector(".mode-walker", { timeout: 15000 });
+    await lost.page.evaluate(() => (window.stayed = true));
+    await sleep(2500);
+    check(await lost.page.evaluate(() => window.stayed), "modes: a page that isn't there any more was loaded again");
+    // As after several times in a row, when it's up to the visitor.
+    await lost.page.evaluate(() => sessionStorage.setItem("walkitecture.loaded-again", JSON.stringify({ times: 5, at: Date.now() })));
     await lost.page.goForward();
     await waitFor(lost.page, ".loading", "This page didn't load.", "modes: back at the page without its files");
+    await lost.shot("modes-lost");
     gone = false;
     await press(lost.page, "Load it again");
     await waitFor(lost.page, "#starts-title", "What do you want to build on?", "modes: loaded again");

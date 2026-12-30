@@ -173,7 +173,7 @@ function JobPage({ job }: { job: Job }) {
       viewer.xr.say(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new board only for something new to say
-  }, [viewer, inHeadset, run, outcome, units, step.kind === "stand" ? here : null]);
+  }, [viewer, inHeadset, run, outcome, units, step.kind === "stand" || (step.kind === "search" && hasLooked(run)) ? here : null]);
 
   const again = () => {
     latest.current = begin(job);

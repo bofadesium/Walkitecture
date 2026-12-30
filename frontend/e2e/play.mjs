@@ -20,8 +20,8 @@
 //             don't arrive says so, and can be loaded again.
 //   headset   (emulated) a whole job is played on the board that hangs in front of you, answered with the trigger;
 //             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk, through doors
-//             too; doors of the model on the table open another way, with the trigger or from a keyboard; a plan goes along to
-//             another browser.
+//             too; doors of the model on the table open another way, with the trigger or from a keyboard; a whole job from a
+//             keyboard; a plan goes along to another browser.
 import puppeteer from "puppeteer-core";
 import { frames, letGo, lookAt, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
 
@@ -936,6 +936,7 @@ async function modes() {
 
 async function headset() {
   await Promise.all([storyInHeadset(), othersInHeadset(), doorsInHeadset(), handedOver()]);
+  await storyWithKeys(); // on its own: with more views at once, a slow computer draws too few frames to walk
 }
 
 const WORN = { width: 760, height: 420, headset: true };
@@ -951,12 +952,13 @@ const enterVr = async (page) => {
     { timeout: 20000 },
   );
 };
+/** Pushes the left stick forward, or lets go of it. */
+const pushStick = (page, on) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), on ? -1 : 0);
 /** Walks with the left stick for a moment, which also puts the card with the controls away. */
 const walkInVr = async (page, seconds) => {
-  const push = (value) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), value);
-  await push(-1);
+  await pushStick(page, true);
   await sleep(seconds * 1000);
-  await push(0);
+  await pushStick(page, false);
 };
 
 async function storyInHeadset() {
@@ -1032,6 +1034,89 @@ async function storyInHeadset() {
   await close();
 }
 
+/** As in the PICO Emulator: nobody holds a controller, so the digits answer. */
+async function storyWithKeys() {
+  log("headset: a job played with a keyboard only");
+  const { page, shot, close } = await open("/play/story/monday-nine-oclock", { ...WORN, career: { level: "easy", lives: 5, paid: {} } });
+  const title = () => page.evaluate(() => window.__viewer.xr.boardShowing?.board.title ?? null);
+  const says = (wanted) =>
+    page
+      .waitForFunction((wanted) => window.__viewer.xr.boardShowing?.board.title.includes(wanted), { timeout: 12000 }, wanted)
+      .catch(async () => {
+        throw new Error(`the board says "${await title()}", not "${wanted}"`);
+      });
+  const stand = async (x, z) => {
+    await page.evaluate((x, z) => Object.assign(window.__viewer.xr.camera.position, { x, z }), x, z);
+    await frames(page, 4);
+  };
+  const answer = async (key) => {
+    await page.keyboard.press(key);
+    await frames(page, 4);
+  };
+  try {
+    await loaded(page);
+    // A second click while the headset is still starting.
+    await page.waitForSelector('::-p-xpath(//button[normalize-space(.)="Enter VR"])', { timeout: 15000 }).then((button) =>
+      button.evaluate((element) => {
+        element.click();
+        element.click();
+      }),
+    );
+    await page.waitForFunction(() => !!window.__viewer.xr.current, { timeout: 30000 });
+    await sleep(500);
+    const refused = await text(page, ".xr-error");
+    check(!refused, `headset: after a double click on "Enter VR" the page says "${refused}"`);
+    await letGo(page);
+    await page.waitForFunction(() => window.__viewer.xr.keysOnly, { timeout: 10000 });
+    await page.keyboard.down("w"); // the card with the controls goes away
+    await page.waitForFunction(() => !window.__viewer.xr.card.showing, { timeout: 16000 });
+    await page.keyboard.up("w");
+    await says("Monday, nine o'clock");
+    await shot("headset-keys-brief");
+    await answer("1");
+    await says("Count the seats");
+    await answer("1");
+    await says("How many people can sit down");
+    await answer("2");
+    await says("Ines");
+    await answer("1");
+    await says("Walk to Call center 2");
+    await stand(14.1, 8.9);
+    await says("How long is this room?");
+    await answer("1");
+    await says("Ines");
+    await answer("1");
+    await says("Find the way into the kitchen");
+    await stand(9, 6.6);
+    // "Keep looking" from every spot there is: the question still comes back.
+    for (const [x, z] of [[9.5, 3], [12.4, 6.6], [14.2, 4.9], [7, 5]]) {
+      await stand(x, z);
+      await says("Did you find a way in?");
+      await answer("2");
+      check((await title()) === null, `headset: after "Keep looking" the board says "${await title()}"`);
+    }
+    await stand(14.1, 8.9);
+    await says("Did you find a way in?");
+    await shot("headset-keys-search");
+    await answer("1");
+    await says("Ines");
+    await answer("1");
+    await says("Get out of the building");
+    await stand(18, 3.7);
+    await says("Ines");
+    await answer("1");
+    await says("Does this plan go to the builder?");
+    await answer("2");
+    await says("What's wrong with it?");
+    await answer("3");
+    await says("Sent back");
+  } catch (error) {
+    problems.push(`story with a keyboard in a headset: ${error.message}`);
+    await shot("headset-keys-stuck");
+  }
+  await close();
+}
+
 async function othersInHeadset() {
   for (const [name, path, ready, picture] of [
     ["a tour in mid-air", "/play/demo/cabin", '.demo[data-phase="tour"]', "headset-demo"],
@@ -1048,16 +1133,18 @@ async function othersInHeadset() {
       await sleep(1500);
       const before = await head();
       check(before[1] > 1.3 && before[1] < 1.9, `headset, entered from ${name}: the head is at ${before[1]} m`);
-      await walkInVr(page, 2);
-      const after = await head();
-      check(Math.hypot(after[0] - before[0], after[2] - before[2]) > 0.5, `headset, entered from ${name}: the stick doesn't walk (${before} to ${after})`);
+      // Until they are half a meter on: four views at once can leave each only a frame a second. How fast they walk is tested in xr.mjs.
+      await pushStick(page, true);
+      const walked = ([x, , z]) => Math.hypot(window.__viewer.xr.camera.position.x - x, window.__viewer.xr.camera.position.z - z) > 0.5;
+      await page.waitForFunction(walked, { timeout: 10000 }, before).catch(async () => problems.push(`headset, entered from ${name}: the stick doesn't walk (${before} to ${await head()})`));
+      await sleep(500);
+      await pushStick(page, false);
       await shot(picture);
       if (path.includes("creative")) {
         const ahead = await doorAhead(page);
         await page.evaluate(([x, z]) => Object.assign(window.__viewer.xr.camera.position, { x, z }), ahead.before);
         await lookAt(page, [ahead.beyond[0], before[1], ahead.beyond[1]]);
-        const push = (on) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), on ? -1 : 0);
-        await goesThrough(page, ahead, push, "headset");
+        await goesThrough(page, ahead, (on) => pushStick(page, on), "headset");
       }
       await page.evaluate(() => window.__viewer.xr.exit());
       await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });

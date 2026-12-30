@@ -31,11 +31,19 @@ def mount_spa(app: FastAPI, static_dir: Path) -> None:
         if path == "api" or path.startswith("api/"):
             raise ApiError(404, "not_found", f"No API route for /{path}.")
         if path:
-            candidate = (root / path).resolve()
-            if candidate.is_relative_to(root) and candidate.is_file():
+            candidate = _file_at(root, path)
+            if candidate:
                 cache = _IMMUTABLE if candidate.parent.name == "assets" else _REVALIDATE
                 return FileResponse(candidate, headers={"Cache-Control": cache})
         return FileResponse(index, headers={"Cache-Control": _REVALIDATE})
+
+
+def _file_at(root: Path, path: str) -> Path | None:
+    try:
+        candidate = (root / path).resolve()
+        return candidate if candidate.is_relative_to(root) and candidate.is_file() else None
+    except (OSError, ValueError):  # longer than any file name, or with a NUL in it
+        return None
 
 
 def spa_available(static_dir: str | None) -> Path | None:

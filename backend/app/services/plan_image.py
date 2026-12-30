@@ -8,6 +8,9 @@ is the image's height and width (two little-endian 32-bit integers) and then one
 
 A small file can hold an enormous picture: 20,000 x 20,000 empty pixels are a 1.6 MB PNG and 1.6 GB in memory. So
 the size in the file's header is checked before anything is decoded, and the conversion works in strips.
+
+A phone saves a photo the way its sensor lies and only notes how it was held (EXIF orientation). Every picture is
+turned the way people see it, or the plan would lie on its side.
 """
 
 import io
@@ -27,6 +30,16 @@ PDF_LONG_SIDE = 3000  # px: a PDF page is rendered this big
 STRIP = 256  # rows converted at a time
 UNREADABLE = 3  # exit code when the output holds a message for the user instead of a picture
 HEADER = struct.Struct("<II")
+ORIENTATION = 0x0112  # EXIF tag: 1 as it is, and how to turn it otherwise
+TURNS = {
+    2: lambda gray: cv2.flip(gray, 1),
+    3: lambda gray: cv2.rotate(gray, cv2.ROTATE_180),
+    4: lambda gray: cv2.flip(gray, 0),
+    5: cv2.transpose,
+    6: lambda gray: cv2.rotate(gray, cv2.ROTATE_90_CLOCKWISE),
+    7: lambda gray: cv2.flip(cv2.transpose(gray), -1),
+    8: lambda gray: cv2.rotate(gray, cv2.ROTATE_90_COUNTERCLOCKWISE),
+}
 
 
 class UnreadableImage(Exception):
@@ -48,10 +61,11 @@ def is_plan_image(data: bytes) -> bool:
 
 def load(data: bytes) -> np.ndarray:
     """Grayscale uint8 array (H x W) of a picture or of a PDF's first page, at most MAX_SIDE px across."""
+    orientation = 1
     if data[:5] == b"%PDF-":
         gray = _render_pdf(data)
     else:
-        _check_size(data)
+        orientation = _check_header(data)
         image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
         if image is None:
             raise UnreadableImage("Not a readable picture. Upload a PNG, JPEG, WebP, TIFF, BMP or PDF floor plan.")
@@ -61,22 +75,34 @@ def load(data: bytes) -> np.ndarray:
     if max(gray.shape) > MAX_SIDE:
         k = MAX_SIDE / max(gray.shape)
         gray = cv2.resize(gray, (round(gray.shape[1] * k), round(gray.shape[0] * k)), interpolation=cv2.INTER_AREA)
-    return gray
+    return TURNS[orientation](gray) if orientation in TURNS else gray
 
 
-def _check_size(data: bytes) -> None:
-    """Refuse a picture with more than MAX_PIXELS. Pillow reads only the header here, nothing is decoded."""
+def _check_header(data: bytes) -> int:
+    """The picture's EXIF orientation; refuses one with more than MAX_PIXELS. Pillow reads only the header here,
+    nothing is decoded."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)  # our own limit says it better
             with Image.open(io.BytesIO(data)) as picture:
                 width, height = picture.size
+                exif = picture.info.get("exif")  # not in a TIFF, which OpenCV turns by itself
     except Image.DecompressionBombError as exc:
         raise _too_large() from exc
     except Exception:  # noqa: BLE001 - not for Pillow; OpenCV has the last word, and the same limit in the sandbox
-        return
+        return 1
     if width * height > MAX_PIXELS:
         raise _too_large(f" ({width} x {height} px)")
+    return _orientation(exif) if exif else 1
+
+
+def _orientation(exif: bytes) -> int:
+    try:
+        tags = Image.Exif()
+        tags.load(exif)
+        return int(tags.get(ORIENTATION, 1))
+    except Exception:  # noqa: BLE001 - damaged tags: the picture as it is
+        return 1
 
 
 def _too_large(size: str = "") -> UnreadableImage:

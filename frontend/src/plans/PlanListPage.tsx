@@ -21,12 +21,21 @@ export default function PlanListPage() {
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  /** Why the list may be out of date: gone as soon as it loads again. */
+  const [stale, setStale] = useState<string | null>(null);
+
   const refresh = useCallback(() => {
-    endpoints.listPlans().then(setPlans, (e) => setError(errorMessage(e)));
+    endpoints.listPlans().then(
+      (list) => {
+        setPlans(list);
+        setStale(null);
+      },
+      (e) => setStale(errorMessage(e)),
+    );
   }, []);
   useEffect(refresh, [refresh]);
-  // Plans being processed in the background: refresh until they are done.
-  const processing = plans?.some((p) => p.status === "processing") ?? false;
+  // Plans being processed in the background: refresh until they are done. Also when the list didn't come.
+  const processing = !!stale || (plans?.some((p) => p.status === "processing") ?? false);
   useEffect(() => {
     if (!processing) return;
     const timer = window.setInterval(refresh, 3000);
@@ -137,14 +146,14 @@ export default function PlanListPage() {
             <input ref={fileInput} type="file" accept=".dwg,.dxf,.pdf,.png,.jpg,.jpeg,.webp" hidden onChange={onPick} />
           </div>
           {busy && <p role="status">{busy}</p>}
-          {error && (
+          {(error ?? stale) && (
             <p className="error" role="alert">
-              {error}
+              {error ?? stale}
             </p>
           )}
         </section>
 
-        {plans === null && !error && <p className="muted">Loading your plans…</p>}
+        {plans === null && !stale && <p className="muted">Loading your plans…</p>}
         {plans?.length === 0 && <p className="muted">Nothing here yet. The plans you upload will show up here.</p>}
         {!!plans?.length && (
           <ul className="plan-list">

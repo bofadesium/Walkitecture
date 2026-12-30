@@ -43,9 +43,9 @@ export default function App() {
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, waiting } = useAuth();
   const location = useLocation();
-  if (loading) return <p className="loading">Signing you in…</p>;
+  if (loading) return <p className="loading">{waiting ? "The server isn't answering. Trying again…" : "Signing you in…"}</p>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <>{children}</>;
 }

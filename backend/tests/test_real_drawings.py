@@ -1,11 +1,12 @@
 """Parsing robustness on real-world drawing traits, plus end-to-end runs on /examples DWGs.
 
-The example tests need LibreDWG's dwg2dxf (present in the Docker image) and are skipped otherwise:
-    podman/docker run ... walkitecture-backend python -m pytest tests/test_real_drawings.py
+The example tests need LibreDWG's dwg2dxf and are skipped without it. GitHub runs them in the Docker image, which has it
+(.github/workflows/ci.yml, "The example drawings give the plans we expect").
 """
 
 import asyncio
 import io
+import json
 from pathlib import Path
 
 import ezdxf
@@ -18,10 +19,12 @@ from app.services.babylon_scene import build_scene
 from app.services.drawing_reader import describe_drawing
 from app.services.dwg_convert import convert_dwg_to_dxf, converter_available
 from app.services.dxf_parser import parse_dxf
+from app.services.guardrails import analyze, resolve
 from app.services.layers import layer_patterns
 from app.services.sample_plan import build_demo_dxf
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+FIXTURES = Path(__file__).resolve().parents[2] / "contracts" / "fixtures"
 
 
 def _dxf_bytes(doc) -> bytes:
@@ -132,3 +135,18 @@ def test_example_dwgs_end_to_end(settings, name, min_walls, min_windows, min_doo
     from app.services.babylon_scene import _Floorplan
 
     assert _Floorplan(result.building).connected((scene.camera.position[0], scene.camera.position[2]))
+
+
+@needs_examples
+@pytest.mark.skipif(not FIXTURES.is_dir(), reason="contracts/ not present")
+@pytest.mark.parametrize("name", ["call-center-offices", "apartments-140202"])
+def test_example_dwgs_are_read_as_their_scenes_show_them(settings, name):
+    """The public sample and the front page show these committed scenes. When a change to the parser is meant to change
+    them, too: scripts/export_fixtures.py."""
+    committed = json.loads((FIXTURES / f"{name}.scene.json").read_text(encoding="utf-8"))
+    dxf, _ = asyncio.run(convert_dwg_to_dxf((EXAMPLES / f"{name}.dwg").read_bytes(), settings))
+    result = parse_dxf(dxf, ParseOptions(), settings)
+    assert result.stats == committed["fixture"]["stats"]
+    assert result.warnings == committed["fixture"]["warnings"]
+    building = resolve(result.building, analyze(result.building).findings, [], {}).building
+    assert building.model_dump(mode="json", by_alias=True) == committed["model"]

@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 import { addressWith, broughtAlong } from "./address";
 import { begin, change, type History } from "./history";
 import { type Build, loadBuild, saveBuild } from "./saved";
@@ -25,6 +25,8 @@ export function useSaved(client?: string): [History<Build> | null, Dispatch<SetS
     return onTop(saved && begin(saved), broughtAlong(window.location.hash));
   });
   const now = builds?.now ?? null;
+  /** Saves the last change, until that has happened. */
+  const unsaved = useRef<(() => void) | null>(null);
 
   // Once a plan has come along, the address lets go of it: a reload goes on with the plan as it is by then.
   useEffect(() => {
@@ -46,12 +48,26 @@ export function useSaved(client?: string): [History<Build> | null, Dispatch<SetS
   useEffect(() => {
     if (!now) return;
     window.addressForHeadset = () => addressWith(now, window.location.href);
-    const timer = window.setTimeout(() => saveBuild(now, client), SAVE_AFTER);
+    unsaved.current = () => {
+      unsaved.current = null;
+      saveBuild(now, client);
+    };
+    const timer = window.setTimeout(() => unsaved.current?.(), SAVE_AFTER);
     return () => {
       window.clearTimeout(timer);
       delete window.addressForHeadset;
     };
   }, [now, client]);
+
+  // Whoever leaves right after a change doesn't lose it.
+  useEffect(() => {
+    const save = () => unsaved.current?.();
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      save();
+    };
+  }, [client]);
 
   return [builds, setBuilds];
 }

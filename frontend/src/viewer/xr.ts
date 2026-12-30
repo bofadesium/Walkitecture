@@ -217,7 +217,7 @@ export class XrSession {
     }
     const scale = helper.baseExperience.sessionManager.worldScalingFactor;
     if (this.unread && this.message && !this.card.showing) {
-      this.board.show(this.message, camera, scale);
+      this.board.show(this.message, camera, scale, this.keysOnly);
       this.unread = false;
     }
     this.board.update(camera, scale, seconds);
@@ -243,7 +243,10 @@ export class XrSession {
 
   /** Builds Babylon's XR helper ahead of time: entering must happen right inside the button's click. */
   prepare(): Promise<WebXRDefaultExperience> {
-    this.ready ??= this.create();
+    this.ready ??= this.create().catch((error: unknown) => {
+      this.ready = null; // the next click tries again
+      throw error;
+    });
     return this.ready;
   }
 
@@ -278,11 +281,11 @@ export class XrSession {
 
   /** Starts a headset session ("vr" or "mr"); call from a click handler. */
   async enter(mode: XrMode): Promise<void> {
-    if (this.running) return;
-    const helper = await this.prepare();
-    this.host.enterFrom();
+    if (this.running || this.pending) return; // a second click while the headset is still starting
     this.pending = mode;
     try {
+      const helper = await this.prepare();
+      this.host.enterFrom();
       // Babylon falls back from local-floor to local when a browser lacks it; PICO Browser has local-floor.
       await helper.baseExperience.enterXRAsync(mode === "vr" ? "immersive-vr" : "immersive-ar", "local-floor");
     } catch (error) {
@@ -329,13 +332,16 @@ export class XrSession {
 
   /**
    * Keyboard controls in the headset, for the PICO Emulator (and a keyboard paired with a headset): WASD walk
-   * (arrows up / down too), Shift runs, arrows left / right snap-turn, T tabletop, V vignette, Esc leaves. E opens
-   * doors as on the desktop (the viewer's own key), and on the model does what the trigger does, where you look.
+   * (arrows up / down too), Shift runs, arrows left / right snap-turn, T tabletop, V vignette, Esc leaves, and the
+   * digits pick an answer on the board. E opens doors as on the desktop (the viewer's own key), and on the model does what the trigger does, where you look.
    */
   private keyDown(event: KeyboardEvent): void {
     if (isTyping(event.target)) return;
     this.keys.add(event.code);
     if (event.repeat) return;
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
+    // A page with keys of its own for the answers has taken it by now.
+    if (digit && !event.defaultPrevented) this.answer(Number(digit[1]) - 1);
     if (event.code === "ArrowLeft") this.snapTurn(-1);
     if (event.code === "ArrowRight") this.snapTurn(1);
     if (event.code === "KeyT") this.setTabletop(!this.status?.tabletop);
@@ -343,6 +349,11 @@ export class XrSession {
     if (event.code === "KeyV") this.toggleVignette();
     if (event.code === "KeyH") this.onCycleHeight?.();
     if (event.code === "Escape") void this.exit();
+  }
+
+  /** Picks an answer on the board by its number. */
+  private answer(index: number): void {
+    if (index < (this.board.showing?.choices?.length ?? 0)) this.onAnswer?.(index);
   }
 
   /** Walking from the keyboard: x (right) and y (forward = -1), like a stick. */

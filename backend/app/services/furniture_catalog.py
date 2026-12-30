@@ -116,6 +116,17 @@ DOOR_LEAF = FurnitureModel(
     credit=UNVERIFIED,
 )
 
+# Words that only look like one of the keywords below, or like "door" and "window" in classify.py: the outdoor unit of
+# an air conditioner is no door, and a parking space no (king-size) bed. They are left out before a name is looked at.
+FALSE_FRIENDS = re.compile(
+    r"(?<![a-z])(?:"
+    r"(?:in|out)doors?|(?:so|im|ex|re|trans|de)port(?:e[ds]?|ing)?|ventil[a-z]*"
+    r"|(?:par|coo|smo|wor|ban|trac|chec|loc)king|c[aá]maras?|tableros?|tablets?|(?:por|sui|adjus)tables?|stables?"
+    r"|profiles?|seattle|chestnuts?"
+    r")(?![a-z])",
+    re.IGNORECASE,
+)
+
 # Keyword patterns (matched against block names, then layer names) -> category. First match wins, so
 # specific names come before generic ones ("bedside table" is a nightstand, "kitchen cabinet" a kitchen unit).
 CATEGORY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
@@ -160,6 +171,7 @@ def category_for(*names: str | None) -> str | None:
     for name in names:
         if not name:
             continue
+        name = FALSE_FRIENDS.sub(" ", name)
         for category, pattern in CATEGORY_PATTERNS:
             if pattern.search(name):
                 return category

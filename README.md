@@ -28,7 +28,7 @@ in **VR and mixed reality** on PICO headsets, and without a plan of your own you
 
 ## Where to see it
 
-This README describes the code on `main`. The live site and the released app are older (as of December 29, 2026):
+This README describes the code on `main`. The live site and the released app are older (as of December 30, 2026):
 
 | Where | What you get there |
 | --- | --- |
@@ -178,8 +178,8 @@ nothing to upload, and you don't need an account.
 ![Creative mode from above: with every click, the bedroom door opens another way, into the one room or the other, hinges left or right](docs/play-doors.gif)
 
 All three work with a mouse and keyboard and on phones. In a headset you can walk through all of them, and story mode's
-questions hang in front of you: point at an answer and pull the trigger. With your plan as a model on the table, the trigger
-also opens its doors another way. The rest of building needs a screen.
+questions hang in front of you: point at an answer and pull the trigger, or press its number on a keyboard. With your plan as a
+model on the table, the trigger also opens its doors another way. The rest of building needs a screen.
 
 ### A career: money, lives and three levels
 
@@ -279,7 +279,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full pipeline, schemas, API, da
 
 Uploads can be DWG, DXF, PDF, PNG, JPEG or WebP, up to 25 MB. Walls, doors, windows and rooms in a PDF or picture are
 read from the image, and the sizes are estimated from the doors, so a CAD drawing is the more exact input. Rooms from a picture
-are called Room 1, Room 2 and so on.
+are called Room 1, Room 2 and so on. A phone photo is turned the way you held the phone.
 
 A DWG stores precise endpoints, polygon vertices, block references with position and rotation, layer names, and
 drawing units—no pixel-based estimation needed. But a DWG is **not automatically a semantic building model**:
@@ -287,6 +287,7 @@ drawing units—no pixel-based estimation needed. But a DWG is **not automatical
 - Two parallel lines may be a wall; physical thickness is inferred from the gap.
 - `lineweight` is a display property, not wall thickness.
 - A rectangle may be a room, a table, or a symbol; layer and block names help identify it.
+- A circle or hexagon with a number beside a door or window is only its tag. A room's tag gives the room its name.
 - Units may be missing or wrong, so the server guesses from the size of the building, and the API takes another unit or scale
   (`POST /api/plans/{id}/parse`).
 
@@ -321,7 +322,8 @@ classification mistakes through validated operations.
 1. **Select** an object by clicking it in the scene.
 2. **Describe** a change ("Make this window 50% wider") or use a slider.
 3. The server **interprets** text into an allowlisted operation (`resize_selected_window`, `resize_windows`,
-   `set_ceiling_height`, `move_selected_wall`, `delete_wall`, `delete_furniture`).
+   `set_ceiling_height`, `move_selected_wall`, `delete_wall`, `delete_furniture`). Without an AI key, rules read the usual
+   sentences. When it isn't clear what you mean, the chat asks.
 4. The server **validates** it, stores the previous state for Undo, and returns the new model plus `affectedIds`.
 5. The browser **rebuilds only those meshes** and their colliders, keeping the camera where it is.
 
@@ -342,12 +344,13 @@ cd frontend && npm run e2e:layout -- http://localhost:5173  # desktop and phone 
 cd frontend && npm run e2e:outdoors -- http://localhost:5173  # the lot, fence and grass around every sample plan (no backend needed)
 cd frontend && npm run e2e:finishes -- http://localhost:5173  # wall, floor and roof choices, floor dividers (no backend needed)
 cd frontend && npm run e2e:play -- http://localhost:5173    # story, creative and demo mode, and the career (no backend needed)
+cd frontend && npm run e2e:setbacks -- http://localhost:5173  # logins, plans and the career when the server fails (no backend needed)
 cd frontend && npm run e2e:xr -- http://localhost:5173      # VR and MR on an emulated headset (no backend needed)
 ```
 
 The browser tests look for Google Chrome where macOS has it; elsewhere, set `CHROME_PATH`. GitHub runs the backend's tests, the
-unit tests, the linters and the Docker build on every pull request ([`ci.yml`](.github/workflows/ci.yml)). The backend's own
-commands are in [`backend/README.md`](backend/README.md).
+unit tests, the linters and the Docker build on every pull request, and reads two of the example DWGs there
+([`ci.yml`](.github/workflows/ci.yml)). The backend's own commands are in [`backend/README.md`](backend/README.md).
 
 Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features (for another OpenAI-compatible
 service, also set `OPENAI_BASE_URL` and `OPENAI_MODEL`; see `.env.example`). Production deployment
@@ -404,8 +407,8 @@ cd frontend && npm run pico -- --page play        # story, creative and demo mod
 
 Then press **Enter VR** or **Enter MR**. In the emulator, the keyboard drives the headset view: **WASD** / ↑ ↓ walk ·
 **Shift** runs · **← →** turn 30° · **E** opens the door you look at, and does what the trigger does with the doors of the model ·
-**T** tabletop model · **V** comfort vignette · **H** height (yours → average woman → average man) · **Esc** leaves. The same steps
-by hand:
+**T** tabletop model · **V** comfort vignette · **H** height (yours → average woman → average man) · the **number keys** answer
+story mode's questions · **Esc** leaves. The same steps by hand:
 
 ```bash
 pico-cli emulator create --avd Walkitecture_Test -y && pico-cli emulator start --avd Walkitecture_Test

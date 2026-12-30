@@ -37,6 +37,27 @@ export function setToken(token: string | null): void {
   }
 }
 
+/** Whether a call failed only for now: no connection, a server that is starting again, or a tunnel with too much to do. */
+function isPassing(error: unknown): boolean {
+  return error instanceof ApiError && ([0, 408, 429].includes(error.status) || error.status >= 500);
+}
+
+const TRY_AGAIN = { first: 1000, last: 15_000 }; // ms until the next try, twice as long every time
+
+/** Asks the server, and asks again for as long as it doesn't answer. `over`: nobody is waiting for it any more. */
+export async function untilAnswered<T>(ask: () => Promise<T>, over: () => boolean, onWait?: () => void): Promise<T> {
+  for (let wait = TRY_AGAIN.first; ; wait = Math.min(2 * wait, TRY_AGAIN.last)) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!isPassing(error) || over()) throw error;
+      onWait?.();
+      await new Promise((done) => setTimeout(done, wait));
+      if (over()) throw error;
+    }
+  }
+}
+
 /** Called when the server rejects our token (expired / user deleted). Set by AuthProvider. */
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -80,22 +101,34 @@ export async function api<T>(path: string, { method = "GET", query, json, form, 
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   const data = text ? safeJson(text) : null;
+  if (data === undefined) {
+    // Not from our server: a proxy's own page, as when the server behind it is starting again.
+    throw new ApiError(response.ok ? 502 : response.status, "bad_response", unreadable(response.status));
+  }
   if (!response.ok) {
     const err = (data as { error?: { code?: string; message?: string; problems?: Problem[] } } | null)?.error;
     const detail = (data as { detail?: unknown } | null)?.detail;
     const message = err?.message ?? (typeof detail === "string" ? detail : `Request failed (HTTP ${response.status}).`);
-    if (response.status === 401 && !anonymous) onUnauthorized?.();
+    // An answer to a login that has been replaced since says nothing about the new one.
+    if (response.status === 401 && !anonymous && token === getToken()) onUnauthorized?.();
     throw new ApiError(response.status, err?.code ?? `http_${response.status}`, message, err?.problems ?? []);
   }
   return data as T;
 }
 
+/** What a JSON text says; undefined when it isn't one. */
 function safeJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    return { error: { code: "bad_response", message: text.slice(0, 200) } };
+    return undefined;
   }
+}
+
+function unreadable(status: number): string {
+  if (status === 413) return "That is too large for the server.";
+  if (status === 429) return "Too many requests at once. Try again in a minute.";
+  return "The server isn't answering right now. Try again in a minute.";
 }
 
 export function errorMessage(error: unknown): string {

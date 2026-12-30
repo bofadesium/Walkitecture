@@ -225,30 +225,44 @@ export class Footprint {
     return done;
   }
 
-  /** The edges of `mask`; with `other`, only those between a cell of `mask` and one of `other`. */
-  edges(mask: Uint8Array, other?: Uint8Array): Edge[] {
+  /** The edges of `mask`. */
+  edges(mask: Uint8Array): Edge[] {
+    return this.sides((at, across) => (mask[at] && (across < 0 || !mask[across]) ? 1 : 0)).map(({ edge }) => edge);
+  }
+
+  /** Where areas touch: the edges between the cells with one number in `owner` and those with a higher one. */
+  borders(owner: Uint16Array): { between: [number, number]; edge: Edge }[] {
+    const pairs = 2 ** 16;
+    return this.sides((at, across) => (across >= 0 && owner[at] && owner[across] > owner[at] ? owner[at] * pairs + owner[across] : 0))
+      .sort((a, b) => a.kind - b.kind)
+      .map(({ kind, edge }) => ({ between: [Math.floor(kind / pairs), kind % pairs], edge }));
+  }
+
+  /** Straight stretches of cell sides of the same kind, 0 being none. `kindOf` gets a cell and the one across, -1 beyond the grid. */
+  private sides(kindOf: (at: number, across: number) => number): { kind: number; edge: Edge }[] {
     const { columns, rows, x0, z0, cell } = this.grid;
-    const found: Edge[] = [];
-    const across = (index: number, inGrid: boolean) => (other ? inGrid && !!other[index] : !inGrid || !mask[index]);
+    const found: { kind: number; edge: Edge }[] = [];
     for (const [nu, nv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const [lines, count] = nu ? [columns, rows] : [rows, columns];
       for (let line = 0; line < lines; line++) {
-        let start = -1;
+        const inGrid = line + nu + nv >= 0 && line + nu + nv < lines;
+        const at = (line + (nu + nv > 0 ? 1 : 0)) * cell;
+        let [start, kind] = [0, 0];
         for (let i = 0; i <= count; i++) {
-          const [c, r] = nu ? [line, i] : [i, line];
-          const [c2, r2] = [c + nu, r + nv];
-          const edge =
-            i < count && !!mask[r * columns + c] && across(r2 * columns + c2, c2 >= 0 && r2 >= 0 && c2 < columns && r2 < rows);
-          if (edge && start < 0) start = i;
-          if (edge || start < 0) continue;
-          const at = (line + (nu + nv > 0 ? 1 : 0)) * cell;
+          const index = nu ? i * columns + line : line * columns + i;
+          const now = i < count ? kindOf(index, inGrid ? index + nu + nv * columns : -1) : 0;
+          if (now === kind) continue;
           const [from, to] = [start * cell, i * cell];
-          found.push(
-            nu
-              ? { u0: x0 + at, u1: x0 + at, v0: z0 + from, v1: z0 + to, nu, nv }
-              : { u0: x0 + from, u1: x0 + to, v0: z0 + at, v1: z0 + at, nu, nv },
-          );
-          start = -1;
+          if (kind) {
+            found.push({
+              kind,
+              edge: nu
+                ? { u0: x0 + at, u1: x0 + at, v0: z0 + from, v1: z0 + to, nu, nv }
+                : { u0: x0 + from, u1: x0 + to, v0: z0 + at, v1: z0 + at, nu, nv },
+            });
+          }
+          start = i;
+          kind = now;
         }
       }
     }

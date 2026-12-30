@@ -2,6 +2,21 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Open kitchens and large floors no longer freeze the page
+
+- **Three names in one open room could freeze a plan's page for good.** Kitchen, dining and living room in a row, at equal
+  distances, were enough: the search for the wooden strips between them went around in circles.
+- **Large floors open in seconds.** When a drawing's doors aren't recognized, all its rooms are one space, and that space was
+  measured again for every name in it. A floor of 40 offices was still not there after 100 seconds, now it is after 2.5. With 500
+  names, the browser ran out of memory.
+- **The strip between two open rooms lies in the opening,** also when a room's name is written right beside the wall. Where more
+  than 20 names share one space, there are no strips.
+- Ordinary plans are measured three times as fast, too. That happens after every change to a plan.
+- How it works: `FloorGrid.space` and `measureRooms` in `viewer/roomSizes.ts` find and measure every space once; `shortestCut` in
+  `viewer/dividers.ts` finds out for all names at once which line divides them.
+- Tested: 118 unit tests (5 new ones, of which 4 fail or don't end without the change), ESLint, type check, build, and the layout,
+  finishes and outdoors tests in a browser. 8,000 rooms of random plans get the same sizes as before, and their names stay within 4 cm.
+
 ## 2026-12-30 — CAD drawings the way American offices make them
 
 - **The numbers beside doors and windows are no openings any more.** Such drawings, and everything that Revit exports, put a circle or

@@ -71,7 +71,7 @@ type RoomLabel = Pick<RoomSize, "id" | "name" | "written" | "label">;
 
 /** A closed-in piece of floor, with the names that are written there and the furniture that tells what rooms are. */
 interface Space {
-  cells: Set<number>;
+  cells: Int32Array;
   labels: RoomLabel[];
   things: { category: string; at: Point }[];
 }
@@ -97,11 +97,11 @@ export function roomLabels({ model, babylon: spec }: SceneResponse, grid?: Floor
   const spaces: Space[] = [];
   const spaceAt = (spot: Point): Space | null => {
     const start = floor.floorNear(spot);
-    if (start === null) return null;
-    const known = spaces.find(({ cells }) => cells.has(start));
-    const cells = known ? null : floor.fill(start);
-    if (cells) spaces.push({ cells: new Set(cells), labels: [], things: [] });
-    return known ?? (cells ? spaces.at(-1)! : null); // null: outdoors
+    const cells = start === null ? null : floor.space(start);
+    if (!cells) return null; // outdoors
+    const known = spaces.find((space) => space.cells === cells);
+    if (!known) spaces.push({ cells, labels: [], things: [] });
+    return known ?? spaces.at(-1)!;
   };
   for (const label of labels) spaceAt(label.label)?.labels.push(label);
   for (const { category, footprintCenter: [x, , z] } of spec.furniture) {
@@ -119,7 +119,7 @@ export function roomLabels({ model, babylon: spec }: SceneResponse, grid?: Floor
     }
     const beside = spaces.flatMap((space) => {
       const thing = space.labels.length ? undefined : space.things.find(({ category }) => things.includes(category));
-      const away = thing ? [...space.cells].reduce((least, cell) => Math.min(least, apart(floor.at(cell), label.label)), Infinity) : Infinity;
+      const away = thing ? space.cells.reduce((least, cell) => Math.min(least, apart(floor.at(cell), label.label)), Infinity) : Infinity;
       return thing && away <= BESIDE ? [{ space, thing, away }] : [];
     });
     if (!beside.length) continue;
@@ -145,25 +145,24 @@ export function measureRooms(scene: SceneResponse): RoomSize[] {
   const directions = [...new Set(strips.map((s) => Math.round((foldAngle(s.angle) * 1800) / Math.PI)))].map((d) => (d * Math.PI) / 1800);
   const outlines = new Map((model.rooms ?? []).map((r) => [r.id, r.polygon as Point[] | null | undefined]));
 
-  const found = roomLabels(scene, grid).map((room) => {
+  const rooms = roomLabels(scene, grid).map((room) => {
     const outline = outlines.get(room.id);
     const start = grid.floorNear(room.label, outline);
-    return { room, outline, start, cells: start === null ? null : grid.fill(start, outline) };
+    return { room, outline, start, cells: start === null ? null : outline ? grid.fill(start, outline) : grid.space(start) };
   });
+  const sizes = rooms.map(({ room }): RoomSize => ({
+    ...room, height, heightAssumed, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: room.label, space: null,
+  }));
 
-  return found.map(({ room, outline, cells }, index) => {
-    const { label } = room;
-    const base = { ...room, height, heightAssumed };
-    if (!cells?.length) {
-      return { ...base, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: label, space: null };
-    }
-    const inside = new Set(cells);
-    const others = found.filter((o) => o.room.id !== room.id && o.start !== null && inside.has(o.start));
-    const repeated = others.some((o) => o.room.name === room.name && found.indexOf(o) < index);
-    const openTo = [...new Set(others.map((o) => o.room.name).filter((name) => name !== room.name))];
+  // Names with no wall between them share one space, which is measured once.
+  for (const cells of new Set(rooms.map((room) => room.cells))) {
+    if (!cells?.length) continue;
+    const depth = grid.depth(cells);
+    const here = rooms.flatMap(({ room, outline, start, cells: own }, index) => (start !== null && depth[start] ? [{ room, outline, index, own }] : []));
+    const measured = here.filter(({ own }) => own === cells);
 
     // The room's own direction: the wall direction with the smallest rectangle around it.
-    const sides = [...strips.flatMap(corners), ...(outline ?? [])];
+    const sides = [...strips.flatMap(corners), ...(measured[0].outline ?? [])];
     let best: { a: number; b: number; area: number } | null = null;
     for (const angle of directions) {
       const [a, b] = [angle, angle + RIGHT_ANGLE].map((dir) => {
@@ -174,17 +173,23 @@ export function measureRooms(scene: SceneResponse): RoomSize[] {
     }
     const { a, b, area } = best!;
     const irregular = (cells.length * grid.cell * grid.cell) / area < RECTANGLE;
-    return {
-      ...base,
-      length: Math.max(a, b),
-      width: Math.min(a, b),
-      irregular,
-      openTo,
-      repeated,
-      // Rooms that share a space keep their names near where the drawing has them.
-      ...grid.clearing(cells, label, openTo.length ? NEAR_NAME : Infinity),
-    };
-  });
+
+    const names = new Set(here.map(({ room }) => room.name));
+    for (const { room, index } of measured) {
+      const openTo = [...names].filter((name) => name !== room.name);
+      sizes[index] = {
+        ...sizes[index],
+        length: Math.max(a, b),
+        width: Math.min(a, b),
+        irregular,
+        openTo,
+        repeated: here.some((other) => other.room.name === room.name && other.index < index),
+        // Rooms that share a space keep their names near where the drawing has them.
+        ...grid.clearing(cells, room.label, openTo.length ? NEAR_NAME : Infinity, depth),
+      };
+    }
+  }
+  return sizes;
 }
 
 /**
@@ -278,6 +283,8 @@ export class FloorGrid {
   readonly columns: number;
   readonly rows: number;
   readonly solid: Uint8Array;
+  /** The free floor in the pieces that walls divide it into: the piece of every cell (counted from 1), and the cells of each. */
+  private pieces: { at: Int32Array; cells: (Int32Array | null)[] } | null = null;
 
   constructor(strips: Strip[], bounds: { min: number[]; max: number[] }, cell = CELL, margin = MARGIN) {
     const [w, d] = [bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]];
@@ -350,11 +357,52 @@ export class FloorGrid {
   /** The free cells at most `reach` (m) from a point. */
   around([x, z]: Point, reach: number): number[] {
     const cells: number[] = [];
-    for (let index = 0; index < this.solid.length; index++) {
-      const [cx, cz] = this.at(index);
-      if (!this.solid[index] && Math.hypot(cx - x, cz - z) <= reach) cells.push(index);
+    const range = (at: number, origin: number, count: number) =>
+      [Math.max(0, Math.floor((at - reach - origin) / this.cell)), Math.min(count - 1, Math.floor((at + reach - origin) / this.cell))];
+    const [c0, c1] = range(x, this.x0, this.columns);
+    const [r0, r1] = range(z, this.z0, this.rows);
+    for (let r = r0; r <= r1; r++) {
+      for (let index = r * this.columns + c0; index <= r * this.columns + c1; index++) {
+        const [cx, cz] = this.at(index);
+        if (!this.solid[index] && Math.hypot(cx - x, cz - z) <= reach) cells.push(index);
+      }
     }
     return cells;
+  }
+
+  /** The floor that walls close in around a free cell, the same list for every cell in it. Null: outdoors. */
+  space(cell: number): Int32Array | null {
+    const { at, cells } = (this.pieces ??= this.divide());
+    return cells[at[cell] - 1];
+  }
+
+  private divide(): NonNullable<FloorGrid["pieces"]> {
+    const { solid, columns } = this;
+    const at = new Int32Array(solid.length);
+    const cells: (Int32Array | null)[] = [];
+    /** The free cells, piece by piece. */
+    const order = new Int32Array(solid.length);
+    const steps = [-1, 1, -columns, columns];
+    let count = 0;
+    for (let start = 0; start < solid.length; start++) {
+      if (solid[start] || at[start]) continue;
+      const first = count;
+      let outdoors = false;
+      order[count++] = start;
+      at[start] = cells.length + 1;
+      for (let i = first; i < count; i++) {
+        const c = order[i] % columns;
+        outdoors ||= c === 0 || c === columns - 1 || order[i] < columns || order[i] >= solid.length - columns;
+        for (const step of steps) {
+          const next = order[i] + step;
+          if (solid[next] !== 0 || at[next]) continue; // also beyond the grid
+          at[next] = cells.length + 1;
+          order[count++] = next;
+        }
+      }
+      cells.push(outdoors ? null : order.subarray(first, count));
+    }
+    return { at, cells };
   }
 
   /** Every cell reachable from `start`, or null when that leads out of the building. */
@@ -376,7 +424,7 @@ export class FloorGrid {
   }
 
   /** How far the cells reach along a direction (m), from their outer edges. */
-  extent(cells: number[], dir: number): [number, number] {
+  extent(cells: Iterable<number>, dir: number): [number, number] {
     const [cos, sin] = [Math.cos(dir), Math.sin(dir)];
     let lo = Infinity;
     let hi = -Infinity;
@@ -389,34 +437,36 @@ export class FloorGrid {
     return [lo - this.cell / 2, hi + this.cell / 2];
   }
 
+  /** For each of `cells`, how far it is (in cells) to the nearest one that isn't among them; 0 for all others. */
+  depth(cells: ArrayLike<number>): Float32Array {
+    const { columns } = this;
+    // Two sweeps, straight steps 1 and diagonal ones √2.
+    const depth = new Float32Array(this.solid.length);
+    const sorted = Int32Array.from(cells).sort();
+    for (const index of sorted) depth[index] = Infinity;
+    const relax = (index: number, step: number) => {
+      const nearest = Math.min(
+        depth[index + step] + 1,
+        depth[index + step * columns] + 1,
+        depth[index + step * columns - 1] + Math.SQRT2,
+        depth[index + step * columns + 1] + Math.SQRT2,
+      );
+      if (nearest < depth[index]) depth[index] = nearest;
+    };
+    for (let i = 0; i < sorted.length; i++) relax(sorted[i], -1);
+    for (let i = sorted.length - 1; i >= 0; i--) relax(sorted[i], 1);
+    return depth;
+  }
+
   /**
    * The spot among `cells` with the most free floor around it, at most `reach` from `label`. In a long room many
    * spots are equally good: the one in the middle of them wins.
    */
-  clearing(cells: number[], label: Point, reach: number): Pick<RoomSize, "spot" | "space"> {
+  clearing(cells: ArrayLike<number>, label: Point, reach: number, depth = this.depth(cells)): Pick<RoomSize, "spot" | "space"> {
     const { columns, cell } = this;
-    // Distance (cells) to the nearest cell outside the room: two sweeps, straight steps 1 and diagonal ones √2.
-    const away = new Float32Array(this.solid.length);
-    for (const index of cells) away[index] = Infinity;
-    const sorted = Int32Array.from(cells).sort();
-    const relax = (index: number, step: number) => {
-      const nearest = Math.min(
-        away[index + step] + 1,
-        away[index + step * columns] + 1,
-        away[index + step * columns - 1] + Math.SQRT2,
-        away[index + step * columns + 1] + Math.SQRT2,
-      );
-      if (nearest < away[index]) away[index] = nearest;
-    };
-    for (let i = 0; i < sorted.length; i++) relax(sorted[i], -1);
-    for (let i = sorted.length - 1; i >= 0; i--) relax(sorted[i], 1);
-
-    const allowed = cells.filter((index) => {
-      const [x, z] = this.at(index);
-      return Math.hypot(x - label[0], z - label[1]) <= Math.max(reach, NEAR_LABEL);
-    });
-    const most = allowed.reduce((max, index) => Math.max(max, away[index]), 0);
-    const best = allowed.filter((index) => away[index] >= most - 1);
+    const allowed = reach === Infinity ? Array.from(cells) : this.around(label, Math.max(reach, NEAR_LABEL)).filter((index) => depth[index]);
+    const most = allowed.reduce((max, index) => Math.max(max, depth[index]), 0);
+    const best = allowed.filter((index) => depth[index] >= most - 1);
     const mean = best.map((index) => this.at(index)).reduce((sum, p) => [sum[0] + p[0], sum[1] + p[1]], [0, 0]);
     const middle: Point = [mean[0] / best.length, mean[1] / best.length];
     let spot = best[0];
@@ -432,9 +482,9 @@ export class FloorGrid {
     // Free floor on both sides of the spot: twice the shorter one.
     const run = (step: number) => {
       let n = 0;
-      while (away[spot + (n + 1) * step] > 0 && away[spot - (n + 1) * step] > 0) n++;
+      while (depth[spot + (n + 1) * step] > 0 && depth[spot - (n + 1) * step] > 0) n++;
       return (2 * n + 1) * cell;
     };
-    return { spot: this.at(spot), space: { x: run(1), z: run(columns), around: 2 * away[spot] * cell } };
+    return { spot: this.at(spot), space: { x: run(1), z: run(columns), around: 2 * depth[spot] * cell } };
   }
 }

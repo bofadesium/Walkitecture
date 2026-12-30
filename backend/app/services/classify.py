@@ -2,7 +2,7 @@
 
 Signals, strongest first:
 1. INSERT block names (multilingual keywords: door/puerta, window/ventana, bed/cama, ...).
-2. Layer names (configurable glob patterns; English AIA-style and Spanish defaults).
+2. Layer names (configurable glob patterns; the defaults know the usual names in seven languages).
 3. Geometry: on mixed "openings" layers (e.g. CARPINTERIA), a block that contains an ARC (a door
    swing) is a door, otherwise a window.
 """
@@ -28,7 +28,9 @@ FIXTURE_LAYER = re.compile(r"sanit|plumb|fontaner|ducha|shower|aparato|fixture",
 # drawing that Revit exports, A-DOOR-IDEN holds the doors' numbers in their circles and A-WALL-PATT the hatching.
 ANNOTATION_WORDS = frozenset(
     "IDEN TAG TAGS LABEL LABELS NUM NUMB NUMBER NUMBERS TEXT TEXTS TXT NOTE NOTES ANNO DIM DIMS DIMENSION "
-    "DIMENSIONS PATT PATTERN HATCH SCHEDULE TEXTO TEXTOS NOTA NOTAS COTA COTAS SOMBREADO ETIQUETA ETIQUETAS".split()
+    "DIMENSIONS PATT PATTERN HATCH SCHEDULE TEXTO TEXTOS NOTA NOTAS COTA COTAS SOMBREADO ETIQUETA ETIQUETAS "
+    "QUOTE QUOTATURE TESTO TESTI TRATTEGGIO TRATTEGGI RETINI COTES COTATION COTATIONS TEXTE TEXTES HACHURE HACHURES "
+    "BEMASSUNG BEMASSUNGEN BESCHRIFTUNG SCHRAFFUR SCHRAFFUREN COTAGEM HACHURA HACHURAS".split()
 )
 # "PLAN$0$A-WALL", "PLAN|A-WALL": the name of the drawing that a layer or block came in with goes before its own.
 XREF_PREFIX = re.compile(r"^.*(?:\||\$\d+\$)")
@@ -40,10 +42,16 @@ TAG_BLOCK = re.compile(
     re.IGNORECASE,
 )
 
-DOOR_BLOCK = re.compile(r"door|puerta|porte|\btür", re.IGNORECASE)
-# Cryptic abbreviations (P40, PC40, pp, pndo, NPBAÑO) only count as doors if the block has a swing arc.
-WEAK_DOOR_BLOCK = re.compile(r"^p\d|^pc\d|^pp?\d*$|^pndo|^np|^pd$", re.IGNORECASE)
-WINDOW_BLOCK = re.compile(r"window|ventana|fenster|fenetre|glaz|^v\d|^vent", re.IGNORECASE)
+# In French, a "porte" is a door, but a "porte-serviettes" a towel rail and a "portemanteau" a coat rack.
+DOOR_BLOCK = re.compile(
+    r"door|puerta|porte(?![\W_]*(?:serviette|manteau|papier|savon|parapluie))|t(?:ü|ue)r(?!z)", re.IGNORECASE
+)
+# Cryptic abbreviations (P40, PC40, pp, pndo, NPBAÑO, D900) only count as doors if the block has a swing arc. So does
+# "porta", which is a door in Italian, Portuguese and Catalan, but a holder in "porta rollos" (toilet paper).
+WEAK_DOOR_BLOCK = re.compile(
+    r"^p\d|^pc\d|^pp?\d*$|^pndo|^np|^pd$|^dr?[\W_]?\d{2,4}(?!\d)|(?<![a-z])portas?(?![a-z])", re.IGNORECASE
+)
+WINDOW_BLOCK = re.compile(r"window|ventana|fenster|fen[eê]tre|finestr|janela|glaz|^v\d|^vent", re.IGNORECASE)
 TEXT_TYPES = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF"}
 ANNOTATION_TYPES = TEXT_TYPES | {"DIMENSION", "LEADER", "MULTILEADER", "TOLERANCE"}
 LINEAR_TYPES = {"LINE", "LWPOLYLINE", "POLYLINE"}

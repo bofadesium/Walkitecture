@@ -2,6 +2,22 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Drawings from Italy, France, Germany, Portugal and Catalonia are read without AI, too
+
+- **Their doors and windows are found.** Layers called "PORTE", "FENÊTRES", "TÜREN" or "JANELAS" meant nothing to the reader. Without
+  an AI key such a plan had no doors and windows, and its steps and dimension lines became walls. The usual names of walls, doors,
+  windows, furniture and rooms are known in all these languages now, next to English and Spanish.
+- **A toilet stays in its "Bagno".** The checks after an upload only knew "bathroom" and "baño". In a "Badezimmer" they threw out the
+  toilet and kept the washbasin that had been read as a kitchen sink. And a "Balkon" got a wall with a window along its open side.
+- **Rooms with Chinese names are found,** too. Most have only two characters, which counted as too short for a name.
+- Doors called "D900" or "DR-36" are doors on any layer. A French "porte-serviettes" (a towel rail) isn't one.
+- When no walls are found, the message no longer lists all the patterns we look for.
+- A sample plan that crashes the reader when the site starts no longer keeps the other samples out.
+- How it works: the names of layers are in `config.py`, those of rooms in `services/room_names.py` (new), those of furniture in
+  `furniture_catalog.py`. Whoever sets `WALL_LAYERS` or the like in `.env` still replaces the whole list.
+- Tested: 778 backend tests, 120 of them new, and ruff. Without the change, 66 of the 81 new ones that can run there fail. One
+  compares the server's names of rooms with those that the page translates. The drawings in these tests are made up.
+
 ## 2026-12-30 — A finger that scrolls doesn't move a slider, and ceilings have no dots
 
 - **On a phone, scrolling with a finger on a slider changed it.** "Ceiling height" said 5.25 m while the ceiling was still 3.05 m

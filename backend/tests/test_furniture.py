@@ -47,6 +47,14 @@ def test_catalog_matches_the_glb_library():
         ("Kitchen Cabinet", "kitchen"), ("CÓMODA", "dresser"), ("Chest of drawers", "dresser"),
         ("ESTANTERIA", "bookshelf"), ("Bookcase", "bookshelf"), ("FILE CABINET", "cabinet"), ("APARADOR", "cabinet"),
         ("Wardrobe", "closet"), ("mesita rincon con lampara", "table"),
+        ("LETTO MATRIMONIALE", "bed"), ("Lit 160", "bed"), ("BETT_180", "bed"), ("DIVANO 3 POSTI", "sofa"),
+        ("Canapé", "sofa"), ("SESSEL", "sofa"), ("Couchtisch", "table"), ("Schreibtisch 160", "desk"),
+        ("SCRIVANIA", "desk"), ("SEDIA", "chair"), ("Stuhl", "chair"), ("CADEIRA", "chair"), ("TAVOLO TONDO", "table"),
+        ("Esstisch", "table"), ("ARMADIO", "closet"), ("Kleiderschrank", "closet"), ("Kühlschrank", "fridge"),
+        ("RÉFRIGÉRATEUR", "fridge"), ("GELADEIRA", "fridge"), ("VASCA 170", "bathtub"), ("Badewanne", "bathtub"),
+        ("BAIGNOIRE", "bathtub"), ("DOCCIA 80X80", "shower"), ("Dusche", "shower"), ("LAVELLO", "sink"),
+        ("Évier", "sink"), ("Waschtisch", "sink"), ("COMODINO", "nightstand"), ("Nachttisch", "nightstand"),
+        ("Küchenzeile", "kitchen"), ("VASO SANITÁRIO", "toilet"),
     ],
 )  # fmt: skip
 def test_block_names_map_to_categories(name, category):

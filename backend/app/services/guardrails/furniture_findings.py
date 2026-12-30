@@ -1,6 +1,5 @@
 """Findings about furniture: in the wrong room, outside the building, or in the way of something else."""
 
-import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -13,7 +12,8 @@ from app.services.guardrails.boxes import _corners, _hull, _outside_hull, wall_b
 from app.services.guardrails.builder import _Builder, _what
 from app.services.guardrails.furniture import FurnitureFix
 from app.services.guardrails.spaces import _region_label, _regions
-from app.services.guardrails.wall_findings import BATH_FIXTURES, BATHROOM
+from app.services.guardrails.wall_findings import BATH_FIXTURES
+from app.services.room_names import BATHROOM, ROOM_TYPES
 
 # Furniture from contradictory contexts never shares a room: a toilet (shower, bathtub) with a kitchen unit
 # or stove, a kitchen sink, a fridge, or living/sleeping furniture. Washbasins are not modelled, so a
@@ -91,20 +91,10 @@ def _incompatible_findings(b: _Builder, rooms: _RoomContents) -> None:
         )  # fmt: skip
 
 
-# A labelled room's type, from its label (English and Spanish drawings). A room whose labels name several types
-# (open plan: "Cocina-comedor", "Kitchen / Living") takes them all; unlabelled rooms, halls, storage, terraces
-# and the like are not judged (the bathroom-fixture rule above still applies to them).
-ROOM_TYPES = {
-    "bathroom": re.compile(BATHROOM.pattern + r"|en.?suite", re.IGNORECASE),
-    "kitchen": re.compile(r"kitchen|cocina|pantry|despensa", re.IGNORECASE),
-    "bedroom": re.compile(r"bed|dormitor|habitaci[oó]n|alcoba|rec[aá]mara|nursery|guest", re.IGNORECASE),
-    "living": re.compile(r"living|lounge|family|sitting|dining|sal[oó]n|estar|comedor", re.IGNORECASE),
-    "office": re.compile(r"office|study|despacho|oficina|meeting|conference|reuni[oó]n", re.IGNORECASE),
-    "studio": re.compile(r"studio|estudio|loft|monoambiente", re.IGNORECASE),
-}
-# What never stands in each type of room. Open-plan kitchens (in a living room, an office kitchenette, a Spanish
-# "office" by the kitchen) and studios are fine. A category is out of place only when every type of its room
-# forbids it.
+# What never stands in each type of room (`ROOM_TYPES`). Open-plan kitchens (in a living room, an office kitchenette, a
+# Spanish "office" by the kitchen) and studios are fine. A category is out of place only when every type that the room's
+# labels name forbids it. Unlabelled rooms, halls, storage, terraces and the like are not judged (the bathroom-fixture
+# rule above still applies to them).
 _BED_ROOM = ("bed", "nightstand", "dresser")
 _KITCHEN = ("kitchen", "sink", "fridge")
 NEVER_IN = {

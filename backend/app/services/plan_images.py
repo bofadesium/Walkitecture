@@ -117,7 +117,7 @@ def render_model(building: Building, crop: tuple[float, float, float, float]) ->
     for room in building.rooms:
         if room.label_position:
             ax.text(*room.label_position, room.name, fontsize=small * 1.2, ha="center", va="center", color="#0a7d32",
-                    fontweight="bold")  # fmt: skip
+                    fontweight="bold", parse_math=False)  # a "$" in a name is no formula  # fmt: skip
     ax.set_xlim(x0, x1)
     ax.set_ylim(y0, y1)
     ax.set_aspect("equal", adjustable="datalim")

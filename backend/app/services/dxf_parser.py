@@ -51,6 +51,7 @@ from app.services.geometry import (
     validate_building,
 )
 from app.services.layers import layer_patterns
+from app.services.room_names import ROOM_WORDS
 
 UNIT_FACTORS = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.3048}
 UNIT_PREFERENCE = ("m", "mm", "cm", "in", "ft")  # tried in order when the header is implausible
@@ -71,15 +72,6 @@ SHORT_PAIR_SHARE = 0.6
 DOUBLE_LINE_SHARE = 0.4  # 'auto': double-line when >= 40% of wall-line length pairs up
 PARALLEL_SIN = math.sin(math.radians(2.0))
 
-ROOM_WORDS = re.compile(
-    r"bed|bath|kitchen|living|dining|office|reception|store|storage|(?<![a-z])hall|corridor|entrance|lobby|toilet|"
-    r"\bw\.?c\b|laundry|garage|terrace|balcon|patio|closet|call.?center|meeting|conference|study|lounge|"
-    r"\brooms?\b|family|foyer|\bentry\b|pantry|utility|nursery|powder|porch|\bdeck\b|\bden\b|\bloft\b|suite|studio|"
-    r"library|\bgym\b|basement|attic|cellar|workshop|vestibule|"
-    r"sal[oó]n|comedor|cocina|dormitorio|habitaci|ba[ñn]o|aseo|estar|recibidor|pasillo|terraza|"
-    r"despacho|oficina|almac|vestidor|lavadero|garaje|entrada|distribuidor",
-    re.IGNORECASE,
-)
 LONGEST_NAME = 6  # words: more is a note ("PROVIDE A 2 HOUR WALL AROUND THE GARAGE"), except on a room layer
 # Written below a room's name: its area, its size, the height of its ceiling.
 NOT_A_NAME = re.compile(
@@ -88,7 +80,10 @@ NOT_A_NAME = re.compile(
     re.IGNORECASE,
 )
 # Tags of the attributes in a room tag, the best place for the room's name first.
-NAME_ATTRIBUTES = tuple(re.compile(p, re.IGNORECASE) for p in (r"name|nombre|nom\b", r"room|space|estancia|local|raum"))
+NAME_ATTRIBUTES = tuple(
+    re.compile(p, re.IGNORECASE)
+    for p in (r"name|nombre|nome?\b", r"room|space|estancia|local|stanza|ambiente|pi[èe]ce|raum")
+)
 ROOM_TAG = re.compile(r"room|(?<![a-z])rm|space|(?<![a-z])area|estancia", re.IGNORECASE)
 
 
@@ -156,7 +151,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     collected = _Collected()
     _collect(doc.modelspace(), classifier, collected, warnings)
 
-    wall_entities = _wall_candidates(collected, patterns.wall, warnings)
+    wall_entities = _wall_candidates(collected, warnings)
     raw_segments: list[tuple[Point2, Point2]] = []
     arc_count = 0
     for entity in wall_entities:
@@ -353,7 +348,7 @@ def _room_tag(insert: DXFGraphic, on_room_layer: bool, is_tag: bool) -> tuple[DX
     return (min(names, key=lambda n: n[:2])[2], about_a_room) if names else None
 
 
-def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) -> list[DXFGraphic]:
+def _wall_candidates(collected: _Collected, warnings: list[str]) -> list[DXFGraphic]:
     """The entities to build walls from, falling back to layer "0" or unclassified lines, with a warning.
 
     Raises ParseError when there is no line geometry at all.
@@ -369,18 +364,23 @@ def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) 
             return collected.walls + collected.layer0_lines
         return collected.walls
     if not collected.unclassified_lines:
-        found = ", ".join(sorted(collected.layer_counts)) or "none"
         raise ParseError(
-            f"No wall geometry found. Expected lines on layers matching {list(wall_patterns)}; layers in file: {found}."
+            'No wall geometry found: there are no lines on a layer named after walls, such as "WALLS", and no others '
+            f"that could be walls. Layers in the drawing: {_some(sorted(collected.layer_counts))}."
         )
     lines = [e for e in collected.unclassified_lines if not is_annotation_layer(e.dxf.layer)]
     lines = lines or collected.unclassified_lines
     used = sorted({e.dxf.layer for e in lines})
     warnings.append(
-        f"No entities on wall layers {list(wall_patterns)}; treating {len(lines)} line entities on layers {used} as "
-        "walls."
+        f'No layer with lines is named after walls, such as "WALLS". {len(lines)} lines on these layers were taken for '
+        f"walls: {_some(used)}."
     )
     return lines
+
+
+def _some(names: list[str], most: int = 20) -> str:
+    """The names for a message: a drawing can have hundreds of layers."""
+    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "") or "none"
 
 
 def _length(entity: DXFGraphic) -> float:
@@ -926,7 +926,8 @@ def _name_in(entity: DXFGraphic) -> str:
 
 
 def _is_name(line: str) -> bool:
-    return (sum(ch.isalpha() for ch in line) >= 3 or bool(ROOM_WORDS.search(line))) and not NOT_A_NAME.search(line)
+    letters = sum(2 if ch >= "\u2e80" else 1 for ch in line if ch.isalpha())  # a Chinese word has two characters
+    return (letters >= 3 or bool(ROOM_WORDS.search(line))) and not NOT_A_NAME.search(line)
 
 
 def _building_box(walls: list[Wall], margin: float = 1.0):

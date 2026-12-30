@@ -67,13 +67,15 @@ def test_falls_back_to_unclassified_lines(settings):
     doc.modelspace().add_lwpolyline([(0, 0), (4, 0), (4, 3), (0, 3)], close=True)  # layer "0"
     result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
     assert len(result.building.walls) == 4
-    assert any("treating" in w for w in result.warnings)
+    assert any("named after walls" in w and w.endswith("walls: 0.") for w in result.warnings)
 
 
 def test_no_geometry_raises_parse_error(settings):
     doc = ezdxf.new()
     doc.modelspace().add_circle((0, 0), 1)
-    with pytest.raises(ParseError, match="No wall geometry"):
+    for i in range(30):
+        doc.modelspace().add_text("Note", dxfattribs={"layer": f"LAYER {i:02}"})
+    with pytest.raises(ParseError, match=r"No wall geometry.*LAYER 01, .*LAYER 18 and 11 more\."):
         parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
 
 
@@ -300,6 +302,16 @@ OFFICE_PLAN = (6, [("door", 0.9)] * 3 + [("window", 1.2)] * 2)
         ("PAREDES", "TABIQUES", "PUERTAS", "VENTANAS"),
         ("ARQ-MUROS", "ARQ-MUROS", "PUERTAS Y VENTANAS", "PUERTAS Y VENTANAS"),
         ("PLAN$0$A-WALL", "PLAN$0$A-WALL", "PLAN$0$A-DOOR", "PLAN$0$A-GLAZ"),  # a drawing bound into this one
+        ("MURI", "TRAMEZZI", "PORTE", "FINESTRE"),
+        ("MURATURA - walls", "MURATURA - walls", "PORTE - doors", "VETRATE - windows"),
+        ("MURI PORTANTI", "MURI", "SERRAMENTI", "SERRAMENTI"),
+        ("MURS EXTERIEURS", "CLOISONS", "PORTES", "FENÊTRES"),
+        ("MURS PORTEURS", "MURS", "MENUISERIES", "MENUISERIES"),
+        ("AUSSENWÄNDE", "INNENWÄNDE", "TÜREN", "FENSTER"),
+        ("MAUERWERK", "WAND", "TUEREN", "FENSTER"),
+        ("ALVENARIA", "ALVENARIA", "PORTAS", "JANELAS"),
+        ("PAREDES", "PAREDES", "ESQUADRIAS", "ESQUADRIAS"),
+        ("PARETS", "ENVANS", "PORTES", "FINESTRES"),
     ],
 )
 def test_layers_named_as_offices_do(settings, layers):
@@ -310,7 +322,7 @@ def test_layers_named_as_offices_do(settings, layers):
     msp.add_line((0, -800), (10000, -800), dxfattribs={"layer": "DIMENSIONS"})
     result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
     assert _found(result) == OFFICE_PLAN
-    assert not any("No entities on wall layers" in w for w in result.warnings)
+    assert not any("named after walls" in w for w in result.warnings)
 
 
 @pytest.mark.parametrize("distance", [250, 500, 700])
@@ -350,6 +362,50 @@ def test_a_layer_given_by_its_full_name_counts_whatever_it_is_called(settings):
     doc = _office_plan(wall="WALL HATCH", partition="WALL HATCH")
     chosen = ParseOptions(wall_layers=["WALL HATCH"])
     assert _found(parse_dxf(_dxf_bytes(doc), chosen, settings)) == OFFICE_PLAN
+
+
+@pytest.mark.parametrize("layer", ["PORTATA SOLAIO", "TESTI MURI", "QUOTE PORTE", "COTES MURS", "BEMASSUNG WÄNDE"])
+def test_what_is_written_about_walls_is_no_wall(settings, layer):
+    doc = _office_plan()
+    doc.modelspace().add_line((1000, 6000), (5000, 6000), dxfattribs={"layer": layer})
+    assert _found(parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)) == OFFICE_PLAN
+
+
+@pytest.mark.parametrize(
+    ("block", "arc", "doors"),
+    [
+        ("Porta 80", True, 4), ("PORTA_80", True, 4), ("Zimmertür", False, 4), ("Porte 83", False, 4),
+        ("D800", True, 4), ("DR-36", True, 4), ("D800", False, 3), ("D7 LAMP", True, 3),
+        ("PORTA ROLLOS", False, 3), ("Porte-serviettes", False, 3), ("PORTEMANTEAU", False, 3), ("STÜRZE", False, 3),
+    ],
+)  # fmt: skip
+def test_blocks_named_after_doors(settings, block, arc, doors):
+    """A "porta" is a door, but a "porta rollos" holds toilet paper."""
+    doc = _office_plan()
+    shape = doc.blocks.new(block)
+    shape.add_line((0, 0), (0, 800))
+    if arc:
+        shape.add_arc((0, 0), 800, 0, 90)
+    doc.modelspace().add_blockref(block, (8000, 4000), dxfattribs={"layer": "0", "rotation": 90})
+    _, openings = _found(parse_dxf(_dxf_bytes(doc), ParseOptions(), settings))
+    assert sum(kind == "door" for kind, _ in openings) == doors
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("SOGGIORNO", "CAMERA 1", "BAGNO"), ("SÉJOUR", "CHAMBRE 1", "SDB"), ("WOHNZIMMER", "SCHLAFZIMMER", "BAD"),
+        ("SALA", "QUARTO 1", "BANHEIRO"), ("SALA D'ESTAR", "HABITACIÓ 1", "BANY"), ("客厅", "卧室", "卫生间"),
+    ],
+)  # fmt: skip
+def test_rooms_with_names_in_other_languages(settings, names):
+    """On a layer for all kinds of text, where only what names a room becomes one."""
+    doc = _office_plan()
+    for name, at in zip(names, ((3000, 4000), (8000, 2000), (8000, 6000)), strict=True):
+        doc.modelspace().add_text(name, height=200, dxfattribs={"layer": "TEXT", "insert": at})
+    doc.modelspace().add_text("SCALA 1:50", height=200, dxfattribs={"layer": "TEXT", "insert": (3000, 1000)})
+    rooms = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.rooms
+    assert [room.name for room in rooms] == list(names)
 
 
 ROOMS = {"LIVING ROOM": (3000, 4000), "BEDROOM": (8000, 2000), "FOYER": (8000, 6000)}

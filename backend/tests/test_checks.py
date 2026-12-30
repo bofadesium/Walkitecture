@@ -546,6 +546,20 @@ def test_a_kitchen_sink_never_shares_a_room_with_a_toilet():
     assert [f.id for f in guardrails.resolve(building, [finding], [], {}).building.furniture] == ["f1"]
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["Baño", "BAGNO", "Salle de bains", "SdB", "Badezimmer", "Bad", "Banheiro", "Casa de banho", "Bany", "卫生间"],
+)
+def test_a_bathroom_keeps_its_toilet_in_every_language(name):
+    """The toilet was thrown out and the misread sink stayed, because the room didn't seem to be a bathroom."""
+    toilet = item("f1", "toilet", "toilet_by_quaternius.glb", (0.5, 1.0), 0.4, 0.7, facing=(1.0, 0.0))
+    sink = item("f2", "sink", "kitchen_sink_by_kenney.glb", (2.0, 3.4), 1.2, 0.7)
+    building = two_rooms([door("door_2", 1.5)], furniture=[toilet, sink])
+    building.rooms[0].name = name
+    findings = guardrails.analyze(building).findings
+    assert [f.id for f in guardrails.resolve(building, findings, [], {}).building.furniture] == ["f1"]
+
+
 def test_open_plan_kitchens_and_studios_are_fine():
     fridge = item("f1", "fridge", "kitchen_fridge_quarternius.glb", (0.5, 3.5), 0.7, 0.7)
     bed = item("f2", "bed", BED, (2.5, 2.0), 1.93, 2.03)
@@ -624,8 +638,9 @@ def test_a_room_missing_its_whole_outer_wall_gets_a_wider_window_by_default():
     assert not [f for f in guardrails.analyze(closed).findings if f.kind == "missing_wall"]
 
 
-def test_a_terrace_stays_open_by_default():
-    (finding,) = [f for f in guardrails.analyze(three_sided_room("Terraza")).findings if f.kind == "missing_wall"]
+@pytest.mark.parametrize("name", ["Terraza", "Balcone", "Balkon", "Varanda", "Cour", "Jardí", "阳台"])
+def test_a_terrace_stays_open_by_default(name):
+    (finding,) = [f for f in guardrails.analyze(three_sided_room(name)).findings if f.kind == "missing_wall"]
     assert finding.default == "keep"
 
 
@@ -635,6 +650,7 @@ def test_the_drawing_and_the_model_are_rendered_for_the_visual_review(settings):
 
     dxf = build_demo_dxf()
     result = parse_dxf(dxf, ParseOptions(), settings)
+    result.building.rooms[0].name = r"LOT $\1$"  # between two "$" stood a formula, and this isn't one
     drawing, model = render_pair(dxf, result.building, result.stats["unitFactor"], tuple(result.stats["planOrigin"]))
     assert drawing.startswith(b"\x89PNG") and model.startswith(b"\x89PNG")
     assert len(drawing) > 5_000 and len(model) > 5_000  # not blank

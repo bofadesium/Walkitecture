@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models import Plan, User
+from app.services import plan_store
 from app.services.sample_plan import build_demo_dxf
 from app.services.seed import REPO_EXAMPLES, run_seed, sample_files
 
@@ -55,6 +56,21 @@ async def test_seed_is_idempotent_and_keeps_existing_password(sessions, seed_set
         count = await session.scalar(select(func.count()).select_from(User).where(User.username == first.user))
     assert count == 1
     assert len(await _plans_of(sessions, first.user)) == 2
+
+
+async def test_a_sample_that_crashes_the_reader_does_not_stop_the_others(sessions, seed_settings, monkeypatch):
+    parse_plan = plan_store.parse_plan
+
+    async def parse(session, plan, *args, **kwargs):
+        if plan.filename == "demo-apartment.dxf":
+            raise ZeroDivisionError
+        return await parse_plan(session, plan, *args, **kwargs)
+
+    monkeypatch.setattr(plan_store, "parse_plan", parse)
+    report = await run_seed(sessions, seed_settings)
+    assert report.plans_created == ["office.dxf"] and report.skipped == ["demo-apartment.dxf: unexpected error"]
+    status = {plan.filename: plan.status for plan in await _plans_of(sessions, report.user)}
+    assert status == {"demo-apartment.dxf": "failed", "office.dxf": "parsed"}
 
 
 async def test_seeded_user_can_log_in_and_see_plans(anon_client, sessions, seed_settings):

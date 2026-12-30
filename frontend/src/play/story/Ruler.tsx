@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Slider from "../../Slider";
 import { formatLength, type Units } from "../../viewer/units";
 
 const FOOT = 0.3048;
@@ -43,13 +44,12 @@ export default function Ruler({ from, to, units, onAnswer }: Props) {
             </text>
           ))}
         </svg>
-        <input
-          type="range"
+        <Slider
           min={from}
           max={to}
           step={metric ? 0.05 : FOOT / 12}
           value={value}
-          onChange={(event) => setValue(Number(event.target.value))}
+          onChange={setValue}
           aria-label="Your guess"
           aria-valuetext={formatLength(value, units)}
         />

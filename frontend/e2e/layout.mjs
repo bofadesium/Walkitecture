@@ -8,7 +8,8 @@
 // until someone has walked; on a phone the view stays clear until a menu or the sheet is opened, touch instructions show
 // until the first drag, a drag walks and turns, and a tap selects; room sizes show in the rooms and in the list, and switch
 // between meters and feet; Log in shows at every phone width; the line between the drawing and the 3D picture on the front page
-// follows the mouse, a finger and the keys; the list of plans shows their drawings, and what became of an upload.
+// follows the mouse, a finger and the keys, but not a finger that scrolls the page; the list of plans shows their drawings, and what
+// became of an upload.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { openDrawer } from "./panel.mjs";
@@ -343,6 +344,15 @@ async function drawnAndBuilt(phone) {
   const dragged = await look();
   check(Math.abs(dragged.x - to) < first.width * 0.02, `cabin on ${at}: dragged to ${to.toFixed()} px, the line is at ${dragged.x.toFixed()} px`);
   await shot(`layout-cabin-${phone ? "phone" : "desktop"}`);
+  if (phone) {
+    const x = first.left + first.width * 0.9;
+    await page.touchscreen.touchStart(x, first.y);
+    for (let up = 25; up <= 150; up += 25) await page.touchscreen.touchMove(x, first.y - up);
+    await page.touchscreen.touchEnd();
+    await sleep(300);
+    const scrolled = await look();
+    check(scrolled.y < first.y - 60 && scrolled.value === dragged.value, `cabin on ${at}: a finger that scrolls the page takes the line along, ${JSON.stringify({ dragged, scrolled })}`);
+  }
   await page.focus(".both input");
   await page.keyboard.press("End");
   await sleep(200);

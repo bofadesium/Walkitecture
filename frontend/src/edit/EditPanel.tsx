@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Building, EditCommand } from "../api/schema";
+import Slider from "../Slider";
 import { type OpeningSelection, type Selection, titleCase, wallLength } from "./selection";
 import { formatLength, formatShort, type Units, useUnits } from "../viewer/units";
 import { TOUCH, useMediaQuery } from "../viewer/useMediaQuery";
@@ -162,17 +163,7 @@ function WindowEditor({
         <span className="label">
           Width <span className="muted">{formatLength(width, units)}</span>
         </span>
-        <input
-          type="range"
-          min={0.3}
-          max={round(max)}
-          step={0.05}
-          value={width}
-          disabled={busy}
-          onChange={(e) => setWidth(Number(e.target.value))}
-          onPointerUp={commit}
-          onKeyUp={commit}
-        />
+        <Slider min={0.3} max={round(max)} step={0.05} value={width} disabled={busy} onChange={setWidth} onDone={commit} />
       </label>
       <div className="row">
         <button disabled={busy} onClick={() => factor(0.75)}>
@@ -209,17 +200,7 @@ function CeilingEditor({ model, busy, onEdit }: { model: Building; busy: boolean
       <span className="label">
         Ceiling height <span className="muted">{formatLength(height, units)}</span>
       </span>
-      <input
-        type="range"
-        min={CEILING_MIN}
-        max={CEILING_MAX}
-        step={0.05}
-        value={height}
-        disabled={busy}
-        onChange={(e) => setHeight(Number(e.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-      />
+      <Slider min={CEILING_MIN} max={CEILING_MAX} step={0.05} value={height} disabled={busy} onChange={setHeight} onDone={commit} />
     </label>
   );
 }

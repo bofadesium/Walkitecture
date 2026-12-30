@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Slider from "../Slider";
 import type { Viewer } from "./engine";
 import { clampHeight, formatHeight, HEIGHT_PRESETS, MAX_HEIGHT, MIN_HEIGHT, presetLabel, presetOf } from "./height";
 import RoomSizeList from "./RoomSizeList";
@@ -59,13 +60,12 @@ export default function Sizes({ viewer, rooms, units }: { viewer: Viewer; rooms:
         </select>
         {choice === "own" && height !== null && (
           <span className="slider">
-            <input
-              type="range"
+            <Slider
               min={MIN_HEIGHT}
               max={MAX_HEIGHT}
               step={0.01}
               value={height}
-              onChange={(event) => viewer.setPersonHeight(clampHeight(Number(event.target.value)))}
+              onChange={(chosen) => viewer.setPersonHeight(clampHeight(chosen))}
               aria-label="Another height"
             />
             <output>{formatHeight(height, units)}</output>

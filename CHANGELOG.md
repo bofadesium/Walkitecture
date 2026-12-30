@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — A finger that scrolls doesn't move a slider, and ceilings have no dots
+
+- **On a phone, scrolling with a finger on a slider changed it.** "Ceiling height" said 5.25 m while the ceiling was still 3.05 m
+  high, "Your height" really changed, and the line on the front page's cabin jumped to the finger. They go back to where they were.
+- **No more row of dots across a ceiling or a floor.** They are laid in pieces, and light shone through where pieces meet. In the sample
+  office one saw that right at the start.
+- How it works: `Slider.tsx` (new) is every slider of the site now; `LAP` in `viewer/load/shell.ts`.
+- Tested: the layout test scrolls the front page with a finger on the cabin, which fails without the change. In all rooms of three
+  sample plans, looking 24 ways, 141 dots showed on floors and ceilings before, none now.
+
 ## 2026-12-30 — Furniture and walls that a busy tunnel refuses come after all
 
 - **No more walls of red and black squares, and no more furniture that one can't see but bumps into.** A free Cloudflare tunnel

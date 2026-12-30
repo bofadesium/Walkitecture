@@ -2,6 +2,23 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — CAD drawings the way American offices make them
+
+- **The numbers beside doors and windows are no openings any more.** Such drawings, and everything that Revit exports, put a circle or
+  hexagon with a number next to every door, window and wall. They became extra windows, wider doors and short walls.
+- **Rooms get their names from their tags.** The name inside a room's tag was lost: the plan said "Room 1", or nothing. A size,
+  area or ceiling height below the name no longer belongs to it, "WC" is a name, and a note with "shall" in it is not a hall.
+- **Common layer names are understood without AI:** "Walls Exterior", "INTERIOR WALLS", "Doors & Windows", "TABIQUES", and all
+  layers of a drawing that was bound into another ("PLAN$0$A-WALL"). Before, steps and dimension lines became walls, and
+  windows were missing or became doors.
+- **An "outdoor unit" is no door, and "parking" no king-size bed.** A block's name only had to contain such a word.
+- **GitHub now reads the two example DWG files on every pull request** and compares them with the scenes we show. These tests need
+  the DWG converter, so they never ran automatically.
+- How it works: `classify.py` (`ANNOTATION_WORDS`, `TAG_BLOCK`), `_room_tag` and `_name_in` in `dxf_parser.py`, `FALSE_FRIENDS` in
+  `furniture_catalog.py`, the layer names in `config.py`.
+- Tested: 56 new tests, of which 47 fail without the change. The drawings in them are made up: no real drawing from Revit or AutoCAD
+  was at hand.
+
 ## 2026-12-30 — Phone photos lie the right way, and one bad upload doesn't end another
 
 - **A photo taken with a phone is read the way it was held.** Phones save a photo the way the camera lay and only note how to turn

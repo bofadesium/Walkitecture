@@ -27,7 +27,7 @@ from ezdxf.units import conversion_factor
 from app.config import Settings
 from app.schemas.building import Building, Opening, Point2, Room, Wall
 from app.schemas.parse import ParseOptions
-from app.services.classify import DrawingClassifier, is_closed_shape, polyline_points
+from app.services.classify import DrawingClassifier, is_annotation_layer, is_closed_shape, polyline_points
 from app.services.drawing_reader import DrawingReadError, read_dxf
 from app.services.furniture_catalog import category_from_size
 from app.services.furniture_placement import FurnitureCandidate, place_furniture
@@ -72,13 +72,24 @@ DOUBLE_LINE_SHARE = 0.4  # 'auto': double-line when >= 40% of wall-line length p
 PARALLEL_SIN = math.sin(math.radians(2.0))
 
 ROOM_WORDS = re.compile(
-    r"bed|bath|kitchen|living|dining|office|reception|store|storage|hall|corridor|entrance|lobby|toilet|"
-    r"\bwc\b|laundry|garage|terrace|balcon|patio|closet|call.?center|meeting|conference|study|lounge|"
+    r"bed|bath|kitchen|living|dining|office|reception|store|storage|(?<![a-z])hall|corridor|entrance|lobby|toilet|"
+    r"\bw\.?c\b|laundry|garage|terrace|balcon|patio|closet|call.?center|meeting|conference|study|lounge|"
+    r"\brooms?\b|family|foyer|\bentry\b|pantry|utility|nursery|powder|porch|\bdeck\b|\bden\b|\bloft\b|suite|studio|"
+    r"library|\bgym\b|basement|attic|cellar|workshop|vestibule|"
     r"sal[oó]n|comedor|cocina|dormitorio|habitaci|ba[ñn]o|aseo|estar|recibidor|pasillo|terraza|"
     r"despacho|oficina|almac|vestidor|lavadero|garaje|entrada|distribuidor",
     re.IGNORECASE,
 )
-NOT_A_NAME = re.compile(r"^\s*(sup\.?|s\.?u\.?|area|superficie)\b|^[\d\s.,=m²2]*$", re.IGNORECASE)
+LONGEST_NAME = 6  # words: more is a note ("PROVIDE A 2 HOUR WALL AROUND THE GARAGE"), except on a room layer
+# Written below a room's name: its area, its size, the height of its ceiling.
+NOT_A_NAME = re.compile(
+    r"^\s*(sup\.?|s\.?u\.?|area|superficie)\b|^([\W\d_]|c?m|ft|in|x)*$|"
+    r"(?<![a-z])(sq\.?\s*(ft|feet|m)|square\s+(feet|meters)|s\.\s*f)\b|\bclg\b|\bceiling\b",
+    re.IGNORECASE,
+)
+# Tags of the attributes in a room tag, the best place for the room's name first.
+NAME_ATTRIBUTES = tuple(re.compile(p, re.IGNORECASE) for p in (r"name|nombre|nom\b", r"room|space|estancia|local|raum"))
+ROOM_TAG = re.compile(r"room|(?<![a-z])rm|space|(?<![a-z])area|estancia", re.IGNORECASE)
 
 
 class ParseError(Exception):
@@ -121,7 +132,7 @@ class _Collected:
     openings: list[tuple[str, DXFGraphic]] = field(default_factory=list)
     furniture: list[tuple[str | None, str, DXFGraphic]] = field(default_factory=list)  # (category, matched_by, e)
     room_shapes: list[DXFGraphic] = field(default_factory=list)
-    texts: list[tuple[DXFGraphic, bool]] = field(default_factory=list)  # (entity, on a room layer)
+    texts: list[tuple[DXFGraphic, bool]] = field(default_factory=list)  # (entity, surely about a room)
     layer_counts: Counter = field(default_factory=Counter)
 
 
@@ -291,7 +302,12 @@ def _collect(
                 out.openings.append((cls.category, entity))
             elif cls.category == "furniture":
                 out.furniture.append((cls.furniture_category, cls.matched_by, entity))
-            elif depth < MAX_INSERT_DEPTH and cls.explode:
+            else:
+                tag = _room_tag(entity, classifier.patterns.match(layer) == "room", cls.category == "annotation")
+                if tag:
+                    out.texts.append(tag)
+                if not cls.explode or depth >= MAX_INSERT_DEPTH or (tag and tag[1]):
+                    continue  # the frame around a room's name would pass for the room's outline
                 try:
                     children = list(entity.virtual_entities())
                 except Exception as exc:  # malformed blocks should not abort the whole parse
@@ -317,6 +333,26 @@ def _collect(
                     out.layer0_lines.append(entity)
 
 
+def _room_tag(insert: DXFGraphic, on_room_layer: bool, is_tag: bool) -> tuple[DXFGraphic, bool] | None:
+    """The text with a room's name in a block, as an entry of `_Collected.texts`, or None.
+
+    American plans name rooms with tags: blocks with the name in an attribute, beside the room's number, area and
+    finishes, or in a plain text.
+    """
+    about_a_room = on_room_layer or bool(is_tag and ROOM_TAG.search(insert.dxf.get("name", "")))
+    texts = [a for a in insert.attribs if not a.is_invisible]
+    if not texts and is_tag and about_a_room:
+        texts = [e for e in recursive_decompose([insert]) if e.dxftype() in TEXT_TYPES]
+    names: list[tuple[int, bool, DXFGraphic]] = []
+    for text in texts:
+        name, tag = _name_in(text), text.dxf.get("tag", "") if text.dxftype() == "ATTRIB" else ""
+        rank = next((i for i, words in enumerate(NAME_ATTRIBUTES) if words.search(tag)), len(NAME_ATTRIBUTES))
+        like_a_room = bool(ROOM_WORDS.search(name))
+        if name and (about_a_room or (like_a_room and rank < len(NAME_ATTRIBUTES))):
+            names.append((rank, not like_a_room, text))
+    return (min(names, key=lambda n: n[:2])[2], about_a_room) if names else None
+
+
 def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) -> list[DXFGraphic]:
     """The entities to build walls from, falling back to layer "0" or unclassified lines, with a warning.
 
@@ -337,12 +373,14 @@ def _wall_candidates(collected: _Collected, wall_patterns, warnings: list[str]) 
         raise ParseError(
             f"No wall geometry found. Expected lines on layers matching {list(wall_patterns)}; layers in file: {found}."
         )
-    used = sorted({e.dxf.layer for e in collected.unclassified_lines})
+    lines = [e for e in collected.unclassified_lines if not is_annotation_layer(e.dxf.layer)]
+    lines = lines or collected.unclassified_lines
+    used = sorted({e.dxf.layer for e in lines})
     warnings.append(
-        f"No entities on wall layers {list(wall_patterns)}; treating {len(collected.unclassified_lines)} line "
-        f"entities on layers {used} as walls."
+        f"No entities on wall layers {list(wall_patterns)}; treating {len(lines)} line entities on layers {used} as "
+        "walls."
     )
-    return collected.unclassified_lines
+    return lines
 
 
 def _length(entity: DXFGraphic) -> float:
@@ -876,9 +914,19 @@ def _merge_spans(spans: list[tuple[str, float, float]], wall_id: str, warnings: 
     return merged
 
 
-def _text_of(entity: DXFGraphic) -> str:
-    """Plain text of a TEXT or MTEXT entity, whitespace collapsed and cut to 80 characters."""
-    return " ".join(entity.plain_text().split())[:80]
+def _name_in(entity: DXFGraphic) -> str:
+    """The name in a TEXT, MTEXT or attribute, in one line of at most 80 characters; "" if there is none.
+
+    Lines that only give a number, a size or a height don't belong to it: "BEDROOM 2 / 12'-0" x 11'-6" / 9'-0" CLG."
+    """
+    multiline = entity.dxftype() == "ATTRIB" and entity.has_embedded_mtext_entity
+    text = entity.plain_mtext() if multiline else entity.plain_text()
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    return " ".join(line for line in lines if _is_name(line))[:80]
+
+
+def _is_name(line: str) -> bool:
+    return (sum(ch.isalpha() for ch in line) >= 3 or bool(ROOM_WORDS.search(line))) and not NOT_A_NAME.search(line)
 
 
 def _building_box(walls: list[Wall], margin: float = 1.0):
@@ -901,11 +949,12 @@ def _build_rooms(collected: _Collected, to_plan, inside) -> tuple[list[Room], in
 
     # (name, position, priority): room-layer text 0, room-like words 1, any other name-like text 2
     labels: list[tuple[str, Point2, int]] = []
-    for entity, on_room_layer in collected.texts:
-        text = _text_of(entity)
-        if not text or NOT_A_NAME.search(text) or sum(ch.isalpha() for ch in text) < 3:
+    for entity, about_a_room in collected.texts:
+        text = _name_in(entity)
+        if not text:
             continue
-        priority = 0 if on_room_layer else 1 if ROOM_WORDS.search(text) else 2
+        short = len(text.split()) <= LONGEST_NAME
+        priority = 0 if about_a_room else 1 if short and ROOM_WORDS.search(text) else 2
         insert = entity.dxf.insert
         position = to_plan((insert.x, insert.y))
         if inside(position):

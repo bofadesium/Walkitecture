@@ -107,6 +107,11 @@ layer-name globs from settings (`WALL*`, `A-WALL*`, `MURO*`, `CARPINTERIA*`, `SU
 geometry (on mixed opening layers, a block with an arc is a door). Categories:
 `wall | window | door | room | room_label | furniture | annotation | hatch | other`.
 
+Drawings from American offices, and everything that Revit exports, number their doors, windows and walls: a circle or
+hexagon beside each of them, on layers such as `A-DOOR-IDEN`. Blocks named as tags and layers named after what is written
+on them (`ANNOTATION_WORDS`) are therefore never doors, windows or walls, unless a layer is given by its full name. A
+room's tag gives the room its name: one of the block's attributes, or a text in it.
+
 Inspect a drawing without the API: `backend/scripts/dwg_to_json.py <file.dwg>` writes the drawing JSON and prints the
 classification summary.
 
@@ -658,7 +663,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
   y → z, glTF +z front, chair faces table); the frontend type-checks against the generated types.
 - **Frontend:** `npm run build` type-checks against the generated contract types.
 - **On every pull request** (`.github/workflows/ci.yml`): all of the above and the unit tests, ruff, ESLint
-  (`npm run lint`), the migrations against the models, and the Docker image: built, started and converting `/examples`. When the
+  (`npm run lint`), the migrations against the models, and the Docker image: built, started, converting `/examples` and
+  running the tests that need `dwg2dxf`. The two example DWGs must be read as their scenes in `contracts/fixtures` show them. When the
   site or the app changes, `pico-apk.yml` also builds PICO's app with that site inside and runs its tests.
 - **Browser smoke test:** `cd frontend && npm run e2e -- <baseUrl> [dwgFile]` (puppeteer-core driving the local
   Chrome): login redirect → register → sample plan → click a window in 3D → 50% wider → undo → look at a door, its hint

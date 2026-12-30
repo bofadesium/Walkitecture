@@ -15,7 +15,7 @@ from functools import lru_cache
 from ezdxf.document import Drawing
 from ezdxf.entities import DXFGraphic
 
-from app.services.furniture_catalog import category_for
+from app.services.furniture_catalog import FALSE_FRIENDS, category_for
 
 # A door/window name wins over these: "PUERTA COCINA" is the kitchen's door, not a kitchen unit. Other furniture
 # words still win ("wardrobe door" is part of a wardrobe).
@@ -23,6 +23,22 @@ ROOM_WORD_CATEGORIES = (None, "kitchen")
 # A cryptic "door-like" name with an arc is not a door on a sanitary/fixture layer: "pd" on SANITARIOS is a
 # round shower tray (its curved front is the arc). Clear names ("PUERTA ...") still win anywhere.
 FIXTURE_LAYER = re.compile(r"sanit|plumb|fontaner|ducha|shower|aparato|fixture", re.IGNORECASE)
+
+# Layers that only write about walls, doors, windows or furniture. In the American layer standard, and so in every
+# drawing that Revit exports, A-DOOR-IDEN holds the doors' numbers in their circles and A-WALL-PATT the hatching.
+ANNOTATION_WORDS = frozenset(
+    "IDEN TAG TAGS LABEL LABELS NUM NUMB NUMBER NUMBERS TEXT TEXTS TXT NOTE NOTES ANNO DIM DIMS DIMENSION "
+    "DIMENSIONS PATT PATTERN HATCH SCHEDULE TEXTO TEXTOS NOTA NOTAS COTA COTAS SOMBREADO ETIQUETA ETIQUETAS".split()
+)
+# "PLAN$0$A-WALL", "PLAN|A-WALL": the name of the drawing that a layer or block came in with goes before its own.
+XREF_PREFIX = re.compile(r"^.*(?:\||\$\d+\$)")
+# Blocks that name or number something: "DOOR TAG", "Aec7_Window_Tag", "RMTAG", "DOOR_NUMBER", "WIN-NO".
+TAG_BLOCK = re.compile(
+    r"(?<![a-z])(?:tag|label|etiqueta)s?(?![a-z])"
+    r"|(?:door|dr|window|win|room|rm|wall|space|area)[\W_]*"
+    r"(?:(?:tag|label|number|mark|bubble)s?(?![a-z])|(?:num|nos?|id)[\W\d_]*$)",
+    re.IGNORECASE,
+)
 
 DOOR_BLOCK = re.compile(r"door|puerta|porte|\btür", re.IGNORECASE)
 # Cryptic abbreviations (P40, PC40, pp, pndo, NPBAÑO) only count as doors if the block has a swing arc.
@@ -51,6 +67,11 @@ def is_closed_shape(entity: DXFGraphic) -> bool:
     return len(points) >= 4 and abs(points[0][0] - points[-1][0]) < 1e-6 and abs(points[0][1] - points[-1][1]) < 1e-6
 
 
+def is_annotation_layer(layer: str) -> bool:
+    """Does this layer only write about things ("A-DOOR-IDEN", "Wall Text", "COTAS")?"""
+    return not ANNOTATION_WORDS.isdisjoint(re.split(r"[\W\d_]+", layer.upper()))
+
+
 @dataclass(frozen=True)
 class LayerPatterns:
     wall: tuple[str, ...]
@@ -64,11 +85,21 @@ class LayerPatterns:
 
     def match(self, layer: str) -> str | None:
         """The role of a layer name ("wall", "window", ...) by case-insensitive glob, first match wins; else None."""
-        name = layer.upper()
-        for kind in ("wall", "window", "door", "opening", "room", "furniture"):
-            if any(fnmatch.fnmatchcase(name, p.upper()) for p in getattr(self, kind)):
+        return _role(self, layer)
+
+
+@lru_cache(maxsize=4096)  # asked for every entity of a drawing
+def _role(patterns: LayerPatterns, layer: str) -> str | None:
+    names = {layer.upper(), XREF_PREFIX.sub("", layer.upper())}
+    # The tags of rooms are what we want from them. Of the others, only a layer given by its full name counts.
+    annotation = is_annotation_layer(layer)
+    for kind in ("wall", "opening", "window", "door", "room", "furniture"):  # "DOORS & WINDOWS" before "DOOR*"
+        for pattern in getattr(patterns, kind):
+            if annotation and kind != "room" and "*" in pattern:
+                continue
+            if any(fnmatch.fnmatchcase(name, pattern.upper()) for name in names):
                 return kind
-        return None
+    return None
 
 
 @dataclass(frozen=True)
@@ -106,7 +137,7 @@ class DrawingClassifier:
         if layer_kind == "room":
             if dxftype in TEXT_TYPES:
                 return Classification("room_label", f"text on room layer {layer!r}")
-            if dxftype in ("LWPOLYLINE", "POLYLINE") and is_closed_shape(entity):
+            if dxftype in ("LWPOLYLINE", "POLYLINE") and is_closed_shape(entity) and not is_annotation_layer(layer):
                 return Classification("room", f"closed polyline on room layer {layer!r}")
         if dxftype in ANNOTATION_TYPES:
             return Classification("annotation", dxftype.lower())
@@ -120,25 +151,28 @@ class DrawingClassifier:
         """Classify a block reference: overrides, then the layer, then the block's name and contents."""
         name = entity.dxf.get("name", "")
         override = self._overrides.get(name.upper())
+        plain = FALSE_FRIENDS.sub(" ", XREF_PREFIX.sub("", name)).strip()
         if override == "ignore":
             return Classification("other", f"block {name!r} ignored by override", explode=False)
         if override in ("door", "window"):
             return Classification(override, f"block {name!r} overridden as {override}", matched_by="manual")
         if override:
             return Classification("furniture", f"block {name!r} overridden as {override}", override, "manual")
+        if TAG_BLOCK.search(name):
+            return Classification("annotation", f"block {name!r} is a tag", explode=False)
         if layer_kind in ("window", "door"):
             return Classification(layer_kind, f"block {name!r} on {layer_kind} layer {layer!r}")
-        if WINDOW_BLOCK.search(name) and category_for(name) in ROOM_WORD_CATEGORIES:
+        if WINDOW_BLOCK.search(plain) and category_for(plain) in ROOM_WORD_CATEGORIES:
             return Classification("window", f"block name {name!r} looks like a window")
-        if DOOR_BLOCK.search(name) and category_for(name) in ROOM_WORD_CATEGORIES:
+        if DOOR_BLOCK.search(plain) and category_for(plain) in ROOM_WORD_CATEGORIES:
             return Classification("door", f"block name {name!r} looks like a door")
-        if WEAK_DOOR_BLOCK.search(name) and not FIXTURE_LAYER.search(layer) and self._block_has_arc(name):
+        if WEAK_DOOR_BLOCK.search(plain) and not FIXTURE_LAYER.search(layer) and self._block_has_arc(name):
             return Classification("door", f"block {name!r} has a door-like name and a swing arc")
         if layer_kind == "opening":
             if self._block_has_arc(name):
                 return Classification("door", f"block {name!r} on openings layer {layer!r} has a swing arc")
             return Classification("window", f"block {name!r} on openings layer {layer!r} has no swing arc")
-        furniture = category_for(name)
+        furniture = category_for(plain)
         if furniture:
             return Classification("furniture", f"block name {name!r} matches {furniture!r}", furniture)
         if layer_kind == "furniture":

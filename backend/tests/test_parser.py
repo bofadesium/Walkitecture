@@ -1,4 +1,5 @@
 import io
+import math
 
 import ezdxf
 import pytest
@@ -240,3 +241,205 @@ def test_room_names_are_readable_however_they_are_written(settings, written, rea
 def test_a_file_from_before_utf8_keeps_its_letters(settings):
     old = build_demo_dxf().replace(b"AC1024", b"AC1015").replace(b"Living Room", b"Sal\xf3n\x81")
     assert parse_dxf(old, ParseOptions(), settings).building.rooms[0].name == "Salón?"
+
+
+# --- Drawings as offices make them: layer standards, tags, bound drawings ---------------------------------------
+
+
+def _office_plan(wall="A-WALL", partition="A-WALL", door="A-DOOR", window="A-GLAZ"):
+    """A flat of 10 x 8 m with three rooms, walls as two lines and blocks whose names say nothing, so that only the
+    layers do. 6 walls, 3 doors of 0.9 m, 2 windows of 1.2 m; no texts."""
+    doc = ezdxf.new("R2010")
+    doc.units = InsertUnits.Millimeters
+    leaf = doc.blocks.new("D900")
+    leaf.add_line((0, 0), (0, 900))
+    leaf.add_arc((0, 0), 900, 0, 90)
+    pane = doc.blocks.new("X1200")
+    for y in (-60, 0, 60):
+        pane.add_line((0, y), (1200, y))
+    msp = doc.modelspace()
+
+    def two_lines(a, b, thickness, layer):
+        along_x = a[1] == b[1]
+        for side in (-thickness / 2, thickness / 2):
+            dx, dy = (0, side) if along_x else (side, 0)
+            msp.add_line((a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy), dxfattribs={"layer": layer})
+
+    for a, b in (
+        ((0, 0), (1500, 0)), ((2700, 0), (7400, 0)), ((8600, 0), (10000, 0)), ((10000, 0), (10000, 8000)),
+        ((10000, 8000), (0, 8000)), ((0, 8000), (0, 1900)), ((0, 1000), (0, 0)),
+    ):  # fmt: skip
+        two_lines(a, b, 250, wall)
+    for a, b in (
+        ((6000, 0), (6000, 2500)), ((6000, 3400), (6000, 5000)), ((6000, 5900), (6000, 8000)),
+        ((6000, 4000), (10000, 4000)),
+    ):  # fmt: skip
+        two_lines(a, b, 120, partition)
+    for at in ((0, 1000), (6000, 2500), (6000, 5000)):
+        msp.add_blockref("D900", at, dxfattribs={"layer": door, "rotation": 90})
+    for at in ((1500, 0), (7400, 0)):
+        msp.add_blockref("X1200", at, dxfattribs={"layer": window})
+    return doc
+
+
+def _found(result):
+    openings = sorted((o.type, round(o.width, 2)) for w in result.building.walls for o in w.openings)
+    return len(result.building.walls), openings
+
+
+OFFICE_PLAN = (6, [("door", 0.9)] * 3 + [("window", 1.2)] * 2)
+
+
+@pytest.mark.parametrize(
+    "layers",
+    [
+        ("A-WALL-EXTR", "A-WALL-INTR", "A-DOOR", "A-GLAZ"),
+        ("Walls Exterior", "Walls Interior", "Doors", "Windows"),
+        ("EXTERIOR WALLS", "INTERIOR WALLS", "DOORS & WINDOWS", "DOORS & WINDOWS"),
+        ("S-WALL", "I-WALL", "DOORS-WINDOWS", "DOORS-WINDOWS"),
+        ("PAREDES", "TABIQUES", "PUERTAS", "VENTANAS"),
+        ("ARQ-MUROS", "ARQ-MUROS", "PUERTAS Y VENTANAS", "PUERTAS Y VENTANAS"),
+        ("PLAN$0$A-WALL", "PLAN$0$A-WALL", "PLAN$0$A-DOOR", "PLAN$0$A-GLAZ"),  # a drawing bound into this one
+    ],
+)
+def test_layers_named_as_offices_do(settings, layers):
+    doc = _office_plan(*layers)
+    msp = doc.modelspace()
+    for k in range(8):  # steps, which would pass for thin walls if the wall layers weren't known
+        msp.add_line((1000 + 280 * k, 6500), (1000 + 280 * k, 7600), dxfattribs={"layer": "STAIRS"})
+    msp.add_line((0, -800), (10000, -800), dxfattribs={"layer": "DIMENSIONS"})
+    result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
+    assert _found(result) == OFFICE_PLAN
+    assert not any("No entities on wall layers" in w for w in result.warnings)
+
+
+@pytest.mark.parametrize("distance", [250, 500, 700])
+@pytest.mark.parametrize(
+    ("names", "layers"),
+    [
+        (("T1", "T2", "T3"), ("A-DOOR-IDEN", "A-GLAZ-IDEN", "A-WALL-IDEN")),  # as Revit exports them
+        (("DOOR TAG", "WINDOW TAG", "WALL TAG"), ("0", "0", "0")),
+        (("Aec7_Door_Tag", "WIN-NO", "WALLTAG"), ("A-DOOR", "A-GLAZ", "A-WALL")),
+    ],
+)
+def test_the_numbers_of_doors_and_windows_are_no_openings(settings, names, layers, distance):
+    """A circle or hexagon with a number beside every door, window and wall. They became more windows, wider doors
+    and six short walls."""
+    doc = _office_plan()
+    msp = doc.modelspace()
+    for name, corners in zip(names, (24, 6, 6), strict=True):
+        ring = [
+            (225 * math.cos(math.tau * i / corners), 225 * math.sin(math.tau * i / corners)) for i in range(corners)
+        ]
+        block = doc.blocks.new(name)
+        block.add_lwpolyline(ring, close=True)
+        block.add_text("101", height=150)
+    for x, y in ((0, 2050), (6000, 3550), (6000, 6050)):
+        msp.add_blockref(names[0], (x + distance, y), dxfattribs={"layer": layers[0]})
+    for x in (3000, 8900):
+        msp.add_blockref(names[1], (x, distance), dxfattribs={"layer": layers[1]})
+    msp.add_blockref(names[2], (3000, 4000), dxfattribs={"layer": layers[2]})
+    for k in range(5):  # hatching drawn line by line
+        msp.add_line((3500 + 40 * k, -125), (3750 + 40 * k, 125), dxfattribs={"layer": "A-WALL-PATT"})
+    result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
+    assert _found(result) == OFFICE_PLAN
+    assert result.building.furniture == [] and result.building.rooms == []
+
+
+def test_a_layer_given_by_its_full_name_counts_whatever_it_is_called(settings):
+    doc = _office_plan(wall="WALL HATCH", partition="WALL HATCH")
+    chosen = ParseOptions(wall_layers=["WALL HATCH"])
+    assert _found(parse_dxf(_dxf_bytes(doc), chosen, settings)) == OFFICE_PLAN
+
+
+ROOMS = {"LIVING ROOM": (3000, 4000), "BEDROOM": (8000, 2000), "FOYER": (8000, 6000)}
+
+
+@pytest.mark.parametrize("layer", ["A-AREA-IDEN", "A-FLOR-IDEN", "ROOM NAMES", "0"])
+@pytest.mark.parametrize(
+    ("block", "name_tag"), [("ROOM TAG", "ROOM_NAME"), ("RMTAG", "NAME"), ("Aec_Room_Tag", "ROOMOBJECTS:NAME")]
+)
+def test_rooms_are_named_by_their_tags(settings, layer, block, name_tag):
+    """The name is one of the tag's attributes. Rooms were called "Room 1", with the tag's frame as their outline."""
+    doc = _office_plan()
+    tag = doc.blocks.new(block)
+    tag.add_lwpolyline([(-600, -250), (600, -250), (600, 250), (-600, 250)], close=True)
+    for y, attribute in enumerate(("FINISH", "ROOM_NO", name_tag, "AREA")):
+        tag.add_attdef(attribute, (0, 100 * y), dxfattribs={"height": 90})
+    for number, (name, at) in enumerate(ROOMS.items()):
+        insert = doc.modelspace().add_blockref(block, at, dxfattribs={"layer": layer})
+        insert.add_auto_attribs({"FINISH": "CARPET", "ROOM_NO": f"10{number}", name_tag: name, "AREA": "250 SQ FT"})
+    rooms = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.rooms
+    assert {r.name: tuple(round(v * 1000 - 125, -3) for v in r.label_position) for r in rooms} == ROOMS
+    assert all(not r.polygon for r in rooms)
+
+
+def test_room_tags_with_plain_text(settings):
+    """As Revit exports them: name, number and area under each other in the block."""
+    doc = _office_plan()
+    for number, (name, at) in enumerate(ROOMS.items()):
+        block = doc.blocks.new(f"Room Tag - Room Tag With Area-3105{number}-Level 1")
+        block.add_mtext(f"{name}\\P10{number}\\P250 SF", dxfattribs={"insert": (0, 0), "char_height": 150})
+        doc.modelspace().add_blockref(block.name, at, dxfattribs={"layer": "A-AREA-IDEN"})
+    rooms = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.rooms
+    assert [r.name for r in rooms] == list(ROOMS)
+
+
+def test_a_plan_in_a_block_with_a_name_attribute_is_still_read(settings):
+    """Only a tag is nothing but its text."""
+    doc = _office_plan()
+    sheet = doc.blocks.new("SHEET1")
+    for entity in list(doc.modelspace()):
+        doc.modelspace().move_to_layout(entity, sheet)
+    sheet.add_attdef("SHEET_NAME", (500, 500))
+    doc.modelspace().add_blockref("SHEET1", (0, 0)).add_auto_attribs({"SHEET_NAME": "OFFICE"})
+    result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
+    assert _found(result) == OFFICE_PLAN
+    assert [r.name for r in result.building.rooms] == ["OFFICE"]
+
+
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [
+        ("BEDROOM 2\n12'-0\" x 11'-6\"\n9'-0\" CLG.", "BEDROOM 2"),
+        ("MASTER\nBEDROOM", "MASTER BEDROOM"),
+        ("FAMILY ROOM\n(CATHEDRAL CEILING)\n320 SQ. FT.", "FAMILY ROOM"),
+        ("Dormitorio\n3.5m x 4.2m\nSup. 14,7 m2", "Dormitorio"),
+        ("WC", "WC"),  # two letters, and a room all the same
+        ("W.C.\n1.2mx0.9m", "W.C."),
+        ("ALL PARTITIONS SHALL BE 5/8 GYP.", None),  # a "hall" only in "shall"
+        ("PROVIDE A 2 HOUR FIRE RATED WALL AT GARAGE", None),
+        ("12'-0\" x 11'-6\"", None),
+    ],
+)
+def test_only_names_become_rooms(settings, text, name):
+    """On a layer that says nothing, as most texts are."""
+    doc = _office_plan()
+    doc.modelspace().add_mtext(
+        text.replace("\n", "\\P"), dxfattribs={"insert": (2000, 4000), "char_height": 200, "layer": "NOTES"}
+    )
+    rooms = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.rooms
+    assert [r.name for r in rooms] == ([name] if name else [])
+
+
+@pytest.mark.parametrize(
+    "block",
+    ["INDOOR UNIT", "AC_OUTDOOR_UNIT", "SOPORTE TV", "IMPORTED_1", "VENTILADOR", "VENTILACION", "PARKING",
+     "CAMARA CCTV", "TABLERO ELECTRICO", "PROFILE HEA200", "PORTABLE_HEATER"],
+)  # fmt: skip
+def test_words_that_only_contain_a_door_or_a_bed(settings, block):
+    """The outdoor unit of an air conditioner cut a doorway into the wall it hangs on."""
+    doc = _office_plan()
+    doc.blocks.new(block).add_lwpolyline([(0, 0), (900, 0), (900, 250), (0, 250)], close=True)
+    doc.modelspace().add_blockref(block, (3500, 7600))
+    result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
+    assert _found(result) == OFFICE_PLAN and result.building.furniture == []
+
+
+@pytest.mark.parametrize("block", ["MAINDOOR", "SLIDING_DOOR_36", "PLAN$0$DOOR-36", "PORTE 90", "PUERTA80"])
+def test_doors_by_their_block_name(settings, block):
+    doc = _office_plan()
+    doc.blocks.new(block).add_lwpolyline([(0, 0), (900, 0), (900, 50), (0, 50)], close=True)
+    doc.modelspace().add_blockref(block, (3500, 7975))
+    walls, openings = _found(parse_dxf(_dxf_bytes(doc), ParseOptions(), settings))
+    assert (walls, openings) == (6, [("door", 0.9)] * 4 + [("window", 1.2)] * 2)

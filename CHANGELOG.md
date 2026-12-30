@@ -14,7 +14,7 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **Corrected:** the building model's version is 1, two edit operations were missing, a DWG's DXF is kept on the server, units
   and scale can only be changed through the API, and the door model's license isn't confirmed yet.
 - **In PICO app 1.2 nobody can choose a file to upload,** so the judges' steps say to upload in a browser and then log in to the
-  app. That was found in the app's code, not tried on a headset. Version 1.3 has the fix.
+  app, and in PICO Browser for the walk. That was found in the app's code, not tried on a headset. Version 1.3 has the fix.
 - **With today's fixes in it:** number keys answer story mode's questions in a headset without a controller, the chat asks back when
   a request isn't clear, a room's tag gives it its name, phone photos are turned the right way, layers are understood in seven
   languages, round walls are walls, pages that a busy tunnel refuses load again, and there is `npm run e2e:setbacks`.

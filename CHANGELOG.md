@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — In the career, a gap in the walls is called a gap
+
+- **Ines no longer says "There's no bathroom" when there is one.** With a gap in an outer wall, everything behind it counted as
+  outdoors: there was no bathroom, "no bed yet", and nobody could get into a bedroom that anyone could walk into. She now says what
+  isn't in a closed room, and which room's walls have a gap.
+- **A table beside the bed isn't "still missing" any more.** She says that it shares a room with a bed.
+- Plans get the same points as before, but for one thing: two bedrooms that are both open to the street aren't equally large.
+- How it works: `closed` and `inTheOpen` in `play/creative/survey.ts`, and the sentences in `check.ts`.
+- Tested: 5 new cases in the career's unit tests. 385 randomly changed plans cost what they did before, except for that one thing.
+
 ## 2026-12-30 — The PICO app lets you choose a floor plan
 
 - **"Choose a file" in the PICO app no longer greys out your files.** The page asks for ".dwg", ".pdf" and so on, but Android's file

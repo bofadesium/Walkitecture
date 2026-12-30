@@ -14,6 +14,8 @@ import { measureRooms } from "../src/viewer/roomSizes.ts";
 import { roomName } from "../src/viewer/roomWords.ts";
 
 const sample = (name) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/${name}.scene.json`, import.meta.url)));
+/** One of the plans of story mode and creative mode. */
+const game = (name) => JSON.parse(readFileSync(new URL(`../src/play/plans/samples/${name}.json`, import.meta.url)));
 const library = libraryOf(sample("furniture-library"));
 const furnished = (plan, ...pieces) => furnish(library, pieces, "piece").reduce(withFurniture, plan);
 const names = (plan) => nameRooms(sceneOf(plan)).rooms.map(({ name }) => name);
@@ -57,18 +59,39 @@ test("names in English, and names we don't know, are only written evenly", () =>
 });
 
 test("a name that is written beside its room goes into it", () => {
-  const scene = sample("apartments-140202"); // "bathroom 2" stands in the hallway
-  const floor = new Floor(scene);
-  const toilet = scene.babylon.furniture.find(({ id }) => id === "furniture_4").footprintCenter;
-  const bathroom = floor.roomAt(toilet[0], toilet[2]);
-  assert.equal(bathroom.name, "Bathroom 2");
-  assert.equal(floor.spaceAt(...bathroom.spot), bathroom.id);
-  assert.ok(Math.abs(bathroom.length - 2.39) < 0.01 && Math.abs(bathroom.width - 1.6) < 0.01, `${bathroom.length} × ${bathroom.width}`);
-  assert.equal(floor.roomAt(4.5, 3).name, "Living and dining room"); // the hallway is open to it
-  // Without the toilet nothing says that it is the bathroom, and the name stays where the drawing has it.
-  const { furniture } = scene.babylon;
-  const without = { ...scene, babylon: { ...scene.babylon, furniture: furniture.filter(({ id }) => id !== "furniture_4") } };
-  assert.equal(new Floor(without).roomAt(toilet[0], toilet[2]), null);
+  // "bathroom 2" stands in the hallway: one that is open to the living room, and one that has doors on all sides.
+  for (const [scene, hallway] of [[sceneOf(game("house")), "Living and dining room"], [sample("apartments-140202"), undefined]]) {
+    const floor = new Floor(scene);
+    const inIt = ({ category, footprintCenter: [x] }) => category === "toilet" && x < 5;
+    const toilet = scene.babylon.furniture.find(inIt).footprintCenter;
+    const bathroom = floor.roomAt(toilet[0], toilet[2]);
+    assert.equal(bathroom.name, "Bathroom 2");
+    assert.equal(floor.spaceAt(...bathroom.spot), bathroom.id);
+    assert.ok(Math.abs(bathroom.length - 2.39) < 0.01 && Math.abs(bathroom.width - 1.6) < 0.01, `${bathroom.length} × ${bathroom.width}`);
+    assert.equal(floor.roomAt(4.5, 3)?.name, hallway);
+    // Without the toilet nothing says that it is the bathroom, and the name stays where the drawing has it.
+    const furniture = scene.babylon.furniture.filter((item) => !inIt(item));
+    const without = new Floor({ ...scene, babylon: { ...scene.babylon, furniture } });
+    assert.equal(without.roomAt(toilet[0], toilet[2]), null);
+  }
+});
+
+test("the only name in a room leaves it when three doors or more say that this is a hallway", () => {
+  const wall = (id, start, end, ...doors) => ({
+    id, start, end, thickness: 0.1, height: 3,
+    openings: doors.map((offset) => ({ id: `${id}_${offset}`, type: "door", offset, width: 0.8, height: 2.1, sillHeight: 0 })),
+  });
+  const named = (...doors) => {
+    const walls = [
+      wall("south", [0, 0], [9, 0]), wall("east", [9, 0], [9, 5]), wall("north", [9, 5], [0, 5]), wall("west", [0, 5], [0, 0]),
+      wall("hall", [0, 1.4], [9, 1.4], ...doors), wall("first", [3, 1.4], [3, 5]), wall("second", [6, 1.4], [6, 5]),
+    ];
+    const rooms = [["Bathroom", 1.4, 0.7], ["Den", 4.5, 3], ["Kitchen", 7.5, 3]].map(([name, ...at], i) => ({ id: `r${i}`, name, polygon: null, labelPosition: at }));
+    const floor = new Floor(sceneOf(furnished({ ceiling: 3, walls, rooms, furniture: [], leaves: {}, start: [1, 0.7] }, ["toilet", 1.5, 4.5, 180])));
+    return [floor.roomAt(1.5, 3)?.name, floor.roomAt(1.4, 0.7)?.name];
+  };
+  assert.deepEqual(named(1, 4, 7), ["Bathroom", undefined]);
+  assert.deepEqual(named(1, 4), [undefined, "Bathroom"]); // a bathroom between two rooms may be just that
 });
 
 test("two rooms with a crack between two walls aren't one", () => {

@@ -2,6 +2,20 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — The sample house and office as they were drawn, and GitHub's `image` check is green again
+
+- **The two samples show what the server reads now.** The office's kitchen, bathroom and call center have the doorways that the drawing
+  has. In the house, the hallway ends at the living room with a door, both bathrooms have their washbasins, and three doors that
+  were over a meter wide have their 80 cm. The `image` check on GitHub compares the saved samples with what the server reads. It
+  was red because the saved ones were older.
+- **Story, career, creative and demo mode keep the plans they were made for.** They have copies of their own now, so nothing changes
+  there. The office's kitchen without a way in, for example, is what "Monday, nine o'clock" is about.
+- **A bathroom's name leaves the hallway also when it is the only name there,** if the hallway has three doors or more. "Bathroom 2" of
+  the sample house was the name of the hallway otherwise.
+- How it works: `play/plans/samples/` (new) and `samples.ts`; `HALLWAY` in `viewer/roomSizes.ts`.
+- Tested: 122 unit tests, 3 of them new, ESLint, type check and build. In a browser: every part of `npm run e2e:play`, the finishes,
+  layout and outdoors tests, and the headset test. The part `headset` no longer fails on a computer that is busy.
+
 ## 2026-12-30 — Rooms keep their names in mirrored flats, and names in two lines are one
 
 - **A flat drawn as a mirrored block keeps its rooms' names.** Every other flat of a building is drawn that way. All its rooms were
@@ -38,8 +52,6 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **A door beside a corner hangs in the wall that has a gap there.** In a thick outer wall beside a thin inner one, it hung on the inner
   one.
 - How it works: `LINTEL_LAYER` in `classify.py`; `_passages`, `_between_walls`, `_door_line` and `_Lines` in `dxf_parser.py`.
-- The sample office and house still show the plans from before. They will be made again when the drawings are read as well as
-  we can; until then, GitHub's `image` check says that they differ.
 - Tested: 982 server tests, 32 of them new, 29 of which fail without the change. Of 60 made-up flats with doors across a hallway, none
   came out as drawn before, and all 60 do now, in eight ways of drawing. The 60 usual ones are read as well as before.
 

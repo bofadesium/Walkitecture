@@ -48,6 +48,7 @@ const SNAP = 2; // cells: a side this close to a wall face is that face (exact, 
 const RIGHT_ANGLE = Math.PI / 2;
 const CRACK = 0.25; // m
 const BESIDE = 1.5; // m: how far outside its room a drawing may write a name
+const HALLWAY = 3; // doors or more: no bathroom has that many
 /** Rooms that some things only stand in, by the room's name and the furniture's category. */
 const TELLING: readonly [RegExp, readonly string[]][] = [
   [/bath|toilet|shower|\bwc\b/i, ["toilet", "shower", "bathtub"]],
@@ -108,11 +109,14 @@ export function roomLabels({ model, babylon: spec }: SceneResponse, grid?: Floor
     if (TELLING.some(([, things]) => things.includes(category))) spaceAt([x, z])?.things.push({ category, at: [x, z] });
   }
 
+  let doors: Point[][] | null = null;
+  const doorsTo = (space: Space): number => (doors ??= besideDoors(spec)).filter((sides) => sides.some((spot) => spaceAt(spot) === space)).length;
+
   for (const { label, words, things } of telling) {
     const here = spaceAt(label.label);
     if (here) {
       // The only name there may well be right, and so is one that something there belongs to: each thing to the nearest name.
-      if (new Set(here.labels.map(({ name }) => name)).size < 2) continue;
+      if (new Set(here.labels.map(({ name }) => name)).size < 2 && doorsTo(here) < HALLWAY) continue;
       const alike = here.labels.filter(({ name }) => words.test(name));
       const nearest = (at: Point) => alike.reduce((a, b) => (apart(b.label, at) < apart(a.label, at) ? b : a));
       if (here.things.some(({ category, at }) => things.includes(category) && nearest(at) === label)) continue;
@@ -209,6 +213,16 @@ export function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
   }
   const walls = strips.length - spec.openings.length;
   return strips.map((strip, i) => (i < walls ? withoutCracks(strip, strips) : strip));
+}
+
+/** For every door, a spot on the floor on each of its sides. */
+function besideDoors(spec: SceneResponse["babylon"]): Point[][] {
+  const strips = wallStrips(spec);
+  return strips.slice(strips.length - spec.openings.length).flatMap(({ x, z, angle, thickness }, i) => {
+    const off = thickness / 2 + 0.1;
+    const side = (to: 1 | -1): Point => [x - to * Math.sin(angle) * off, z + to * Math.cos(angle) * off];
+    return spec.openings[i].type === "door" ? [[side(1), side(-1)]] : [];
+  });
 }
 
 function withoutCracks(wall: Strip, strips: readonly Strip[]): Strip {

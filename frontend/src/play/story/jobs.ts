@@ -1,5 +1,6 @@
 import type { Look } from "../../viewer/engine";
 import type { StartView } from "../../viewer/types";
+import type { SampleName } from "../plans/samples";
 
 /** One of the answers to a question, and what Ines says to it. Lengths are in meters; the page converts them. */
 export interface Answer {
@@ -58,7 +59,7 @@ export interface Job {
   title: string;
   /** Who it is for and what they want, for the list of jobs and the start. */
   brief: string;
-  fixture: string;
+  plan: SampleName;
   start: StartView;
   look: Look;
   steps: Step[];
@@ -69,7 +70,7 @@ export const JOBS: Job[] = [
     id: "the-bigger-bedroom",
     title: "The bigger bedroom",
     brief: "Kit and Noor are moving in together. Each of them is sure the other one got the bigger bedroom.",
-    fixture: "demo-apartment",
+    plan: "flat",
     start: { from: [0.9, 1.5], lookAt: [6, 3] },
     look: { finishes: { walls: "plaster", pattern: "none", floor: "planks", roof: "flat" }, surroundings: "suburban" },
     steps: [
@@ -135,7 +136,7 @@ export const JOBS: Job[] = [
     id: "monday-nine-oclock",
     title: "Monday, nine o'clock",
     brief: "Teo's call center opens on Monday at nine. Walk it the way his team will on their first day.",
-    fixture: "call-center-offices",
+    plan: "office",
     start: { from: [1.75, 9.9], lookAt: [1.3, 4] },
     look: { finishes: { walls: "plaster", pattern: "none", floor: "tiles", roof: "flat" }, surroundings: "suburban" },
     steps: [
@@ -211,7 +212,7 @@ export const JOBS: Job[] = [
     id: "a-house-for-five",
     title: "A house for five",
     brief: "The Serranos are five: two parents, the twins and Grandma Pilar. This is the house they want to build.",
-    fixture: "apartments-140202",
+    plan: "house",
     start: { from: [8.6, -4.5], lookAt: [8.6, 2] },
     look: { finishes: { walls: "plaster", pattern: "none", floor: "planks", roof: "gabled" }, surroundings: "suburban" },
     steps: [

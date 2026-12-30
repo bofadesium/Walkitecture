@@ -15,9 +15,10 @@ from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
-from app.schemas.building import Building, Point2
+from app.schemas.building import Building, Opening, Point2
 from app.schemas.edits import EditCommand, EditCommandAdapter
-from app.services.geometry import dot, left_normal
+from app.services.furniture_catalog import CATALOG
+from app.services.geometry import MIN_CEILING_HEIGHT, dot, left_normal
 from app.services.llm import LLMUnavailable, checked_prompt, completion_options, make_client
 
 logger = logging.getLogger(__name__)
@@ -45,20 +46,38 @@ _LENGTH_UNITS = {
     "ft": 0.3048, "foot": 0.3048, "feet": 0.3048, "'": 0.3048,
     "in": 0.0254, "inch": 0.0254, "inches": 0.0254, '"': 0.0254,
 }  # fmt: skip
+_NUMBER = r"-?\d+(?:[.,]\d+)?"
 _LENGTH_RE = re.compile(
-    r"(-?\d+(?:\.\d+)?)\s*(millimet(?:er|re)s?|centimet(?:er|re)s?|met(?:er|re)s?|mm|cm|m|feet|foot|ft|inch(?:es)?|in|'|\")"
+    rf"(?<![\d.,])({_NUMBER})\s*"
+    r"(millimet(?:er|re)s?|centimet(?:er|re)s?|met(?:er|re)s?|mm|cm|m|feet|foot|ft|inch(?:es)?|in|'|\")"
     r"(?![a-z])",
     re.IGNORECASE,
 )
-_PERCENT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", re.IGNORECASE)
+# 8 ft 6 in, 8'6", 8' 6: one length in two parts.
+_FEET_AND_INCHES_RE = re.compile(
+    r"(?<![\d.,])(-?)(\d+)\s*(?:feet|foot|ft|')\s*(?:and\s+)?(\d+(?:[.,]\d+)?)"
+    r"(?:\s*(?:inch(?:es)?|in|\")(?![a-z])|(?!\s*[\w%.,]))",
+    re.IGNORECASE,
+)
+# The prime signs that the page itself writes, and the quotes that phones make of ' and ".
+_MARKS = str.maketrans({"′": "'", "’": "'", "‘": "'", "″": '"', "”": '"', "“": '"'})
+_PERCENT_RE = re.compile(r"(\bto\s+)?(\d+(?:[.,]\d+)?)\s*(?:%|percent)", re.IGNORECASE)
 _FACTOR_WORDS = {"twice": 2.0, "double": 2.0, "doubled": 2.0, "triple": 3.0, "half": 0.5, "halve": 0.5}
 _TOWARD_WORDS = ("forward", "away", "further", "farther", "ahead")
 _BACK_WORDS = ("back", "backward", "backwards", "toward me", "towards me", "closer")
 
 
+def _number(text: str) -> float:
+    """A number as people write it: 3.5 or 3,5."""
+    return float(text.replace(",", "."))
+
+
 def _lengths(text: str) -> list[float]:
-    """Every length written in the text ("2 m", "30 cm", ...), converted to meters."""
-    return [float(value) * _LENGTH_UNITS[unit.lower()] for value, unit in _LENGTH_RE.findall(text)]
+    """Every length written in the text ("2 m", "3,5 m", "8 ft 6 in", ...), converted to meters."""
+    text = text.translate(_MARKS)
+    text = re.sub(r"(\d),(\d{3})(?=\s*(?:mm|millimet))", r"\1\2", text)  # 1,200 mm is no decimal comma
+    text = _FEET_AND_INCHES_RE.sub(lambda m: f"{m[1]}{int(m[2]) * 12 + _number(m[3]):g} in ", text)
+    return [_number(value) * _LENGTH_UNITS[unit.lower()] for value, unit in _LENGTH_RE.findall(text)]
 
 
 def _context(building: Building, selected_id: str | None) -> dict:
@@ -87,20 +106,23 @@ def _context(building: Building, selected_id: str | None) -> dict:
 
 
 def _direction_sign(building: Building, wall_id: str, camera_forward: Point2 | None, text: str) -> float | None:
-    """+1/-1 to map 'forward/back' onto the wall's normal using the camera direction; None if unknown."""
+    """+1/-1 to map 'forward/back' or 'left/right' onto the wall's normal by where they look; None if unknown."""
     lowered = text.lower()
     toward = any(re.search(rf"\b{re.escape(w)}\b", lowered) for w in _TOWARD_WORDS)
     back = any(re.search(rf"\b{re.escape(w)}\b", lowered) for w in _BACK_WORDS)
-    if not (toward or back):
+    side = None if toward or back else re.search(r"\b(left|right)\b(?!\s+(?:wall|partition|one)\b)", lowered)
+    if not (toward or back or side):
         return 1.0
     wall = building.find_wall(wall_id)
     if wall is None or camera_forward is None or math.hypot(*camera_forward) < 1e-6:
         return None
-    alignment = dot(left_normal(wall.start, wall.end), camera_forward)
-    if abs(alignment) < 0.2:
-        return None  # looking along the wall: "forward" is ambiguous
+    ahead_x, ahead_y = camera_forward
+    way = (ahead_y, -ahead_x) if side else camera_forward  # to the right of where they look, or ahead
+    alignment = dot(left_normal(wall.start, wall.end), way)
+    if abs(alignment) < 0.2 * math.hypot(*camera_forward):
+        return None  # the wall doesn't move that way: "forward" while looking along it, "left" while facing it
     sign = 1.0 if alignment > 0 else -1.0
-    return sign if toward else -sign
+    return sign if toward or (side and side[1] == "right") else -sign
 
 
 # --- Rule-based interpreter -------------------------------------------------------------------
@@ -123,40 +145,19 @@ def interpret_with_rules(
         return _delete(lowered, selected_id, selected_kind, building, clarify)
 
     if "ceiling" in lowered:
-        lengths = [v for v in _lengths(text) if v > 0]
-        if not lengths:
+        height = _ceiling_height(lowered, building.ceiling_height)
+        if height is None:
             return clarify("What ceiling height do you want? For example: 'Set the ceiling to 3 meters.'")
-        value = lengths[0]
-        if re.search(r"\bby\b", lowered):
-            delta = -value if re.search(r"\b(lower|reduce|decrease|drop)\b", lowered) else value
-            value = building.ceiling_height + delta
-        command = {"operation": "set_ceiling_height", "parameters": {"height": round(value, 4)}}
-        return _finish(command, f"Set the ceiling height to {value:.2f} m.")
+        command = {"operation": "set_ceiling_height", "parameters": {"height": round(height, 4)}}
+        return _finish(command, f"Set the ceiling height to {height:.2f} m.")
 
-    if "window" in lowered or selected_kind == "window":
-        factor = _width_factor(lowered)
-        lengths = [v for v in _lengths(text) if v > 0]
-        all_windows = bool(re.search(r"\b(all|every|each)\b.*\bwindows?\b|\bwindows\b", lowered))
-        if all_windows and selected_kind != "window":
-            if factor is None:
-                return clarify("By how much should all windows change? For example: 'Make all windows 20% wider.'")
-            command = {"operation": "resize_windows", "parameters": {"factor": factor}}
-            return _finish(command, f"Scale the width of every window by {factor:g}.")
-        if selected_kind not in ("window", "wall"):
-            return clarify("Click the window you want to change first, then repeat the request.")
-        params: dict[str, float] = {}
-        if factor is not None:
-            params["factor"] = factor
-        elif lengths and re.search(r"\b(wide|width|across)\b", lowered):
-            params["width"] = lengths[0]
-        elif lengths and re.search(r"\b(tall|height|high)\b", lowered):
-            params["height"] = lengths[0]
-        if not params:
-            return clarify("How should the window change? For example: '50% wider' or '1.5 m wide'.")
-        command = {"operation": "resize_selected_window", "targetId": selected_id, "parameters": params}
-        return _finish(command, f"Resize window {selected_id}: {params}.")
+    moves = bool(re.search(r"\b(move|shift|push|pull|slide)\b", lowered))
+    # "Move this wall away from the window" is about the wall.
+    moves_wall = moves and selected_kind == "wall" and _first_named(lowered, building) != "window"
+    if ("window" in lowered or selected_kind == "window") and not moves_wall:
+        return _resize(lowered, selected_id, selected_kind, building, clarify)
 
-    if re.search(r"\b(move|shift|push|pull|slide)\b", lowered):
+    if moves:
         if selected_kind != "wall":
             return clarify("Click the wall you want to move first.")
         lengths = _lengths(text)
@@ -164,7 +165,10 @@ def interpret_with_rules(
             return clarify("How far should the wall move? For example: 'Move this wall back 30 cm.'")
         sign = _direction_sign(building, selected_id, camera_forward, text)
         if sign is None:
-            return clarify("Which way should the wall move? Face the wall and say 'forward' or 'back'.")
+            return clarify(
+                "Which way should the wall move? Face the wall and say 'forward' or 'back', "
+                "or look along it and say 'left' or 'right'."
+            )
         offset = round(sign * lengths[0], 4)
         command = {"operation": "move_selected_wall", "targetId": selected_id, "parameters": {"offset": offset}}
         return _finish(command, f"Move wall {selected_id} by {offset:+.2f} m along its normal.")
@@ -176,36 +180,144 @@ def interpret_with_rules(
 
 
 DELETE_WORDS = re.compile(r"\b(delete|remove|erase|demolish|tear down|get rid of|take (?:it |this |that )?out)\b")
+_OPENING_WORDS = {"window": "window", "door": "door", "doorway": "door"}
+# What people call furniture, where it isn't the category's own name (furniture_catalog.CATALOG).
+_FURNITURE_WORDS = {
+    "couch": "sofa", "settee": "sofa", "armchair": "sofa", "stool": "chair", "refrigerator": "fridge",
+    "wardrobe": "closet", "cupboard": "cabinet", "bookcase": "bookshelf", "shelf": "bookshelf",
+    "shelves": "bookshelf", "basin": "sink", "tub": "bathtub", "bath": "bathtub", "wc": "toilet",
+    "night stand": "nightstand", "bedside table": "nightstand", "lamp": "lamp", "rug": "rug", "plant": "plant",
+    "tv": "tv",
+}  # fmt: skip
+
+
+def _first_named(lowered: str, building: Building) -> str | None:
+    """What a request names first: "wall", "window", "door" or a furniture category."""
+    words = {"wall": "wall", "partition": "wall", **_OPENING_WORDS, **_FURNITURE_WORDS}
+    words |= {c.replace("_", " "): c for c in {m.category for m in CATALOG} | {f.category for f in building.furniture}}
+    spoken = "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True))
+    found = re.search(rf"\b({spoken})(?:e?s)?\b(\s+(?:wall|partition)\b)?", lowered)
+    if found is None:
+        return None
+    return "wall" if found[2] else words[found[1]]  # "the kitchen wall"
 
 
 def _delete(lowered: str, selected_id: str | None, selected_kind: str | None, building: Building, clarify):
     """'Delete this' (the selected wall or furniture), or 'remove the sofa' when there is exactly one."""
-    if selected_kind in ("wall", "furniture"):
-        target, kind = selected_id, selected_kind
-    else:
-        named = [f for f in building.furniture if re.search(rf"\b{re.escape(f.category)}s?\b", lowered)]
-        if len(named) > 1:
-            return clarify(f"There are {len(named)} of those. Click the one to delete, then repeat the request.")
-        if not named:
-            if selected_kind in ("window", "door"):
-                return clarify("Walls and furniture can be deleted; windows and doors can only be resized for now.")
+    if _lengths(lowered) or _PERCENT_RE.search(lowered):  # "remove 20 cm from this wall"
+        return clarify("Only whole walls and pieces of furniture can be deleted.")
+    named = _first_named(lowered, building)
+    pointed = bool(re.search(r"\b(this|that|it|selected|selection)\b", lowered))
+    selected = next((f for f in building.furniture if f.id == selected_id), None)
+
+    if named in _OPENING_WORDS.values() or (named is None and selected_kind in ("window", "door")):
+        return clarify("Walls and furniture can be deleted; windows and doors can only be resized for now.")
+    if named == "wall":
+        if selected_kind != "wall":
+            return clarify("Click the wall you want to delete first.")
+        return _delete_command(selected_id, "wall")
+    if named is None:
+        # "Delete the piano" isn't about whatever is selected; "delete", "delete this" and "delete the item" are.
+        generic = re.search(r"\b(furniture|item|object|thing|piece)\b", lowered) or not re.search(
+            r"\bthe\s+\w", lowered
+        )
+        if selected_kind not in ("wall", "furniture") or not (pointed or generic):
             return clarify("Click the wall or piece of furniture you want to delete first.")
-        target, kind = named[0].id, "furniture"
+        return _delete_command(selected_id, selected_kind)
+    if selected is not None and (pointed or selected.category == named):
+        return _delete_command(selected.id, "furniture")
+    items = [f for f in building.furniture if f.category == named]
+    if len(items) == 1:
+        return _delete_command(items[0].id, "furniture")
+    if items:
+        return clarify(f"There are {len(items)} of those. Click the one to delete, then repeat the request.")
+    return clarify("There is none of those in this plan. Click the piece of furniture you want to delete first.")
+
+
+def _delete_command(target: str, kind: str) -> Interpretation:
+    """The command that removes a wall or a piece of furniture."""
     operation = "delete_wall" if kind == "wall" else "delete_furniture"
     return _finish({"operation": operation, "targetId": target, "parameters": {}}, f"Delete {kind} {target}.")
 
 
-def _width_factor(lowered: str) -> float | None:
-    """Width multiplier asked for in the text: a percentage, a word like "double", or "N times"; else None."""
-    shrink = bool(re.search(r"\b(narrower|smaller|shrink|reduce|decrease|thinner)\b", lowered))
+def _ceiling_height(lowered: str, current: float) -> float | None:
+    """The new ceiling height: "to 3 m" is one, "raise it 30 cm", "by 30 cm" and "30 cm lower" change the old one."""
+    down = bool(re.search(r"\b(lower|reduce|decrease|drop)\b", lowered))
+    changes = down or bool(re.search(r"\b(raise|lift|increase|higher|taller)\b", lowered))
+    lengths = [v for v in _lengths(lowered) if v > 0]
+    if not lengths:
+        factor = _factor(lowered, down)
+        return None if factor is None else current * factor
+    value = lengths[0]
+    to = re.search(r"\bto\b", lowered)
+    # Nobody raises a ceiling by the height of a room: "raise the ceiling 3 m" is the height they want.
+    if re.search(r"\bby\b", lowered) or (changes and not to and value < MIN_CEILING_HEIGHT):
+        return current - value if down else current + value
+    return value
+
+
+def _resize(lowered: str, selected_id: str | None, selected_kind: str | None, building: Building, clarify):
+    """Changes the width or the height of the selected window, or the width of all of them."""
+    tall = bool(re.search(r"\b(tall|taller|height|high|higher|shorter|lower)\b", lowered))
+    wide = bool(re.search(r"\b(wide|wider|width|across|narrower)\b", lowered))
+    shrink = bool(re.search(r"\b(narrower|smaller|shrink|reduce|decrease|thinner|shorter|lower)\b", lowered))
+    grows = bool(re.search(r"\b(wider|taller|higher|bigger|larger|increase|by)\b", lowered))
+    factor = _factor(lowered, shrink)
+    lengths = [v for v in _lengths(lowered) if v > 0]
+    all_windows = bool(re.search(r"\b(all|every|each)\b.*\bwindows?\b|\bwindows\b", lowered))
+    if all_windows and selected_kind != "window":
+        if tall and not wide:
+            return clarify("All windows together can only get wider or narrower. Click a window to change its height.")
+        if factor is None:
+            return clarify("By how much should all windows change? For example: 'Make all windows 20% wider.'")
+        command = {"operation": "resize_windows", "parameters": {"factor": factor}}
+        return _finish(command, f"Scale the width of every window by {factor:g}.")
+    if selected_kind not in ("window", "wall"):
+        return clarify("Click the window you want to change first, then repeat the request.")
+    if tall and wide:
+        return clarify("One change at a time, please: the width or the height.")
+    params: dict[str, float] = {}
+    window = _window_at(building, selected_id)
+    size = None if window is None else window.height if tall else window.width
+    if factor is not None and not tall:
+        params["factor"] = factor
+    elif factor is not None and size is not None:
+        params["height"] = round(size * factor, 4)
+    elif lengths and (tall or wide):
+        to = re.search(r"\bto\b", lowered)
+        if (shrink or grows) and not to:  # "30 cm wider"
+            if size is None:
+                return clarify("Click the window you want to change first, then repeat the request.")
+            params["height" if tall else "width"] = round(size + (-lengths[0] if shrink else lengths[0]), 4)
+        else:
+            params["height" if tall else "width"] = lengths[0]
+    if not params:
+        return clarify("How should the window change? For example: '50% wider' or '1.5 m wide'.")
+    command = {"operation": "resize_selected_window", "targetId": selected_id, "parameters": params}
+    return _finish(command, f"Resize window {selected_id}: {params}.")
+
+
+def _window_at(building: Building, selected_id: str) -> Opening | None:
+    """The selected window, or the only one of the selected wall."""
+    if found := building.find_opening(selected_id):
+        return found[1]
+    wall = building.find_wall(selected_id)
+    windows = [o for o in wall.openings if o.type == "window"] if wall else []
+    return windows[0] if len(windows) == 1 else None
+
+
+def _factor(lowered: str, shrink: bool) -> float | None:
+    """How many times as large: a percentage, a word like "double", or "N times"; else None."""
     if m := _PERCENT_RE.search(lowered):
-        pct = float(m.group(1)) / 100
+        pct = _number(m[2]) / 100
+        if m[1]:  # "to 80%"
+            return round(pct, 4)
         return round(1 - pct if shrink else 1 + pct, 4)
     for word, factor in _FACTOR_WORDS.items():
         if re.search(rf"\b{word}\b", lowered):
             return factor
-    if m := re.search(r"(\d+(?:\.\d+)?)\s*(?:x|times)\b", lowered):
-        return float(m.group(1))
+    if m := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:x|times)\b", lowered):
+        return _number(m[1])
     return None
 
 

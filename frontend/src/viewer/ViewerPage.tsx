@@ -137,7 +137,7 @@ export default function ViewerPage({
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
       // In the headset T is the tabletop model (XrSession's own keys), not the top-down view.
-      if (event.code === "KeyT" && !viewer.xr.current && !viewer.driven) viewer.toggleMode();
+      if (event.code === "KeyT" && !event.repeat && !viewer.xr.current && !viewer.driven) viewer.toggleMode();
       if (event.code === "KeyE" && !event.repeat) viewer.toggleDoor();
       if (event.code === "KeyM" && !event.repeat) viewer.sounds.muted = !viewer.sounds.muted;
       if (event.code === "KeyU" && !event.repeat) toggleUnits();
@@ -237,7 +237,8 @@ export default function ViewerPage({
     // A finger has no pointer to lock: a tap picks what it touches in both views.
     if (mode === "first-person" && !start?.touch) {
       if (document.pointerLockElement !== canvasRef.current) {
-        if (takesMouse) void canvasRef.current?.requestPointerLock();
+        // Refused right after Esc: the next click takes it.
+        if (takesMouse) Promise.resolve(canvasRef.current?.requestPointerLock()).catch(() => {});
         return;
       }
       onSelect?.(viewer.pick());

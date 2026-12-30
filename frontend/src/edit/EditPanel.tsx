@@ -144,7 +144,9 @@ function WindowEditor({
   const current = selection.opening.width;
   const max = Math.max(current, Math.min(wallLength(selection.wall) - 0.2, 8));
   const [width, setWidth] = useState(current);
-  useEffect(() => setWidth(current), [current, selection.id]);
+  useEffect(() => {
+    if (!busy) setWidth(current); // also after a change that wasn't possible
+  }, [current, selection.id, busy]);
 
   const commit = () => {
     if (Math.abs(width - current) > 0.005) {
@@ -194,7 +196,9 @@ function CeilingEditor({ model, busy, onEdit }: { model: Building; busy: boolean
   const units = useUnits();
   const current = model.ceilingHeight;
   const [height, setHeight] = useState(current);
-  useEffect(() => setHeight(current), [current]);
+  useEffect(() => {
+    if (!busy) setHeight(current); // also after a change that wasn't possible
+  }, [current, busy]);
   const commit = () => {
     if (Math.abs(height - current) > 0.005) {
       onEdit({ operation: "set_ceiling_height", targetId: null, parameters: { height: round(height) } });

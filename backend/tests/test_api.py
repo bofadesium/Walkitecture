@@ -248,3 +248,31 @@ async def test_the_selected_wall_or_furniture_can_be_deleted_and_undone(auth_cli
     await auth_client.post(f"/api/plans/{plan_id}/undo")
     restored = (await auth_client.post(f"/api/plans/{plan_id}/undo")).json()["model"]
     assert wall["id"] in {w["id"] for w in restored["walls"]} and restored["furniture"][0]["id"] == "furniture_1"
+
+
+async def test_numbers_that_json_does_not_have_are_refused(auth_client):
+    plan_id = (await create_demo(auth_client))["plan"]["id"]
+    for number in ("NaN", "Infinity", "1e999"):
+        for operation, name, target in (
+            ("set_ceiling_height", "height", ""),
+            ("move_selected_wall", "offset", ', "targetId": "wall_7"'),
+        ):
+            body = f'{{"command": {{"operation": "{operation}", "parameters": {{"{name}": {number}}}{target}}}}}'
+            refused = await auth_client.post(
+                f"/api/plans/{plan_id}/edits", content=body, headers={"Content-Type": "application/json"}
+            )
+            assert refused.status_code == 422, (number, operation)
+            assert name in refused.text
+
+
+async def test_a_drawing_with_old_style_letters_is_stored(auth_client):
+    data = build_demo_dxf().replace(b"Living Room", b"Sal\xf3n").replace(b"DOOR_900", b"DOOR\xf3900")
+    created = await auth_client.post("/api/plans", files={"file": ("plan.dxf", data)})
+    assert created.status_code == 201
+    scene = (await auth_client.get(f"/api/plans/{created.json()['id']}/scene")).json()
+    assert scene["model"]["rooms"][0]["name"] == "Salón"
+
+
+async def test_login_with_a_name_no_account_can_have(auth_client):
+    refused = await auth_client.post("/api/auth/token", data={"username": "a\0b", "password": "x"})
+    assert refused.status_code == 401

@@ -37,6 +37,11 @@ export function setToken(token: string | null): void {
   }
 }
 
+/** Whether a call failed only for now: no connection, or a server that is starting again. */
+export function isPassing(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
+}
+
 /** Called when the server rejects our token (expired / user deleted). Set by AuthProvider. */
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -80,22 +85,34 @@ export async function api<T>(path: string, { method = "GET", query, json, form, 
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   const data = text ? safeJson(text) : null;
+  if (data === undefined) {
+    // Not from our server: a proxy's own page, as when the server behind it is starting again.
+    throw new ApiError(response.ok ? 502 : response.status, "bad_response", unreadable(response.status));
+  }
   if (!response.ok) {
     const err = (data as { error?: { code?: string; message?: string; problems?: Problem[] } } | null)?.error;
     const detail = (data as { detail?: unknown } | null)?.detail;
     const message = err?.message ?? (typeof detail === "string" ? detail : `Request failed (HTTP ${response.status}).`);
-    if (response.status === 401 && !anonymous) onUnauthorized?.();
+    // An answer to a login that has been replaced since says nothing about the new one.
+    if (response.status === 401 && !anonymous && token === getToken()) onUnauthorized?.();
     throw new ApiError(response.status, err?.code ?? `http_${response.status}`, message, err?.problems ?? []);
   }
   return data as T;
 }
 
+/** What a JSON text says; undefined when it isn't one. */
 function safeJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    return { error: { code: "bad_response", message: text.slice(0, 200) } };
+    return undefined;
   }
+}
+
+function unreadable(status: number): string {
+  if (status === 413) return "That is too large for the server.";
+  if (status === 429) return "Too many requests at once. Try again in a minute.";
+  return "The server isn't answering right now. Try again in a minute.";
 }
 
 export function errorMessage(error: unknown): string {

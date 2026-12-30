@@ -1,6 +1,11 @@
 """Uniform error responses: {"error": {"code", "message", "problems"}}."""
 
+import math
+from typing import Any
+
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.services.dwg_convert import ConversionError
@@ -50,6 +55,15 @@ _SIMPLE_ERRORS: dict[type[Exception], tuple[int, str]] = {
 }
 
 
+def _sayable(value: Any) -> Any:
+    """The same value with numbers that JSON doesn't have (NaN, Infinity) as text."""
+    if isinstance(value, dict):
+        return {key: _sayable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_sayable(item) for item in value]
+    return str(value) if isinstance(value, float) and not math.isfinite(value) else value
+
+
 def register_error_handlers(app: FastAPI) -> None:
     """Map ApiError, EditRejected and the services' own exceptions to uniform JSON error responses."""
 
@@ -60,6 +74,11 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(EditRejected)
     async def _edit_rejected(_: Request, exc: EditRejected) -> JSONResponse:
         return error_response(422, "edit_rejected", str(exc), exc.problems)
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI's own answer, which quotes what was sent. JSON can't say NaN or Infinity, though it was sent as such.
+        return JSONResponse(status_code=422, content={"detail": _sayable(jsonable_encoder(exc.errors()))})
 
     for exc_type, (status, code) in _SIMPLE_ERRORS.items():
 

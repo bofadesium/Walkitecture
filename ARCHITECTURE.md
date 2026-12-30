@@ -672,7 +672,7 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
   mode's jobs can be walked to the end on their plans, and what is said about the plans is true; the career's rules, and for every client a plan that is drawn by the same rules as with the mouse
   and reaches 100 points, and what each missing thing costs.
 - **Play test:** `npm run e2e:play -- <baseUrl> [part]` plays all three modes with the mouse, the keyboard and a finger, and
-  in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger. In the part `career` it hands in an
+  in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger, and another with the keys. In the part `career` it hands in an
   empty plan, loses a life, draws what is missing with the mouse and gets paid. No backend needed. The parts are listed at the
   top of `e2e/play.mjs`.
 - **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
@@ -681,5 +681,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 - **Layout test:** `npm run e2e:layout -- <baseUrl>` opens the viewer, the plans and the front page on a desktop and on phones:
   nothing covers the plan, buttons are large enough for a finger, and dragging walks, turns and moves the line on the front
   page. No backend needed.
+- **Setbacks test:** `npm run e2e:setbacks -- <baseUrl>` answers for the server, badly: a login, the page of a plan that is
+  being built and the list of plans get over an outage, a slider goes back when a change isn't possible, a change made right
+  before leaving is kept, and two tabs share one career. No backend needed.
 - **Headset test:** `npm run e2e:xr -- <baseUrl>` walks a plan in an emulated headset, in VR and mixed reality, with controllers
   and with the keyboard alone, and checks the card, the vignette, the doors and the model on the table. No backend needed.

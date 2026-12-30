@@ -99,12 +99,12 @@ function judge(wish: Wish, survey: Survey): Judged {
 
     case "desks": {
       const places = rooms.filter(({ open }) => open).reduce((sum, { things }) => sum + Math.min(count(things, "desk"), count(things, "office_chair")), 0);
-      return enough(places, wish.count, `That's ${places} places to work, not ${wish.count}.`);
+      return enough(places, wish.count, `That's ${counted(places, "place")} to work, not ${wish.count}.`);
     }
 
     case "seats": {
       const seats = rooms.filter(({ name, open }) => open && wish.rooms.test(name)).flatMap(({ things }) => things).reduce((sum, id) => sum + (SEATS[id] ?? 0), 0);
-      return enough(seats, wish.count, `That's ${seats} seats, not ${wish.count}.`);
+      return enough(seats, wish.count, `That's ${counted(seats, "seat")}, not ${wish.count}.`);
     }
 
     case "walk": {
@@ -163,6 +163,9 @@ const enough = (there: number, wanted: number, note: string): Judged => (there >
 const makes = (id: string) => PIECES.find((piece) => piece.id === id)?.makes?.kind;
 const squares = (area: number) => `${area.toFixed(1)} m²`;
 const nameOf = (id: string) => PIECES.find((piece) => piece.id === id)!.name.toLowerCase();
+/** "a sofa", "an armchair" */
+const oneOf = (id: string) => `${/^[aeiou]/.test(nameOf(id)) ? "an" : "a"} ${nameOf(id)}`;
+const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** "Bedroom 1", but "the kitchen". */
@@ -172,7 +175,7 @@ function called({ name }: { name: string }): string {
 
 /** "a sofa and a fridge" */
 function named(ids: readonly string[]): string {
-  return joined(ids.map((id) => `a ${nameOf(id)}`));
+  return joined(ids.map(oneOf));
 }
 
 /** "a basin, a shower or a bathtub and two chairs" */
@@ -180,10 +183,10 @@ function listed(missing: string[][]): string {
   const times = new Map<string, number>();
   for (const ids of missing) {
     // A round table is a table, but a bathtub isn't a shower.
-    const either = ids.filter((id, i) => !i || !nameOf(id).endsWith(nameOf(ids[0]))).map((id) => `a ${nameOf(id)}`).join(" or ");
+    const either = ids.filter((id, i) => !i || !nameOf(id).endsWith(nameOf(ids[0]))).map(oneOf).join(" or ");
     times.set(either, (times.get(either) ?? 0) + 1);
   }
-  return joined([...times].map(([one, n]) => (n > 1 ? `${n} ${one.slice(2)}s` : one)));
+  return joined([...times].map(([one, n]) => (n > 1 ? `${n} ${one.replace(/^an? /, "")}s` : one)));
 }
 
 function joined(words: string[]): string {

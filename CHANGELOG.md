@@ -2,6 +2,31 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — A bug hunt: chat edits, uploads, lost logins and changes, and the headset
+
+- **Chat edits do what they say, also without an AI key.** "Delete the sofa" deleted the wall that happened to be selected, "50%
+  taller" made a window wider, "3,5 m" was read as 5 m and "8 ft 6 in" as 8 ft, "raise the ceiling 30 cm" asked for a ceiling
+  of 30 cm, and "30 cm to the left" went either way. When it isn't clear what is meant, the chat asks.
+- **A drawing with one old-style letter no longer fails.** The "ó" of "Salón", as some programs write it, made the whole upload end
+  with "Unexpected error". Room names lose the codes for underlining, too ("%%UKITCHEN").
+- **A server that is starting again costs nobody their login.** The page forgot it whenever the server didn't answer. It tries again
+  now, and so do the page of a plan that is being built and the list of plans. A proxy's own error page no longer shows as code.
+- **Nothing gets lost in creative mode and in the career:** a change made right before leaving the page is kept, and two tabs
+  share one career. The one with the older state overwrote money and lives.
+- **A slider goes back when a change isn't possible.** It went on showing the height that had been refused.
+- **In a headset:** a double click on "Enter VR" starts it, where it did nothing before. In "Monday, nine o'clock", "Keep looking" could
+  leave one without a way to go on. Without a controller, as in the PICO Emulator, the number keys answer on the board, and the
+  answers show their numbers; most jobs couldn't be played there.
+- Smaller ones: requests with an impossible address, name or number are refused instead of crashing the server; "a armchair" and "1
+  seats"; holding T no longer flickers between the views; "Another height" stayed chosen after H in the headset.
+- How it works: `services/interpreter.py`, `readable` in `services/drawing_reader.py`, `auth/AuthContext.tsx`, `api/client.ts`,
+  `play/creative/useSaved.ts`, `play/career/store.ts`, `viewer/xr.ts`.
+- Tested: 542 backend tests (48 new ones; 3 skipped: no `dwg2dxf` here, and one can't run as root), ruff, 113 unit tests (2 new ones),
+  ESLint, type check and build. In a browser: the new `npm run e2e:setbacks`, where the server's answers go wrong, every part
+  of `npm run e2e:play` (`headset` now plays a job with the keys alone), the layout, outdoors and finishes tests, the headset
+  test in a 740 × 300 window, and the smoke test with a backend and database. The last two of the smaller ones have no test of
+  their own. Not tried on a real PICO, in the PICO Emulator or on a real phone.
+
 ## 2026-12-28 — Room names in English, inside their rooms, that a sink doesn't change
 
 - **Room names are in English, like the rest of the page.** The names come from the drawing, and the sample house's drawing calls

@@ -16,7 +16,11 @@ export default function Sizes({ viewer, rooms, units }: { viewer: Viewer; rooms:
   /** The slider shows: for a height of their own, or when they have just asked for one. */
   const [own, setOwn] = useState(height !== null && !presetOf(height));
   useEffect(() => {
-    viewer.onHeightChange = setHeight; // the headset has a key for it too
+    // The headset has a key for it too, which goes through the presets.
+    viewer.onHeightChange = (now) => {
+      setHeight(now);
+      if (now === null) setOwn(false);
+    };
     return () => void (viewer.onHeightChange = null);
   }, [viewer]);
   const choice = own || (height !== null && !presetOf(height)) ? "own" : (presetOf(height)?.id ?? "default");

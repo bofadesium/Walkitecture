@@ -219,3 +219,24 @@ def test_a_shower_tray_with_a_door_like_name_is_not_a_door():
     classifier = DrawingClassifier(doc, layer_patterns(Settings(_env_file=None), ParseOptions()))
     assert classifier.classify(shower, "SANITARIOS").category != "door"
     assert classifier.classify(door, "CARPINTERIA").category == "door"
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        (b"Sal\xf3n", "Salón"),  # one old-style byte in a file that says it is UTF-8
+        ("Salón".encode(), "Salón"),
+        (b"Sal\\U+00F3n", "Salón"),
+        (b"Sal\\U+D800n", "Sal?n"),  # half a character
+        (b"Sal\0on", "Salon"),
+        (b"%%UKITCHEN%%u", "KITCHEN"),  # underlined
+    ],
+)
+def test_room_names_are_readable_however_they_are_written(settings, written, read):
+    building = parse_dxf(build_demo_dxf().replace(b"Living Room", written), ParseOptions(), settings).building
+    assert building.rooms[0].name == read
+
+
+def test_a_file_from_before_utf8_keeps_its_letters(settings):
+    old = build_demo_dxf().replace(b"AC1024", b"AC1015").replace(b"Living Room", b"Sal\xf3n\x81")
+    assert parse_dxf(old, ParseOptions(), settings).building.rooms[0].name == "Salón?"

@@ -141,3 +141,92 @@ def test_rules_delete_the_selected_wall_or_the_only_named_furniture(demo_buildin
     assert by_name.command.operation == "delete_furniture" and by_name.command.target_id == "furniture_1"
     assert interpret_with_rules("delete it", None, building).clarification
     assert "windows and doors" in interpret_with_rules("remove this", "window_1", building).clarification
+
+
+@pytest.mark.parametrize(
+    ("text", "selected", "operation", "parameters"),
+    [
+        ("Make the ceiling 3,5 m high", None, "set_ceiling_height", {"height": 3.5}),
+        ("Set the ceiling to 9 ft 6 in", None, "set_ceiling_height", {"height": 2.8956}),
+        ("Set the ceiling to 9'6\"", None, "set_ceiling_height", {"height": 2.8956}),
+        ("Set the ceiling to 9′ 6″", None, "set_ceiling_height", {"height": 2.8956}),
+        ("Raise the ceiling 30 cm", None, "set_ceiling_height", {"height": 3.348}),
+        ("Make the ceiling 30 cm lower", None, "set_ceiling_height", {"height": 2.748}),
+        ("Lower the ceiling to 2.5 m", None, "set_ceiling_height", {"height": 2.5}),
+        ("Raise the ceiling 3.5 m", None, "set_ceiling_height", {"height": 3.5}),
+        ("Make the ceiling 10% higher", None, "set_ceiling_height", {"height": 3.3528}),
+        ("Make it 50% taller", "window_1", "resize_selected_window", {"height": 1.8288}),
+        ("Make this window half as high", "window_1", "resize_selected_window", {"height": 0.6096}),
+        ("Make it 30 cm wider", "window_1", "resize_selected_window", {"width": 1.8}),
+        ("Make it 30 cm narrower", "window_1", "resize_selected_window", {"width": 1.2}),
+        ("Increase the width to 2 m", "window_1", "resize_selected_window", {"width": 2.0}),
+        ("Shrink it to 80%", "window_1", "resize_selected_window", {"factor": 0.8}),
+        ("Make it 1,200 mm wide", "window_1", "resize_selected_window", {"width": 1.2}),
+        ("Move this wall away from the window 30 cm", "wall_7", "move_selected_wall", {"offset": 0.3}),
+    ],
+)
+def test_rules_understand_lengths_and_what_they_are_about(demo_building, text, selected, operation, parameters):
+    result = interpret_with_rules(text, selected, demo_building, camera_forward=(0, 1))
+    assert result.command, result.clarification
+    assert result.command.operation == operation
+    assert result.command.parameters.model_dump(by_alias=True, exclude_none=True) == pytest.approx(parameters)
+
+
+@pytest.mark.parametrize(
+    ("text", "forward", "offset"),
+    [
+        # wall_7 runs along +x and moves along y.
+        ("Move this wall 30 cm to the right", (1, 0), -0.3),  # looking along +x, the right is -y
+        ("Move this wall 30 cm to the left", (1, 0), 0.3),
+        ("Move this wall 30 cm to the left", (-1, 0), -0.3),
+        ("Move this wall 30 cm to the left", (0, 1), None),  # facing it: it can't move sideways
+        ("Move the left wall back 30 cm", (0, 1), -0.3),
+    ],
+)
+def test_rules_move_walls_left_and_right_as_seen(demo_building, text, forward, offset):
+    result = interpret_with_rules(text, "wall_7", demo_building, camera_forward=forward)
+    if offset is None:
+        assert result.command is None and "left" in result.clarification
+    else:
+        assert result.command.parameters.offset == pytest.approx(offset)
+
+
+@pytest.mark.parametrize(
+    ("text", "selected", "target"),
+    [
+        ("Delete the sofa", "wall_7", "furniture_1"),  # not the wall that happens to be selected
+        ("Delete the couch", "wall_7", "furniture_1"),
+        ("Delete the wall", "furniture_1", None),
+        ("Delete the wall behind the sofa", "wall_7", "wall_7"),
+        ("Delete the kitchen wall", "wall_7", "wall_7"),
+        ("Delete the window", "wall_7", None),
+        ("Remove the piano", "wall_7", None),
+        ("Remove the bed", "wall_7", None),
+        ("Remove the chair", "furniture_1", None),  # two chairs: which one?
+        ("Remove the chair", "furniture_2", "furniture_2"),
+        ("Remove 20 cm from this wall", "wall_7", None),
+        ("Remove it", "furniture_1", "furniture_1"),
+        ("Delete", "wall_7", "wall_7"),
+        ("Remove the selected item", "furniture_3", "furniture_3"),
+        ("Delete this armchair", "furniture_2", "furniture_2"),  # whatever they call what they clicked
+    ],
+)
+def test_rules_delete_only_what_is_named(demo_building, text, selected, target):
+    from app.schemas.building import FurnitureItem
+
+    furniture = [
+        FurnitureItem(
+            id=f"furniture_{i}",
+            category=category,
+            model="chair.glb",
+            position=(2.0, 2.0 + i),
+            facing=(0.0, 1.0),
+            width=0.5,
+            depth=0.5,
+            height=0.85,
+        )  # fmt: skip
+        for i, category in enumerate(("sofa", "chair", "chair"), start=1)
+    ]
+    result = interpret_with_rules(text, selected, demo_building.model_copy(update={"furniture": furniture}))
+    assert (result.command.target_id if result.command else None) == target
+    assert result.command or result.clarification

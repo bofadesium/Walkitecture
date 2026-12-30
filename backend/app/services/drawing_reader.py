@@ -93,6 +93,11 @@ def describe_geometry(entity: DXFGraphic) -> dict[str, Any]:
     """Raw geometry of one entity in drawing units."""
     t = entity.dxftype()
     dxf = entity.dxf
+
+    def at(point) -> list[float]:
+        """A point that some programs mirror together with its entity, in the drawing's own coordinates."""
+        return _pt(entity.ocs().to_wcs(point))
+
     if t == "LINE":
         s, e = dxf.start, dxf.end
         return {"start": _pt(s), "end": _pt(e), "length": _r(math.hypot(e.x - s.x, e.y - s.y))}
@@ -106,20 +111,23 @@ def describe_geometry(entity: DXFGraphic) -> dict[str, Any]:
     if t == "POLYLINE":
         return {"points": [_pt(p) for p in entity.points_in_wcs()][:MAX_POINTS], "closed": bool(entity.is_closed)}
     if t == "CIRCLE":
-        return {"center": _pt(dxf.center), "radius": _r(dxf.radius)}
+        return {"center": at(dxf.center), "radius": _r(dxf.radius)}
     if t == "ARC":
+        start, end = dxf.start_angle, dxf.end_angle
+        if dxf.extrusion.z < 0:  # mirrored
+            start, end = (180 - end) % 360, (180 - start) % 360
         return {
-            "center": _pt(dxf.center),
+            "center": at(dxf.center),
             "radius": _r(dxf.radius),
-            "startAngle": _r(dxf.start_angle, 2),
-            "endAngle": _r(dxf.end_angle, 2),
+            "startAngle": _r(start, 2),
+            "endAngle": _r(end, 2),
         }
     if t == "ELLIPSE":
         return {"center": _pt(dxf.center), "majorAxis": _pt(dxf.major_axis), "ratio": _r(dxf.ratio)}
     if t == "INSERT":
         out = {
             "block": dxf.name,
-            "insert": _pt(dxf.insert),
+            "insert": at(dxf.insert),
             "rotation": _r(dxf.get("rotation", 0.0), 3),
             "scale": [_r(dxf.get("xscale", 1.0)), _r(dxf.get("yscale", 1.0))],
         }
@@ -128,7 +136,7 @@ def describe_geometry(entity: DXFGraphic) -> dict[str, Any]:
             out["attributes"] = attribs
         return out
     if t == "TEXT":
-        return {"text": entity.plain_text(), "position": _pt(dxf.insert), "height": _r(dxf.get("height", 0))}
+        return {"text": entity.plain_text(), "position": at(dxf.insert), "height": _r(dxf.get("height", 0))}
     if t == "MTEXT":
         return {"text": entity.plain_text(), "position": _pt(dxf.insert), "height": _r(dxf.get("char_height", 0))}
     if t == "HATCH":

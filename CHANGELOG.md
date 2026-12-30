@@ -2,6 +2,20 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Rooms keep their names in mirrored flats, and names in two lines are one
+
+- **A flat drawn as a mirrored block keeps its rooms' names.** Every other flat of a building is drawn that way. All its rooms were
+  without a name, or had the name of another one. Furniture that is mirrored the way some programs do it stood at a wrong angle.
+- **"LIVING" above "ROOM" is one room.** Each line is a text of its own in many drawings. It became two rooms, and "STANZA DA" above
+  "LETTO" none.
+- **A name belongs to the room it is written in,** also when it is wider than the room and begins in the next one. Only the point where
+  the text begins counted.
+- **All desks of a row are there** when the drawing puts them in with one command (in AutoCAD, "MINSERT"). Only the first one was.
+- How it works: `room_labels.py` (new) has what was in `dxf_parser.py` about names; `describe_geometry` in `drawing_reader.py` tells the
+  AI where mirrored things are.
+- Tested: 1,106 server tests, 89 of them new, 79 of which fail without the change. 40 made-up flats were read as they are and inside a
+  mirrored block: before, none kept all its names, and all 40 do now, also when the block is turned.
+
 ## 2026-12-30 — Round walls, and walls that don't stick out at slanted corners
 
 - **Round walls are walls.** A rounded corner, a round bay or a round tower was left out of an uploaded drawing, or it became one

@@ -15,14 +15,15 @@ Declared drawing units are sanity-checked against the building size (real files 
 """
 
 import math
-import re
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import NamedTuple
 
 from ezdxf.disassemble import recursive_decompose, to_primitives
 from ezdxf.entities import DXFGraphic
 from ezdxf.enums import InsertUnits
+from ezdxf.math import Vec3
 from ezdxf.units import conversion_factor
 
 from app.config import Settings
@@ -61,7 +62,7 @@ from app.services.geometry import (
     validate_building,
 )
 from app.services.layers import layer_patterns
-from app.services.room_names import ROOM_WORDS
+from app.services.room_labels import Label, labels, names_a_room, room_tag
 from app.services.round_walls import Arc, RoundWall, arc_through, round_walls, split_windows, through_openings
 
 UNIT_FACTORS = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.3048}
@@ -70,6 +71,7 @@ PLAUSIBLE_EXTENT = (2.0, 300.0)  # meters across: a room ... a large building
 TEXT_TYPES = {"TEXT", "MTEXT"}
 SKIP_IN_POINTS = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF", "DIMENSION", "HATCH"}
 MAX_INSERT_DEPTH = 8
+MAX_COPIES = 2000  # of a block that one reference puts in rows: more are tiles, or a file made to hurt
 SNAP_TOLERANCE = 0.01  # m: endpoints closer than this are merged
 MAX_BRIDGE_GAP = 4.0  # m: largest wall gap an opening may bridge
 LAYER0_SPARSE_RATIO = 0.25  # use layer "0" lines too when wall layers hold < 25% of their length
@@ -85,20 +87,6 @@ MIN_STUB = 0.03
 DOUBLE_LINE_SHARE = 0.4  # 'auto': double-line when >= 40% of wall-line length pairs up
 FREE_SHARE = 0.6  # of a pair of lines that another wall may have used a part of: with less, they are no wall
 PARALLEL_SIN = math.sin(math.radians(2.0))
-
-LONGEST_NAME = 6  # words: more is a note ("PROVIDE A 2 HOUR WALL AROUND THE GARAGE"), except on a room layer
-# Written below a room's name: its area, its size, the height of its ceiling.
-NOT_A_NAME = re.compile(
-    r"^\s*(sup\.?|s\.?u\.?|area|superficie)\b|^([\W\d_]|c?m|ft|in|x)*$|"
-    r"(?<![a-z])(sq\.?\s*(ft|feet|m)|square\s+(feet|meters)|s\.\s*f)\b|\bclg\b|\bceiling\b",
-    re.IGNORECASE,
-)
-# Tags of the attributes in a room tag, the best place for the room's name first.
-NAME_ATTRIBUTES = tuple(
-    re.compile(p, re.IGNORECASE)
-    for p in (r"name|nombre|nome?\b", r"room|space|estancia|local|stanza|ambiente|pi[èe]ce|raum")
-)
-ROOM_TAG = re.compile(r"room|(?<![a-z])rm|space|(?<![a-z])area|estancia", re.IGNORECASE)
 
 
 class ParseError(Exception):
@@ -143,7 +131,7 @@ class _Collected:
     openings: list[tuple[str, DXFGraphic]] = field(default_factory=list)
     furniture: list[tuple[str | None, str, DXFGraphic]] = field(default_factory=list)  # (category, matched_by, e)
     room_shapes: list[DXFGraphic] = field(default_factory=list)
-    texts: list[tuple[DXFGraphic, bool]] = field(default_factory=list)  # (entity, surely about a room)
+    texts: list[Label | tuple[DXFGraphic, bool]] = field(default_factory=list)  # (entity, surely about a room)
     layer_counts: Counter = field(default_factory=Counter)
 
 
@@ -174,7 +162,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
         straight, curves = _outline(entity)
         raw_segments.extend(straight)
         raw_curves.extend((entity.dxftype(), points) for points in curves)
-    along_curves = [step for _, points in raw_curves for step in zip(points, points[1:], strict=False)]
+    along_curves = [step for _, points in raw_curves for step in pairwise(points)]
 
     insunits = int(doc.header.get("$INSUNITS", 0) or 0)
     factor, units_label = _unit_factor(insunits, options, raw_segments + along_curves, warnings)
@@ -267,7 +255,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     if extended := _extend_into_openings(walls, kept_openings):
         warnings.append(f"Extended {extended} wall(s) through windows/doors that filled a gap up to another wall.")
     _place_openings(walls, kept_openings, options, settings, warnings)
-    rooms, dropped_rooms = _build_rooms(collected, to_plan, inside)
+    rooms, dropped_rooms = _build_rooms(collected, to_plan, inside, walls)
     outside += dropped_rooms
 
     candidates = []
@@ -282,7 +270,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
             matched_by=matched_by,
             points=points,
             round_shape=_has_circle(e),
-            rotation=float(e.dxf.get("rotation", 0.0)),
+            rotation=_direction(e, float(e.dxf.get("rotation", 0.0))),
         )
         if not inside(candidate.center):
             outside += 1
@@ -341,15 +329,18 @@ def _collect(
         dxftype = entity.dxftype()
 
         if dxftype == "INSERT":
-            if cls.category in ("window", "door"):
+            if 1 < entity.mcount <= MAX_COPIES:  # rows of one block
+                out.layer_counts[layer] -= 1
+                _collect(entity.multi_insert(), classifier, out, warnings, inherited=inherited, depth=depth)
+            elif cls.category in ("window", "door"):
                 out.openings.append((cls.category, entity))
             elif cls.category == "furniture":
                 out.furniture.append((cls.furniture_category, cls.matched_by, entity))
             else:
-                tag = _room_tag(entity, classifier.patterns.match(layer) == "room", cls.category == "annotation")
+                tag = room_tag(entity, classifier.patterns.match(layer) == "room", cls.category == "annotation")
                 if tag:
                     out.texts.append(tag)
-                if not cls.explode or depth >= MAX_INSERT_DEPTH or (tag and tag[1]):
+                if not cls.explode or depth >= MAX_INSERT_DEPTH or (tag and tag.about_a_room):
                     continue  # the frame around a room's name would pass for the room's outline
                 try:
                     children = list(entity.virtual_entities())
@@ -376,26 +367,6 @@ def _collect(
                 out.unclassified_lines.append(entity)
                 if layer == "0":
                     out.layer0_lines.append(entity)
-
-
-def _room_tag(insert: DXFGraphic, on_room_layer: bool, is_tag: bool) -> tuple[DXFGraphic, bool] | None:
-    """The text with a room's name in a block, as an entry of `_Collected.texts`, or None.
-
-    American plans name rooms with tags: blocks with the name in an attribute, beside the room's number, area and
-    finishes, or in a plain text.
-    """
-    about_a_room = on_room_layer or bool(is_tag and ROOM_TAG.search(insert.dxf.get("name", "")))
-    texts = [a for a in insert.attribs if not a.is_invisible]
-    if not texts and is_tag and about_a_room:
-        texts = [e for e in recursive_decompose([insert]) if e.dxftype() in TEXT_TYPES]
-    names: list[tuple[int, bool, DXFGraphic]] = []
-    for text in texts:
-        name, tag = _name_in(text), text.dxf.get("tag", "") if text.dxftype() == "ATTRIB" else ""
-        rank = next((i for i, words in enumerate(NAME_ATTRIBUTES) if words.search(tag)), len(NAME_ATTRIBUTES))
-        like_a_room = bool(ROOM_WORDS.search(name))
-        if name and (about_a_room or (like_a_room and rank < len(NAME_ATTRIBUTES))):
-            names.append((rank, not like_a_room, text))
-    return (min(names, key=lambda n: n[:2])[2], about_a_room) if names else None
 
 
 def _wall_candidates(collected: _Collected, warnings: list[str]) -> list[DXFGraphic]:
@@ -434,8 +405,9 @@ def _some(names: list[str], most: int = 20) -> str:
 
 
 def _length(entity: DXFGraphic) -> float:
-    """Total length of an entity's straight segments, in drawing units."""
-    return sum(math.dist(a, b) for a, b in _outline(entity)[0])
+    """Total length of an entity's lines and arcs, in drawing units."""
+    lines, curves = _outline(entity)
+    return sum(math.dist(a, b) for a, b in lines + [step for points in curves for step in pairwise(points)])
 
 
 def _outline(entity: DXFGraphic) -> tuple[list[tuple[Point2, Point2]], list[list[Point2]]]:
@@ -458,7 +430,7 @@ def _outline(entity: DXFGraphic) -> tuple[list[tuple[Point2, Point2]], list[list
     closed = entity.closed if dxftype == "LWPOLYLINE" else entity.is_closed
     if closed and len(points) > 2:
         points.append(points[0])
-    return list(zip(points, points[1:], strict=False)), []
+    return list(pairwise(points)), []
 
 
 CURVES = {"ARC", "CIRCLE", "ELLIPSE"}
@@ -489,6 +461,11 @@ def _curve_points(curve: DXFGraphic):
     start, end = curve.dxf.start_angle, curve.dxf.end_angle
     span = (end - start) % 360 or 360
     return curve.vertices(start + span * i / (CURVE_SAMPLES - 1) for i in range(CURVE_SAMPLES))
+
+
+def _direction(entity: DXFGraphic, angle: float) -> float:
+    """An angle of an entity in the drawing's coordinates: of what some programs mirror, we see the back."""
+    return Vec3(entity.ocs().to_wcs(Vec3.from_deg_angle(angle))).angle_deg
 
 
 def _has_circle(entity: DXFGraphic) -> bool:
@@ -1257,22 +1234,6 @@ def _merge_spans(spans: list[tuple[str, float, float]], wall_id: str, warnings: 
     return merged
 
 
-def _name_in(entity: DXFGraphic) -> str:
-    """The name in a TEXT, MTEXT or attribute, in one line of at most 80 characters; "" if there is none.
-
-    Lines that only give a number, a size or a height don't belong to it: "BEDROOM 2 / 12'-0" x 11'-6" / 9'-0" CLG."
-    """
-    multiline = entity.dxftype() == "ATTRIB" and entity.has_embedded_mtext_entity
-    text = entity.plain_mtext() if multiline else entity.plain_text()
-    lines = (" ".join(line.split()) for line in text.splitlines())
-    return " ".join(line for line in lines if _is_name(line))[:80]
-
-
-def _is_name(line: str) -> bool:
-    letters = sum(2 if ch >= "\u2e80" else 1 for ch in line if ch.isalpha())  # a Chinese word has two characters
-    return (letters >= 3 or bool(ROOM_WORDS.search(line))) and not NOT_A_NAME.search(line)
-
-
 def _building_box(walls: list[Wall], margin: float = 1.0):
     """A test "is this point within `margin` of the walls' bounding box?" (always true without walls)."""
     xs = [p[0] for w in walls for p in (w.start, w.end)]
@@ -1283,8 +1244,17 @@ def _building_box(walls: list[Wall], margin: float = 1.0):
     return lambda p: x0 <= p[0] <= x1 and y0 <= p[1] <= y1
 
 
-def _build_rooms(collected: _Collected, to_plan, inside) -> tuple[list[Room], int]:
+def _build_rooms(collected: _Collected, to_plan, inside, walls: list[Wall]) -> tuple[list[Room], int]:
     """Rooms inside the building, plus the number of outlines/labels dropped for lying outside it."""
+
+    def free(p: Point2) -> bool:
+        """Whether a place is in the building and not in one of its walls."""
+        return inside(p) and all(point_segment_distance(p, w.start, w.end) > w.thickness / 2 for w in walls)
+
+    def apart(p: Point2, q: Point2) -> bool:
+        """Whether a wall is between two texts."""
+        return any(segments_intersect(to_plan(p), to_plan(q), w.start, w.end) for w in walls)
+
     shapes = [[_r(to_plan(p)) for p in polyline_points(e)] for e in collected.room_shapes if is_closed_shape(e)]
     shapes = [s[:-1] if len(s) > 3 and s[0] == s[-1] else s for s in shapes]
     shapes = [s for s in shapes if len(s) >= 3]
@@ -1292,23 +1262,20 @@ def _build_rooms(collected: _Collected, to_plan, inside) -> tuple[list[Room], in
     shapes = [s for s in shapes if inside(polygon_centroid(s))]
 
     # (name, position, priority): room-layer text 0, room-like words 1, any other name-like text 2
-    labels: list[tuple[str, Point2, int]] = []
-    for entity, about_a_room in collected.texts:
-        text = _name_in(entity)
-        if not text:
-            continue
-        short = len(text.split()) <= LONGEST_NAME
-        priority = 0 if about_a_room else 1 if short and ROOM_WORDS.search(text) else 2
-        insert = entity.dxf.insert
-        position = to_plan((insert.x, insert.y))
-        if inside(position):
-            labels.append((text, position, priority))
+    named: list[tuple[str, Point2, int]] = []
+    for label in labels(collected.texts, apart):
+        priority = 0 if label.about_a_room else 1 if names_a_room(label.name) else 2
+        places = [to_plan(p) for p in (label.middle, label.start)]
+        found = next((p for p in places if inside(p)), None)
+        if found and priority <= 1:  # a long name may reach into the next room, or start there
+            found = next((p for p in places if free(p)), found)
+        if found:
+            named.append((label.name, found, priority))
 
     rooms: list[Room] = []
-    unused = list(labels)
+    unused = named
     for polygon in shapes:
-        inside = sorted((lab for lab in unused if point_in_polygon(lab[1], polygon)), key=lambda lab: lab[2])
-        label = inside[0] if inside else None
+        label = min((lab for lab in unused if point_in_polygon(lab[1], polygon)), key=lambda lab: lab[2], default=None)
         if label:
             unused.remove(label)
         rooms.append(

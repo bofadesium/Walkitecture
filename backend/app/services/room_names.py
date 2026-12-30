@@ -26,7 +26,7 @@ ROOM_WORDS = _names(
     r"balc[oó]|vest[ií]bulo|recepci[oó]|lavander|jard[ií]n",
     # Italian: a "camera" is a bedroom, but a "security camera" isn't.
     r"soggiorno|salotto|^\W*camer[ae]\b|cameretta|cucina|bagno|pranzo|ingresso|corridoio|disimpegno|ripostiglio",
-    r"guardaroba|ufficio|terrazz[ae]\b|magazzino|giardino",
+    r"guardaroba|ufficio|terrazz[ae]\b|magazzino|giardino|\bstanz[ae]\b|\bletto\b|angolo cottura",
     # French
     r"s[ée]jour|chambre|cuisine|\bsalle\b|\bsdb\b|bureau|entr[ée]e|couloir|d[ée]gagement|cellier|buanderie",
     r"d[ée]barras|\brangement|terrasse|grenier|accueil",

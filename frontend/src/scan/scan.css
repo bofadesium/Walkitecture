@@ -1,0 +1,141 @@
+/* Scan your home: how to record it, where the file goes in, and its 3D model and floor plan side by side. */
+
+.scan h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2.2rem, 4.2vw, 3.4rem);
+  line-height: 1.05;
+}
+
+.scan h2 {
+  margin: 0 0 6px;
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+}
+
+.scan-intro {
+  max-width: 46rem;
+  padding: 40px 0 28px;
+}
+
+.scan-steps {
+  padding-bottom: 36px;
+}
+
+.scan-steps ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 1px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  background: var(--line-faint);
+  border: 1.5px solid var(--line);
+}
+
+.scan-steps li {
+  padding: 18px 20px 20px;
+  background: var(--sheet);
+  counter-increment: step;
+}
+
+.scan-steps h3 {
+  margin: 0 0 6px;
+  font-size: 1.12rem;
+  font-weight: 500;
+}
+
+.scan-steps h3::before {
+  content: counter(step) ". ";
+  color: var(--walk);
+}
+
+.scan-steps p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.scan-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 28px;
+  padding-bottom: 72px;
+}
+
+.scan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.scan-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.scan-panel-head h2 {
+  margin: 0;
+}
+
+.scan-panel button[aria-pressed="true"] {
+  border-color: var(--walk);
+  color: var(--walk);
+}
+
+.scan-view,
+.scan-plan {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: auto;
+  border: 1.5px solid var(--line);
+  background: var(--sheet);
+}
+
+.scan-view canvas {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.scan-plan canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.scan-view-note {
+  position: absolute;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.scan-check,
+.scan-height {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+}
+
+.scan-height input {
+  width: 4.8em;
+}
+
+.scan figcaption {
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+}
+
+.scan-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 880px) {
+  .scan-results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

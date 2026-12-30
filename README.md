@@ -232,6 +232,23 @@ drawing units—no pixel-based estimation needed. But a DWG is **not automatical
 That's why ingestion keeps two inspectable JSON stages (raw entities → semantic building) and lets an LLM correct
 classification mistakes through validated operations.
 
+## Scan your home: a floor plan and a 3D model from RealityScan
+
+No drawing? **`/scan`** (the **Scan** button on the front page) makes a floor plan and a 3D model from a scan of a home.
+
+1. **Record it** with the free RealityScan app on a phone: room by room, along the walls, the floor and walls in view.
+2. **For a Gaussian splat**, align the pictures in RealityScan on a Windows PC and export the cameras as COLMAP (RealityScan 2.1.1
+   and later). Train the splat in Brush, LichtFeld Studio or Postshot and export it as **PLY**.
+3. **Or skip the PC:** export the RealityScan app's own model, OBJ on iPhone or GLB on Android.
+4. **Drop the file on `/scan`.** It is read in the browser and stays on the device. The page shows the scan in 3D (with the ceiling
+   off, if it is a splat) and draws a floor plan from it. **Walk it in 3D** sends that plan, as a picture, to the usual upload, which
+   builds a walkable building from it.
+
+How the plan is made (`frontend/src/scan/floorPlan.ts`): up is the direction the points spread least in; the floor and the ceiling
+are the two crowded layers at the bottom and the top, and their distance (2.5 m unless the room height is set) gives the scale; the
+walls are turned to run along the plan's sides. Points between about 0.9 m and 1.85 m are counted in 5 cm cells, and crowded cells
+are wall, so doors stay open. Splats fainter than 25% are left out.
+
 ## Building model (excerpt)
 
 ```json

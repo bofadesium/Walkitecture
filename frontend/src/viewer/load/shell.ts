@@ -8,6 +8,8 @@ import type { Materials } from "./materials";
 
 /** The paving around the house's floor, just below it but above the lawn (outdoors/site.ts) (m). */
 const PAVING_Y = -0.012;
+/** The pieces of a floor and of a ceiling reach this far into each other (m), or dots of light show in a row where they meet. */
+const LAP = 0.002;
 /** A divider: a low strip of wood you walk over (m). */
 const DIVIDER = { width: 0.09, top: 0.05, height: 0.014 };
 
@@ -32,7 +34,7 @@ export class Shell {
     const level = (mask: Uint8Array, y: number, up: 1 | -1) => {
       const faces = new Faces();
       for (const { u0, v0, u1, v1 } of footprint.blocks(mask)) {
-        const corners = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]): Point3 => {
+        const corners = [[u0 - LAP, v0 - LAP], [u1 + LAP, v0 - LAP], [u1 + LAP, v1 + LAP], [u0 - LAP, v1 + LAP]].map(([u, v]): Point3 => {
           const [x, z] = footprint.toScene([u, v]);
           return [x, y, z];
         });

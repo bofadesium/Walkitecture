@@ -26,6 +26,7 @@ from app.schemas.checks import CheckFinding, RoomComparison
 from app.schemas.edits import REVIEW_OPERATIONS, ReviewCommand, ReviewCommandAdapter
 from app.schemas.parse import FurnitureCategory
 from app.services.edits import EditRejected, apply_edit
+from app.services.furniture_catalog import kind_of
 from app.services.geometry import Problem, point_in_polygon, wall_connections
 from app.services.llm import structured
 
@@ -238,7 +239,7 @@ interpretation most likely is:
   wall when the bathroom already has a door; a door in it when that is the bathroom's only way in. This rule
   is for bathrooms only: other rooms may well be open to each other.
 - incompatible_furniture: bathroom fixtures (toilet, shower, bathtub) never share a room with a kitchen unit
-  or stove, a kitchen sink, a fridge, or living/sleeping furniture (a washbasin is fine but is not modelled).
+  or stove, a kitchen sink, a fridge, or living/sleeping furniture (a washbasin is fine).
   One group is misidentified (a washbasin read as a kitchen sink, a symbol read as a toilet): remove the group
   the room's name, size and the drawing contradict. Keep both only when they plainly stand in two rooms whose
   dividing wall is missing.
@@ -346,7 +347,7 @@ def _model_inventory(building: Building) -> dict[str, Any]:
         "rooms": [{"id": r.id, "name": r.name} for r in building.rooms],
         "openings": [{"id": o.id, "type": o.type, "wall": w.id, "width": round(o.width, 2)}
                      for w in building.walls for o in w.openings],
-        "furniture": [{"id": f.id, "category": f.category, "block": f.source_block,
+        "furniture": [{"id": f.id, "category": kind_of(f), "block": f.source_block,
                        "size": [round(f.width, 2), round(f.depth, 2)]} for f in building.furniture],
     }  # fmt: skip
 

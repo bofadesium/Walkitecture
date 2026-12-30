@@ -121,6 +121,76 @@ test("three rooms in one space get two dividers", () => {
   assert.equal(dividers.length, 2);
 });
 
+test("names in a row, evenly spaced and in any order, are divided halfway", () => {
+  for (const [w, d, aside] of [[8.79, 3.42, 0.03], [12, 4, 0], [12, 4, 0.02], [9, 3.6, 0.04]]) {
+    const at = [1, 3, 5].map((sixths) => (w * sixths) / 6 + aside);
+    // The one in the middle is just as far from both others: a line between those two must not go through it.
+    for (const order of [[0, 1, 2], [1, 0, 2], [2, 1, 0]]) {
+      for (const upright of [false, true]) {
+        const place = (x, z) => (upright ? [z, x] : [x, z]);
+        const walls = loop(...[[0, 0], [w, 0], [w, d], [0, d]].map(([x, z]) => place(x, z)));
+        const dividers = roomDividers(plan(walls, order.map((i) => ["ABC"[i], ...place(at[i], d / 2)])));
+        const found = dividers.map(({ rooms, from }) => [[...rooms].sort().join(""), from[upright ? 1 : 0]]).sort();
+        assert.deepEqual(found.map(([rooms]) => rooms), ["AB", "BC"], `${w} x ${d}, ${order}`);
+        found.forEach(([, x], i) => near(x, (w * (i + 1)) / 3, 0.12, "place"));
+      }
+    }
+  }
+});
+
+test("a divider goes into the opening between two rooms, also when a name is written right beside the wall", () => {
+  const walls = [...loop([0, 0], [6.42, 0], [6.42, 5.52], [0, 5.52]), [3.09, 5.52, 3.09, 1.77]];
+  const [divider, ...rest] = roomDividers(plan(walls, [["Kitchen", 3.25, 3.8], ["Living", 1.2, 1]]));
+  assert.equal(rest.length, 0);
+  near(divider.from[0], 3.1, 0.2, "place");
+  near(length(divider), 1.57, 0.12, "length");
+});
+
+test("a wall that stands free between two rooms leaves an opening at each end, with a divider in both", () => {
+  const dividers = roomDividers(plan([...BOX, [4, 0.8, 4, 3.2]], [["Kitchen", 1.5, 2], ["Living", 6.5, 2]]));
+  assert.equal(dividers.length, 2);
+  for (const divider of dividers) {
+    near(length(divider), 0.6, 0.12, "length");
+    near(divider.from[0], 4, 0.15, "place");
+  }
+});
+
+/** Rooms on both sides of a hallway, whose doors are only gaps. */
+function offices(perSide, doors) {
+  const [wide, w] = [4.5, 4.5 * perSide];
+  const walls = loop([0, 0], [w, 0], [w, 10], [0, 10]);
+  for (const [face, back] of [[4, 0], [6, 10]]) {
+    for (let i = 0; i < perSide; i++) {
+      if (i) walls.push([i * wide, back, i * wide, face]);
+      const ends = [0, ...doors.flatMap((at) => [at, at + 0.9]), wide];
+      for (let k = 0; k < ends.length; k += 2) walls.push([i * wide + ends[k], face, i * wide + ends[k + 1], face]);
+    }
+  }
+  const names = [1.9, 8.1].flatMap((z) => Array.from({ length: perSide }, (_, i) => [`Office ${z < 5 ? "S" : "N"}${i}`, (i + 0.5) * wide, z]));
+  return plan(walls, [...names, ["Hallway", w / 2, 5]]);
+}
+
+test("a plan whose doors weren't recognized is one space with many names, and doesn't keep anyone waiting", () => {
+  const quickly = (name, scene) => {
+    const started = performance.now();
+    const dividers = roomDividers(scene);
+    assert.ok(performance.now() - started < 6000, `${name} took ${((performance.now() - started) / 1000).toFixed(1)} s`);
+    return dividers;
+  };
+  for (const [name, names, least] of [["apartments-140202", 8, 7], ["call-center-offices", 13, 5]]) {
+    const scene = fixture(`${name}.scene.json`);
+    assert.equal(scene.babylon.rooms.length, names);
+    scene.babylon.openings = scene.babylon.openings.filter(({ type }) => type !== "door");
+    assert.ok(quickly(name, scene).length >= least, name);
+  }
+  // Every office gets one where its door is, and the hallway isn't cut up.
+  const dividers = quickly("offices", offices(9, [0.5]));
+  assert.equal(dividers.length, 18);
+  assert.ok(dividers.every((divider) => divider.rooms.includes("Hallway") && length(divider) < 1));
+  assert.ok(quickly("offices with two doors", offices(9, [0.5, 3])).length >= 18);
+  assert.deepEqual(quickly("a floor of offices", offices(30, [0.5])), []); // too many to divide
+});
+
 test("a real drawing: the living room ends at the hallway, and a crack beside a door is not an open side", () => {
   const dividers = roomDividers(fixture("apartments-140202.scene.json"));
   assert.deepEqual(dividers.map(({ rooms }) => rooms), [["SALÓN COMEDOR", "bathroom 2"]]);

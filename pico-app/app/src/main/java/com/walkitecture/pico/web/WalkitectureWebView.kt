@@ -63,7 +63,7 @@ fun WalkitectureWebView(
                         FilePickerActivity.pending?.onReceiveValue(null)
                         FilePickerActivity.pending = filePathCallback
                         val intent = Intent(webView.context, FilePickerActivity::class.java)
-                            .putExtra(FilePickerActivity.EXTRA_MIME_TYPES, fileChooserParams.acceptTypes)
+                            .putExtra(FilePickerActivity.EXTRA_ACCEPT, fileChooserParams.acceptTypes)
                             .putExtra(
                                 FilePickerActivity.EXTRA_MULTIPLE,
                                 fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE,

@@ -37,9 +37,9 @@ export function setToken(token: string | null): void {
   }
 }
 
-/** Whether a call failed only for now: no connection, a server that is starting again, or a tunnel with too much to do. */
-function isPassing(error: unknown): boolean {
-  return error instanceof ApiError && ([0, 408, 429].includes(error.status) || error.status >= 500);
+/** Whether an answer (its HTTP status) means "not now": no connection, a server that is starting again, or a tunnel with too much to do. */
+export function notNow(status: number): boolean {
+  return [0, 408, 429].includes(status) || status >= 500;
 }
 
 const TRY_AGAIN = { first: 1000, last: 15_000 }; // ms until the next try, twice as long every time
@@ -50,7 +50,7 @@ export async function untilAnswered<T>(ask: () => Promise<T>, over: () => boolea
     try {
       return await ask();
     } catch (error) {
-      if (!isPassing(error) || over()) throw error;
+      if (!(error instanceof ApiError && notNow(error.status)) || over()) throw error;
       onWait?.();
       await new Promise((done) => setTimeout(done, wait));
       if (over()) throw error;

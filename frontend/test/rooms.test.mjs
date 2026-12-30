@@ -69,6 +69,18 @@ test("rooms with no wall between them are one open area; a drawn outline separat
   assert.deepEqual(kitchen.openTo, []);
 });
 
+test("a floor of offices whose doors weren't recognized is measured once, not once for every name on it", () => {
+  const names = Array.from({ length: 150 }, (_, i) => [`Office ${i + 1}`, 2 + 4.4 * (i % 15), 2 + 4.4 * Math.floor(i / 15)]);
+  const started = performance.now();
+  const rooms = measureRooms(plan([[0, 0, 66, 0], [66, 0, 66, 44], [66, 44, 0, 44], [0, 44, 0, 0]], names));
+  assert.ok(performance.now() - started < 6000, `${((performance.now() - started) / 1000).toFixed(1)} s`);
+  for (const room of rooms) {
+    sides(room, 65.8, 43.8);
+    assert.equal(room.openTo.length, 149);
+    assert.ok(Math.hypot(room.spot[0] - room.label[0], room.spot[1] - room.label[1]) <= 1.05, `${room.name} went to ${room.spot}`);
+  }
+});
+
 test("a room that walls don't close in has no length and width", () => {
   const [porch] = measureRooms(plan(BOX.slice(0, 3), [["Porch", 3, 2]]));
   assert.equal(porch.length, null);

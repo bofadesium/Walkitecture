@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,7 +21,7 @@ from app.config import Settings
 from app.models import Plan, User
 from app.schemas.api import Credentials
 from app.schemas.parse import ParseOptions
-from app.services import plan_store
+from app.services import jobs, plan_store
 from app.services.auth import hash_password
 from app.services.dwg_convert import ConversionError, converter_available, detect_format
 from app.services.dxf_parser import ParseError
@@ -98,6 +98,9 @@ async def run_seed(sessions: async_sessionmaker[AsyncSession], settings: Setting
                 report.plans_created.append(filename)
             except (ConversionError, ParseError) as exc:
                 report.skipped.append(f"{filename}: {exc}")
+            except Exception:  # a mistake of ours, which the other samples may not run into
+                logger.exception("Reading the sample plan %s failed", filename)
+                report.skipped.append(f"{filename}: unexpected error")
     return report
 
 
@@ -123,7 +126,8 @@ async def _create_plan(session: AsyncSession, user_id, filename: str, fmt: str, 
     )  # fmt: skip
     session.add(plan)
     await session.commit()
-    plan = await plan_store.get_plan(session, plan.id, user_id, for_update=True, files=True)
+    plan_id = plan.id
+    plan = await plan_store.get_plan(session, plan_id, user_id, for_update=True, files=True)
     try:
         await plan_store.parse_plan(session, plan, ParseOptions(), settings)
     except (ConversionError, ParseError):
@@ -131,4 +135,9 @@ async def _create_plan(session: AsyncSession, user_id, filename: str, fmt: str, 
         if plan.status != "failed":
             await session.delete(plan)
             await session.commit()
+        raise
+    except Exception:
+        await session.rollback()
+        await session.execute(update(Plan).where(Plan.id == plan_id).values(status="failed", error=jobs.UNEXPECTED))
+        await session.commit()
         raise

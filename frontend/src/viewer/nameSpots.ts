@@ -62,7 +62,7 @@ export class NameSpots {
     rooms.forEach((room, i) => {
       if (room.repeated) return;
       const start = grid.floorNear(room.spot);
-      const cells = (start !== null && grid.fill(start)) || grid.around(room.spot, NO_WALLS);
+      const cells = (start !== null && grid.space(start)) || grid.around(room.spot, NO_WALLS);
       for (const cell of cells) {
         if (!room.openTo.length || !this.owner[cell]) this.owner[cell] = i + 1;
         else if (nearer(room, rooms[this.owner[cell] - 1], grid.at(cell))) this.owner[cell] = i + 1;

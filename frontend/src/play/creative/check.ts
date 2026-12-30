@@ -20,13 +20,16 @@ const GLASS = 0.08;
 const SAME = 0.4;
 /** So many rooms that are wrong, or places that are missing, cost all the points of their wish. */
 const ALL = { rooms: 2, places: 4 };
+const BEDS = ["bed_king", "bed_single"];
 const SEATS: Readonly<Record<string, number>> = { chair: 1, couch_small: 1, couch_medium: 2, lounge_sofa_corner: 3 };
 /** What these rooms don't share with others. */
 const OWN: Partial<Record<string, readonly string[]>> = {
-  bathroom: ["bed_king", "bed_single", "couch_medium", "couch_small", "lounge_sofa_corner", "kitchen_sink", "kitchen_fridge"],
+  bathroom: [...BEDS, "couch_medium", "couch_small", "lounge_sofa_corner", "kitchen_sink", "kitchen_fridge"],
   bedroom: ["toilet", "kitchen_sink", "kitchen_fridge"],
 };
 const DONE: Judged = { share: 1 };
+/** What to add to a number of things when there are more of them, but not indoors. */
+const NOT_COUNTED = " Some aren't in a closed room.";
 
 /** Checks a plan against a client's list, wish by wish. */
 export function check({ wishes }: Client, plan: Plan): Finding[] {
@@ -39,31 +42,38 @@ export function check({ wishes }: Client, plan: Plan): Finding[] {
 }
 
 function judge(wish: Wish, survey: Survey): Judged {
-  const { rooms } = survey;
+  const { rooms, inTheOpen } = survey;
+  /** What to say when some of these are there, but not in a room. */
+  const outdoors = (...ids: string[]): string | null => {
+    const these = inTheOpen.filter((id) => ids.includes(id));
+    return these.length ? `${capital(amounts(these))} ${these.length > 1 ? "aren't" : "isn't"} in a closed room.` : null;
+  };
   switch (wish.kind) {
     case "room": {
       const { room: kind, things } = wish;
       const means = capital(kind);
       const such = rooms.filter(({ name, things }) => name.toLowerCase().includes(kind) || things.some((id) => makes(id) === means));
-      return such.length ? furnished(kind, things, such) : { share: 0, note: `There's no ${kind}.` };
+      if (such.some((room) => room.things.length)) return furnished(kind, things, such);
+      const gap = such.find((room) => !room.closed);
+      return { share: 0, note: gap ? unclosed(gap) : (outdoors(...things.flat()) ?? (such.length ? `There's nothing in the ${kind} yet.` : `There's no ${kind}.`)) };
     }
 
     case "things": {
-      const { missing } = mostOf(wish.things, rooms.filter((room) => room.open && !hasBed(room) && !room.things.includes("toilet")));
-      return partly(missing, wish.things, `Still missing: ${listed(missing)}.`);
+      const { missing } = mostOf(wish.things, rooms.filter((room) => room.open && !privacy(room)));
+      const areThere = (things: readonly string[]) => !!missing.length && !missingFrom(things, missing).length;
+      const wrong = rooms.find((room) => privacy(room) && areThere(room.things));
+      const note = areThere(inTheOpen) ? outdoors(...missing.flat()) : wrong && share(missing.flat(), wrong);
+      return partly(missing, wish.things, note ?? `Still missing: ${listed(missing)}.`);
     }
 
     case "bedrooms": {
       const beds = rooms.filter(hasBed);
-      if (!beds.length) return { share: 0, note: "There's no bed yet." };
       const good = beds.filter((room) => room.open && !strangers("bedroom", room).length).sort((a, b) => b.area - a.area).slice(0, wish.count);
       if (good.length < wish.count) {
         const shut = beds.find((room) => !room.open);
         const shared = beds.find((room) => strangers("bedroom", room).length);
-        return {
-          share: good.length / wish.count,
-          note: shut ? `Nobody can get into ${called(shut)}.` : shared ? `The bed shares a room with ${named(strangers("bedroom", shared))}.` : `Only ${called(beds[0])} has a bed.`,
-        };
+        const other = shut ? `Nobody can get into ${called(shut)}.` : shared ? `The bed shares a room with ${named(strangers("bedroom", shared))}.` : null;
+        return { share: good.length / wish.count, note: outdoors(...BEDS) ?? other ?? (beds.length ? `Only ${called(beds[0])} has a bed.` : "There's no bed yet.") };
       }
       const { area = 0, width = 0 } = wish;
       const small = good.find((room) => room.area < area || room.width < width);
@@ -75,6 +85,7 @@ function judge(wish: Wish, survey: Survey): Judged {
       const bedrooms = rooms.filter(({ name }) => /^bedroom/i.test(name)).sort((a, b) => b.area - a.area);
       if (bedrooms.length < 2) return { share: 0, note: "There aren't two bedrooms anymore." };
       const [largest, smallest] = [bedrooms[0], bedrooms.at(-1)!];
+      if (!smallest.closed) return { share: 0, note: unclosed(smallest) };
       return largest.area - smallest.area <= SAME ? DONE : { share: 0, note: `${largest.name} has ${squares(largest.area)}, ${smallest.name} only ${squares(smallest.area)}.` };
     }
 
@@ -84,8 +95,9 @@ function judge(wish: Wish, survey: Survey): Judged {
       if (!wanted.length) return { share: 0, note: only ? "There's no kitchen anymore." : "There are no rooms." };
       const bad = wanted.filter(({ open, through }) => !open || through);
       if (!bad.length) return DONE;
-      const [{ open, through }] = bad;
-      return { share: only ? 0 : 1 - bad.length / ALL.rooms, note: open ? `The only way to ${called(bad[0])} goes through ${called({ name: through! })}.` : `Nobody can get into ${called(bad[0])}.` };
+      const [{ closed, open, through }] = bad;
+      const note = !closed ? unclosed(bad[0]) : open ? `The only way to ${called(bad[0])} goes through ${called({ name: through! })}.` : `Nobody can get into ${called(bad[0])}.`;
+      return { share: only ? 0 : 1 - bad.length / ALL.rooms, note };
     }
 
     case "daylight": {
@@ -99,23 +111,25 @@ function judge(wish: Wish, survey: Survey): Judged {
 
     case "desks": {
       const places = rooms.filter(({ open }) => open).reduce((sum, { things }) => sum + Math.min(count(things, "desk"), count(things, "office_chair")), 0);
-      return enough(places, wish.count, `That's ${counted(places, "place")} to work, not ${wish.count}.`);
+      const others = inTheOpen.includes("desk") ? NOT_COUNTED : "";
+      return enough(places, wish.count, `That's ${counted(places, "place")} to work, not ${wish.count}.${others}`);
     }
 
     case "seats": {
       const seats = rooms.filter(({ name, open }) => open && wish.rooms.test(name)).flatMap(({ things }) => things).reduce((sum, id) => sum + (SEATS[id] ?? 0), 0);
-      return enough(seats, wish.count, `That's ${counted(seats, "seat")}, not ${wish.count}.`);
+      const others = inTheOpen.some((id) => SEATS[id]) ? NOT_COUNTED : "";
+      return enough(seats, wish.count, `That's ${counted(seats, "seat")}, not ${wish.count}.${others}`);
     }
 
     case "walk": {
       const meters = survey.walk(wish.from, wish.to);
-      if (meters === null) return { share: 0, note: "There's no way from the bed to a toilet." };
+      if (meters === null) return { share: 0, note: outdoors(...wish.from, ...wish.to) ?? "There's no way from the bed to a toilet." };
       return meters <= wish.most ? DONE : { share: 0, note: `It's ${meters.toFixed(1)} m from the bed to the toilet, not ${wish.most} m.` };
     }
 
     case "window seat": {
       const meters = survey.toWindow(wish.seat);
-      if (meters === null) return { share: 0, note: "There's no armchair in a room with a window." };
+      if (meters === null) return { share: 0, note: outdoors(wish.seat) ?? "There's no armchair in a room with a window." };
       return meters <= wish.most ? DONE : { share: 0, note: `The armchair is ${meters.toFixed(1)} m from the window.` };
     }
 
@@ -124,6 +138,7 @@ function judge(wish: Wish, survey: Survey): Judged {
   }
 }
 
+/** `rooms`: the ones that may be meant, with something in at least one of them. */
 function furnished(kind: string, things: string[][], rooms: SurveyedRoom[]): Judged {
   const { room, missing } = mostOf(things, rooms, kind);
   if (missing.length === things.length) return { share: 0, note: `There's nothing in the ${kind} yet.` };
@@ -157,7 +172,9 @@ function missingFrom(things: readonly string[], wanted: string[][]): string[][] 
 }
 
 const strangers = (kind: string, { things }: SurveyedRoom) => [...new Set(things.filter((id) => OWN[kind]?.includes(id)))];
-const hasBed = ({ things }: SurveyedRoom) => things.some((id) => id.startsWith("bed_"));
+const hasBed = ({ things }: SurveyedRoom) => things.some((id) => BEDS.includes(id));
+/** What makes a room one where people don't sit together. */
+const privacy = (room: SurveyedRoom) => (hasBed(room) ? "a bed" : room.things.includes("toilet") ? "a toilet" : null);
 const count = (things: readonly string[], id: string) => things.filter((one) => one === id).length;
 const enough = (there: number, wanted: number, note: string): Judged => (there >= wanted ? DONE : { share: 1 - (wanted - there) / ALL.places, note });
 const makes = (id: string) => PIECES.find((piece) => piece.id === id)?.makes?.kind;
@@ -173,9 +190,23 @@ function called({ name }: { name: string }): string {
   return /\d/.test(name) ? name : `the ${name.toLowerCase()}`;
 }
 
+/** What to say about things in a room with a bed or a toilet. */
+function share(ids: readonly string[], room: SurveyedRoom): string {
+  const these = room.things.filter((id) => ids.includes(id));
+  return `${capital(amounts(these))} ${these.length > 1 ? "share" : "shares"} a room with ${privacy(room)}.`;
+}
+
+/** What to say about a room that has a gap in its walls. */
+const unclosed = (room: SurveyedRoom) => `${capital(called(room))} isn't closed: its walls have a gap.`;
+
 /** "a sofa and a fridge" */
 function named(ids: readonly string[]): string {
   return joined(ids.map(oneOf));
+}
+
+/** "the sink, the fridge and 2 cupboards" */
+function amounts(ids: readonly string[]): string {
+  return joined([...new Set(ids)].map((id) => (count(ids, id) > 1 ? `${count(ids, id)} ${nameOf(id)}s` : `the ${nameOf(id)}`)));
 }
 
 /** "a basin, a shower or a bathtub and two chairs" */

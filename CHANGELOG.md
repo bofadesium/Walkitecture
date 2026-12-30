@@ -17,6 +17,13 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - How it works: `enclosed_by`, `floor_of` and `shade_piece` in `shade_aug.py`; `app/services/detector_eval.py`.
 - Tested: 40 detector tests, 19 of them new, and 4 new backend tests, ruff. 300 random shadings of a test plan keep the
   furniture darker than the floor around it, the walls black and the paper outside the house white.
+- **The training loop's rounds now use the lower learning rate they were meant to.** Ultralytics ignores `lr0` when it
+  picks the optimizer itself, so every round trained at AdamW 0.0005, as a first training does. They name AdamW at 0.0002
+  now (`train_loop.py`). A champion whose TensorRT export fails for lack of memory is kept with its ONNX file, which is
+  all the server needs; before, the loop stopped there.
+- On the Jetson, round 3 is training on 7,374 pictures: 2,587 real drawings, 2,680 generated plans and 2,107 shaded copies.
+  On shaded copies of the 1,538 real test drawings, v1 scores 0.692 mAP50 and v2 0.680 (0.886 and 0.872 on the drawings
+  as they are). Tables (0.46 and 0.37), sofas and showers suffer most.
 
 ## 2026-12-30 — The sample house and office as they were drawn, and GitHub's `image` check is green again
 

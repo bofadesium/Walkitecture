@@ -2,6 +2,20 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Washbasins stay in their bathrooms
+
+- **Every washbasin of an uploaded plan was thrown out.** The check after an upload took it for a kitchen sink, which never stands
+  beside a toilet. Where two of them stood in a bathroom without a name, it threw out the toilet instead. A plan that is there
+  already gets its washbasins when it is uploaded again.
+- **A sink goes with its room.** When a drawing only says "SINK", what stands in the same room tells whether it is a washbasin or a
+  kitchen sink, and otherwise the room's name. Only its width counted, so a wide washbasin became a kitchen sink.
+- **With an AI key,** washbasins aren't left out any more. And what the AI recognizes knows what is there already: its chairs turn to
+  the tables.
+- How it works: `kind_of` in `furniture_catalog.py`, `sink_hint` in `furniture_placement.py`.
+- Tested: 799 backend tests, 21 of them new, and ruff. One goes all the way from a drawing to the checked plan. In a browser, a
+  made-up Italian flat has the washbasin between its toilet and its shower. The AI's part was not tried with a real key.
+- `npm run e2e:setbacks` waits until the plan rests before it clicks a bed. On a busy computer it clicked where the bed had been.
+
 ## 2026-12-30 — No more empty blue pages when many people come at once
 
 - **A page whose first script is refused loads again by itself.** A free Cloudflare tunnel refuses whatever comes in while 200 requests
@@ -28,7 +42,8 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - How it works: the names of layers are in `config.py`, those of rooms in `services/room_names.py` (new), those of furniture in
   `furniture_catalog.py`. Whoever sets `WALL_LAYERS` or the like in `.env` still replaces the whole list.
 - Tested: 778 backend tests, 120 of them new, and ruff. Without the change, 66 of the 81 new ones that can run there fail. One
-  compares the server's names of rooms with those that the page translates. The drawings in these tests are made up.
+  compares the server's names of rooms with those that the page translates. The drawings in these tests are made up, but GitHub
+  reads two real Italian ones, `examples/Bilocale-*`: they have 11 pieces of furniture each now, before 6 and 7.
 
 ## 2026-12-30 — A finger that scrolls doesn't move a slider, and ceilings have no dots
 

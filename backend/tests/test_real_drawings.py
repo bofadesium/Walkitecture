@@ -19,8 +19,10 @@ from app.services.babylon_scene import build_scene
 from app.services.drawing_reader import describe_drawing
 from app.services.dwg_convert import convert_dwg_to_dxf, converter_available
 from app.services.dxf_parser import parse_dxf
+from app.services.furniture_catalog import WASHBASIN
 from app.services.guardrails import analyze, resolve
 from app.services.layers import layer_patterns
+from app.services.pipeline import build_model
 from app.services.sample_plan import build_demo_dxf
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
@@ -94,6 +96,25 @@ def test_furniture_blocks_become_library_models(settings):
     (item,) = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.furniture
     assert (item.category, item.model, item.matched_by) == ("bed", "bed_single_by_quaternius.glb", "block_name")
     assert item.facing == (0.0, -1.0)
+
+
+async def test_a_bathroom_keeps_its_washbasins_and_a_kitchen_its_sink(settings):
+    """All the way from a drawing to the checked plan. The washbasins used to be thrown out as kitchen sinks."""
+    doc = ezdxf.new()
+    doc.units = InsertUnits.Meters
+    msp = doc.modelspace()
+    msp.add_lwpolyline([(0, 0), (8, 0), (8, 4), (0, 4)], close=True, dxfattribs={"layer": "WALLS"})
+    msp.add_line((4, 0), (4, 4), dxfattribs={"layer": "WALLS"})
+    for name, w, d, x, y in (
+        ("TOILET", 0.4, 0.7, 0.3, 3.2), ("LAVABO", 0.6, 0.45, 1.2, 3.45), ("SINK 1", 1.3, 0.5, 2.3, 3.4),
+        ("FRIDGE", 0.7, 0.7, 4.3, 3.2), ("SINK 2", 0.6, 0.5, 6, 3.4),
+    ):  # fmt: skip
+        doc.blocks.new(name).add_lwpolyline([(0, 0), (w, 0), (w, d), (0, d)], close=True)
+        msp.add_blockref(name, (x, y), dxfattribs={"layer": "FURNITURE"})
+    built = await build_model(_dxf_bytes(doc), None, settings, ai=False)
+    sinks = {f.source_block: f.model for f in built.result.building.furniture if f.category == "sink"}
+    assert sinks == {"LAVABO": WASHBASIN, "SINK 1": WASHBASIN, "SINK 2": "kitchen_sink_by_kenney.glb"}
+    assert len(built.result.building.furniture) == 5
 
 
 def test_drawing_description_of_the_demo_plan(settings):

@@ -247,7 +247,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
         warnings.append(f"Ignored {outside} openings/rooms/furniture outside the building (other sheets or details).")
     resolved = [c for c in candidates if c.category]
     unresolved = [c for c in candidates if not c.category]
-    furniture = place_furniture(resolved, walls, warnings)
+    furniture = place_furniture(resolved, walls, warnings, rooms=rooms)
 
     building = Building(ceiling_height=ceiling, walls=walls, rooms=rooms, furniture=furniture)
     for problem in validate_building(building):

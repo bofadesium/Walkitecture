@@ -29,6 +29,7 @@ from app.schemas.edits import (
     ShiftWall,
 )
 from app.services.furniture_catalog import choose_model
+from app.services.furniture_placement import sink_hint
 from app.services.geometry import (
     MAX_CEILING_HEIGHT,
     MAX_WALL_MOVE,
@@ -317,8 +318,11 @@ def _furniture_or_reject(b: Building, furniture_id: str):
 def _set_furniture_category(b: Building, cmd: SetFurnitureCategory) -> tuple[list[str], str]:
     """Recategorize a furniture item and swap in the library model that best fits its footprint."""
     item = _furniture_or_reject(b, cmd.target_id)
-    category = cmd.parameters.category
-    model = choose_model(category, item.width, item.depth, name=item.source_block or "")
+    category, name = cmd.parameters.category, item.source_block or ""
+    if category == "sink":
+        others = [(f.category, f.position) for f in b.furniture if f is not item]
+        name = f"{name} {sink_hint(name, item.position, others, b.rooms, b.walls)}"
+    model = choose_model(category, item.width, item.depth, name=name)
     if model is None:
         _reject("no_model", f"No library model for category {category!r}.", item.id)
     old = item.category

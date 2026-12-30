@@ -12,6 +12,8 @@ height, depth along the front).
 import re
 from dataclasses import dataclass
 
+from app.schemas.building import FurnitureItem
+
 FURNITURE_URL_PREFIX = "/furniture/"
 
 
@@ -184,6 +186,7 @@ KITCHEN_SINK = re.compile(
     re.IGNORECASE,
 )
 BATHROOM_SINK_MAX = 0.75  # m: an unnamed sink no wider than this is a wash basin, not a kitchen sink
+WASHBASIN = "bathroom_sink_by_kenney.glb"  # the other "sink" is a kitchen's
 NARROW_BOOKCASE_MAX = 0.9  # m: narrower bookshelves get the single-column bookcase
 FILE_CABINET_MAX = 0.75  # m: an unnamed cabinet no wider than this is a filing cabinet, not a sideboard
 COFFEE_TABLE_DEPTH = 0.6  # m: a table this shallow and 0.8-1.4 m long is a coffee table
@@ -230,6 +233,16 @@ def category_from_size(width: float, depth: float, layer: str = "") -> str | Non
         if error <= SIZE_GUESS_TOLERANCE and (best is None or error < best[0]):
             best = (error, model.category)
     return best[1] if best else None
+
+
+def kind_of(item: FurnitureItem) -> str:
+    """Its category, but "washbasin" for a bathroom's sink: a "sink" is a kitchen's."""
+    return "washbasin" if item.category == "sink" and item.model == WASHBASIN else item.category
+
+
+def names_its_room(name: str) -> bool:
+    """Whether a sink's name says if it is a washbasin or a kitchen sink ("LAVABO", "Kitchen Sink", but not "SINK")."""
+    return bool(BATHROOM_SINK.search(name) or KITCHEN_SINK.search(name))
 
 
 def choose_model(

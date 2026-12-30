@@ -176,7 +176,7 @@ const TESTS = {
     await page.waitForFunction(() => !!localStorage.getItem("walkitecture.build"), { timeout: 10_000 });
     const pieces = () => page.evaluate(() => JSON.parse(localStorage.getItem("walkitecture.build")).plan.furniture.length);
     const before = await pieces();
-    const [x, y] = await page.evaluate(() => {
+    const bed = () => page.evaluate(() => {
       const { scene, spec, engine } = window.__viewer;
       const camera = scene.activeCamera;
       const { clientWidth, clientHeight } = engine.getRenderingCanvas();
@@ -185,6 +185,14 @@ const TESTS = {
       const at = Vector3.Project(new Vector3(bx, 0.5, bz), camera.getWorldMatrix().constructor.Identity(), scene.getTransformMatrix(), camera.viewport.toGlobal(clientWidth, clientHeight));
       return [at.x, at.y];
     });
+    // The plan moves over when the panels appear, on a busy computer a moment later.
+    let [x, y] = await bed();
+    for (let still = 0; still < 3; ) {
+      await new Promise((done) => setTimeout(done, 200));
+      const [nextX, nextY] = await bed();
+      still = Math.hypot(nextX - x, nextY - y) < 1 ? still + 1 : 0;
+      [x, y] = [nextX, nextY];
+    }
     await page.mouse.move(x, y, { steps: 3 });
     await new Promise((done) => setTimeout(done, 200));
     await page.mouse.click(x, y);

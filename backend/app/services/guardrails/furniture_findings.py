@@ -7,6 +7,7 @@ from app.schemas.building import Building, FurnitureItem
 from app.schemas.checks import CheckFinding, CheckOption
 from app.schemas.edits import AnyCommandAdapter
 from app.services.edits import EditRejected, apply_edit
+from app.services.furniture_catalog import kind_of
 from app.services.geometry import point_segment_distance
 from app.services.guardrails.boxes import _corners, _hull, _outside_hull, wall_boxes
 from app.services.guardrails.builder import _Builder, _what
@@ -16,8 +17,8 @@ from app.services.guardrails.wall_findings import BATH_FIXTURES
 from app.services.room_names import BATHROOM, ROOM_TYPES
 
 # Furniture from contradictory contexts never shares a room: a toilet (shower, bathtub) with a kitchen unit
-# or stove, a kitchen sink, a fridge, or living/sleeping furniture. Washbasins are not modelled, so a
-# bathroom's own sink never counts; a kitchen with a bed (a studio) or a sofa (open plan) is fine.
+# or stove, a kitchen sink, a fridge, or living/sleeping furniture. A washbasin is no kitchen sink (`kind_of`);
+# a kitchen with a bed (a studio) or a sofa (open plan) is fine.
 NEVER_WITH_BATH_FIXTURES = ("kitchen", "sink", "fridge", "bed", "sofa", "desk", "table", "bookshelf", "nightstand",
                             "dresser")  # fmt: skip
 
@@ -68,7 +69,7 @@ def _incompatible_findings(b: _Builder, rooms: _RoomContents) -> None:
     names = rooms.names
     for label, items in sorted(rooms.items.items()):
         bath = [i for i in items if i.category in BATH_FIXTURES]
-        other = [i for i in items if i.category in NEVER_WITH_BATH_FIXTURES]
+        other = [i for i in items if kind_of(i) in NEVER_WITH_BATH_FIXTURES]
         if not bath or not other:
             continue
         here = names.get(label, [])
@@ -108,7 +109,7 @@ NEVER_IN = {
 # What makes a room recognisably the type its label says: when none of it is there, the label more likely
 # belongs to a neighbouring room (labels are often printed beside their room) than the furniture is wrong.
 TYPICAL = {
-    "bathroom": BATH_FIXTURES,
+    "bathroom": (*BATH_FIXTURES, "washbasin"),
     "kitchen": _KITCHEN,
     "bedroom": _BED_ROOM,
     "living": ("sofa", "table"),
@@ -128,12 +129,12 @@ def _misplaced_findings(b: _Builder, rooms: _RoomContents, flagged: set[str]) ->
         if not types:
             continue
         misplaced = [
-            i for i in items if i.id not in flagged and all(i.category in NEVER_IN[kind] for kind in types)
+            i for i in items if i.id not in flagged and all(kind_of(i) in NEVER_IN[kind] for kind in types)
         ]  # fmt: skip
         if not misplaced:
             continue
         what = " / ".join(ROOM_WORDS.get(kind, kind) for kind in types)
-        typical = any(i.category in TYPICAL[kind] for i in items if i not in misplaced for kind in types)
+        typical = any(kind_of(i) in TYPICAL[kind] for i in items if i not in misplaced for kind in types)
         b.add(
             "misplaced_furniture", [i.id for i in misplaced],
             f"{_what(misplaced)} stand{'s' if len(misplaced) == 1 else ''} in {' / '.join(names)} (a {what}), "

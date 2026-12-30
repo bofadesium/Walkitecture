@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Viewer } from "../viewer/engine";
-import { loadFixture } from "../viewer/fixtures";
 import type { Point } from "../viewer/roomSizes";
 import type { SceneResponse } from "../viewer/types";
 import { isTyping } from "../viewer/typing";
 import { type Destination, lengthOf, Walkways } from "./paths";
+import { sceneOf } from "./plans/build";
+import { loadSample, type SampleName } from "./plans/samples";
 import type { Track } from "./track";
 
 const PAUSED = 1; // s without a frame: the tab was in the background, so that time doesn't count
 const GUIDE_EVERY = 250; // ms
 
-/** One of the sample plans, by name. */
-export function useSample(name: string): { scene: SceneResponse | null; error: string | null } {
-  const [loaded, setLoaded] = useState<{ name: string; scene: SceneResponse | null; error: string | null }>();
+/** One of the game's plans, built. */
+export function useSample(name: SampleName): { scene: SceneResponse | null; error: string | null } {
+  const [loaded, setLoaded] = useState<{ name: SampleName; scene: SceneResponse | null; error: string | null }>();
   useEffect(() => {
     let alive = true;
-    loadFixture(name).then(
-      (scene) => alive && setLoaded({ name, scene, error: null }),
+    loadSample(name).then(
+      (plan) => alive && setLoaded({ name, scene: sceneOf(plan), error: null }),
       (error: Error) => alive && setLoaded({ name, scene: null, error: error.message }),
     );
     return () => void (alive = false);

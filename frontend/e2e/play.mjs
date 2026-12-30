@@ -891,12 +891,20 @@ const enterVr = async (page) => {
     { timeout: 20000 },
   );
 };
-/** Walks with the left stick for a moment, which also puts the card with the controls away. */
-const walkInVr = async (page, seconds) => {
+/** Walks with the left stick, which also puts the card with the controls away: for some seconds, or until `meters` are behind
+ * one. A slow computer draws few pictures a second, and one only walks a little with each. */
+const walkInVr = async (page, seconds, meters = Infinity) => {
   const push = (value) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), value);
+  const head = () => page.evaluate(() => window.__viewer.xr.camera.position.asArray());
+  const before = await head();
   await push(-1);
-  await sleep(seconds * 1000);
+  let walked = 0;
+  for (const end = Date.now() + seconds * 1000; walked < meters && Date.now() < end; await sleep(100)) {
+    const now = await head();
+    walked = Math.hypot(now[0] - before[0], now[2] - before[2]);
+  }
   await push(0);
+  return walked;
 };
 
 async function storyInHeadset() {
@@ -1062,18 +1070,16 @@ async function othersInHeadset() {
   ]) {
     log(`headset: entered from ${name}`);
     const { page, shot, close } = await open(path, WORN);
-    const head = () => page.evaluate(() => window.__viewer.xr.camera.position.asArray());
     try {
       await loaded(page);
       await page.waitForSelector(ready, { timeout: 45000 });
       await sleep(2000);
       await enterVr(page);
       await sleep(1500);
-      const before = await head();
-      check(before[1] > 1.3 && before[1] < 1.9, `headset, entered from ${name}: the head is at ${before[1]} m`);
-      await walkInVr(page, 2);
-      const after = await head();
-      check(Math.hypot(after[0] - before[0], after[2] - before[2]) > 0.5, `headset, entered from ${name}: the stick doesn't walk (${before} to ${after})`);
+      const height = await page.evaluate(() => window.__viewer.xr.camera.position.y);
+      check(height > 1.3 && height < 1.9, `headset, entered from ${name}: the head is at ${height} m`);
+      const walked = await walkInVr(page, 12, 0.5);
+      check(walked >= 0.5, `headset, entered from ${name}: the stick doesn't walk (${walked} m)`);
       await shot(picture);
       await page.evaluate(() => window.__viewer.xr.exit());
       await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });

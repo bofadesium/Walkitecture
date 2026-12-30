@@ -1,9 +1,10 @@
 import type { Look } from "../../viewer/engine";
 import { loadFixture } from "../../viewer/fixtures.ts";
-import { type Plan, planOf } from "./build.ts";
+import type { Plan } from "./build.ts";
 import { type Library, libraryOf } from "./catalogue.ts";
 import { changed, type Changes, FLAT, HOUSE, OFFICE } from "./changed.ts";
 import { cabin, emptyRoom } from "./drawn.ts";
+import { loadSample, type SampleName } from "./samples.ts";
 
 /** A plan to begin from in creative mode and to visit in demo mode, with the look that suits it. */
 export interface Start {
@@ -24,7 +25,7 @@ export function loadLibrary(): Promise<Library> {
 }
 
 /** One of the sample plans, with a few changes. */
-const sample = (fixture: string, changes: Changes) => async (): Promise<Plan> => changed(planOf(await loadFixture(fixture)), changes, await loadLibrary());
+const sample = (name: SampleName, changes: Changes) => async (): Promise<Plan> => changed(await loadSample(name), changes, await loadLibrary());
 
 export const STARTS: readonly Start[] = [
   {
@@ -39,7 +40,7 @@ export const STARTS: readonly Start[] = [
     name: "Empty flat",
     about: "Two bedrooms and a living room, no furniture yet.",
     look: { finishes: { walls: "plaster", pattern: "none", floor: "planks", roof: "flat", roofFromAbove: false }, surroundings: "suburban" },
-    load: sample("demo-apartment", FLAT),
+    load: sample("flat", FLAT),
   },
   {
     id: "cabin",
@@ -53,14 +54,14 @@ export const STARTS: readonly Start[] = [
     name: "Family house",
     about: "Three bedrooms and two bathrooms.",
     look: { finishes: { walls: "plaster", pattern: "none", floor: "planks", roof: "gabled", roofFromAbove: false }, surroundings: "suburban" },
-    load: sample("apartments-140202", HOUSE),
+    load: sample("house", HOUSE),
   },
   {
     id: "office",
     name: "Office",
     about: "A reception, two call centers and a meeting room.",
     look: { finishes: { walls: "plaster", pattern: "none", floor: "tiles", roof: "flat", roofFromAbove: false }, surroundings: "suburban" },
-    load: sample("call-center-offices", OFFICE),
+    load: sample("office", OFFICE),
   },
 ];
 

@@ -62,6 +62,59 @@ def test_block_names_map_to_categories(name, category):
     assert category_for(name) == category
 
 
+@pytest.mark.parametrize(
+    ("name", "category"),
+    [
+        # As AutoCAD's and Revit's own libraries name them.
+        ("Sink - Double top 31 x 22", "sink"), ("DOUBLE_SINK", "sink"), ("KitchenSink", "sink"), ("LAV-1", "sink"),
+        ("Lavatory - Wall Mounted", "sink"), ("Sink Vanity-Round", "sink"), ("Bed-Queen", "bed"), ("EWC", "toilet"),
+        ("Table-Dining Round w Chairs - 36in Diameter", "table"), ("Dining Table 6 Seats", "table"),
+        ("Chair - Desk", "chair"), ("Table-Night Stand", "nightstand"), ("Cabinet-File 5 Drawer", "cabinet"),
+        ("Office Desk w Chair", "desk"), ("Range-Oven - Top 30 x 24", "kitchen"), ("Cook Top-4 Unit", "kitchen"),
+        ("Dishwasher", "kitchen"), ("Base Cabinet-4 Drawers", "kitchen"), ("Media Cabinet", "cabinet"),
+        # One thing whose name holds that of another, and things in the plural.
+        ("SOFA CAMA", "sofa"), ("Schlafsofa", "sofa"), ("MESA 6 SILLAS", "table"), ("Mesa con sillas", "table"),
+        ("TAVOLO 6 SEDIE", "table"), ("Esstisch mit 4 Stühlen", "table"), ("SILLA ESCRITORIO", "chair"),
+        ("Schreibtischstuhl", "chair"), ("MUEBLE TV", "cabinet"), ("TV-Möbel", "cabinet"), ("Smoking", None),
+        # Words that were missing.
+        ("REFRIGERADOR", "fridge"), ("Kuehlschrank", "fridge"), ("MESA DE NOCHE", "nightstand"),
+        ("Table de nuit", "nightstand"), ("ESTUFA 4 QUEMADORES", "kitchen"), ("LAVAVAJILLAS", "kitchen"),
+        ("Piano cottura", "kitchen"), ("Kochfeld", "kitchen"), ("BÜCHERREGAL", "bookshelf"), ("Scaffale", "bookshelf"),
+        ("PLACARD", "closet"), ("REGADERA", "shower"), ("Lave-mains", "sink"), ("CUNA", "bed"), ("Tresillo", "sofa"),
+        ("TAZA WC", "toilet"), ("SANITARIO", "toilet"), ("Vaso igienico", "toilet"), ("Mesa de trabajo", "desk"),
+    ],
+)  # fmt: skip
+def test_names_as_offices_and_libraries_write_them(name, category):
+    assert category_for(name) == category
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Toilet Partition", "TOILET_PAPER", "Grab Bar 36", "GRAB_BAR", "Towel Bar", "Faucet - Kitchen Top",
+        "Range Hood", "Campana cocina", "Shower Drain", "WHEELCHAIR", "Silla de ruedas", "Flower Bed", "Table Lamp",
+        "Upper Cabinet-Double Door-Wall", "DOORMAT",
+    ],
+)  # fmt: skip
+def test_what_goes_with_furniture_is_none(name):
+    """It would become a second toilet, a bar or a chair that nobody can walk through."""
+    assert category_for(name) is None and category_from_size(0.6, 0.6, "Muebles", name) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "WASHING MACHINE", "Washer", "LAVADORA", "Lavatrice", "Lave-linge", "Waschmaschine", "Dryer", "BIDET", "Bidè",
+        "Urinal-Wall-3D", "PLANT 1", "Pflanze", "TREE", "TV", "Computer Monitor", "BOILER", "RADIADOR", "Fireplace",
+        "COLUMN 40x40", "PILAR", "Coat_Rack", "BAGNO",
+    ],
+)  # fmt: skip
+def test_what_has_no_model_does_not_become_a_chair(name):
+    """Nothing in our library looks like it, and by its size alone it could be a chair."""
+    assert category_from_size(0.6, 0.6, "Muebles") == "chair"
+    assert category_for(name) is None and category_from_size(0.6, 0.6, "Muebles", name) is None
+
+
 def test_every_category_has_a_model_and_every_model_a_category():
     assert {m.category for m in CATALOG} == set(FURNITURE_CATEGORIES)
     assert all(m.front in FRONT_ANGLE for m in CATALOG)

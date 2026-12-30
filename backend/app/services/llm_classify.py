@@ -75,8 +75,8 @@ labels), furniture, or ignore (dimensions, hatching, text, electrical, axes, pla
 sheets). For each block choose: door, window, """
     + ", ".join(FURNITURE_CATEGORIES)
     + """, or ignore
-(bidets, stoves, washing machines, plants, symbols, arrows). "sink" is a washbasin or a kitchen sink,
-"kitchen" a kitchen counter/cabinet unit, "cabinet" a low or filing cabinet, "dresser" a chest of drawers.
+(bidets, washing machines, plants, symbols, arrows). "sink" is a washbasin or a kitchen sink, "kitchen" a kitchen
+counter/cabinet unit, stove or dishwasher, "cabinet" a low or filing cabinet, "dresser" a chest of drawers.
 Use names, entity types, counts, sizes and the categories the rules already assigned. For blocks, trust
 `placedSize` (the footprint as placed, in drawing units like `extents`; `size` is the block's own, often
 differently scaled, definition) and `nearRooms` (the room labels next to where it is placed): furniture must

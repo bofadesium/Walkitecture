@@ -2,6 +2,21 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — A washing machine is no chair, and a "WC door" no toilet
+
+This is about uploads without an AI key, where the names of a drawing's blocks tell what they are.
+
+- **What we have no model for is left out.** A washing machine, a bidet, a plant, a TV or a column became a chair or a table because
+  it is as large as one, and "Toilet partition" and "Grab bar" a toilet and a kitchen unit.
+- **More names are understood.** "Mesa 6 sillas" and "Table with 4 chairs" were one giant chair, "Desk chair" was a desk, and
+  "Dishwasher", "Estufa", "REFRIGERADOR" and "DOUBLE_SINK" were nothing at all.
+- **"WC door", "Closet door" and "Küchentür" are doors.** A toilet, a closet or a kitchen unit stood in the doorway.
+- With an AI key, a stove is a kitchen unit, too, and no longer left out.
+- How it works: `ACCESSORY`, `NOT_IN_LIBRARY`, `TABLE_AND_CHAIRS` and `CATEGORY_PATTERNS` in `furniture_catalog.py`, `ROOM_WORDS` in
+  `classify.py`.
+- Tested: 950 server tests, 95 of them new. They have 86 names of furniture, of which 76 were read wrong before. In the two real
+  Italian drawings in `examples/`, a washing machine, bidet, plant, lamp, computer and coat rack are no chairs and desks any more.
+
 ## 2026-12-30 — Doors and windows close to a corner are where they were drawn
 
 - **A wall no longer loses its short pieces.** Between a door and a corner, or between two windows, a wall is often shorter than it is

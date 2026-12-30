@@ -485,10 +485,13 @@ def test_what_is_written_about_walls_is_no_wall(settings, layer):
         ("Porta 80", True, 4), ("PORTA_80", True, 4), ("Zimmertür", False, 4), ("Porte 83", False, 4),
         ("D800", True, 4), ("DR-36", True, 4), ("D800", False, 3), ("D7 LAMP", True, 3),
         ("PORTA ROLLOS", False, 3), ("Porte-serviettes", False, 3), ("PORTEMANTEAU", False, 3), ("STÜRZE", False, 3),
+        ("WC DOOR", True, 4), ("PORTE_WC", True, 4), ("CLOSET DOOR 48", False, 4), ("Porte placard", False, 4),
+        ("Küchentür", False, 4), ("BATH DOOR", False, 4), ("WARDROBE DOOR", False, 3), ("SHOWER DOOR", False, 3),
+        ("DOORMAT", False, 3),
     ],
 )  # fmt: skip
 def test_blocks_named_after_doors(settings, block, arc, doors):
-    """A "porta" is a door, but a "porta rollos" holds toilet paper."""
+    """A "porta" is a door, but a "porta rollos" holds toilet paper. A door may be named after the room behind it."""
     doc = _office_plan()
     shape = doc.blocks.new(block)
     shape.add_line((0, 0), (0, 800))

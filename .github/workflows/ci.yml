@@ -95,22 +95,6 @@ jobs:
           && /tmp/venv/bin/python scripts/export_fixtures.py /tmp/scenes
           && { diff --recursive --unified /contracts/fixtures /tmp/scenes || true; }
           && /tmp/venv/bin/python -m pytest -rs -p no:cacheprovider tests/test_real_drawings.py tests/test_sandbox.py"
-      - name: The example drawings as text # temporary: to look at them where there is no DWG converter
-        if: always()
-        run: |
-          cat > as_text.py <<'EOF'
-          import asyncio, base64, lzma, pathlib
-          from app.config import Settings
-          from app.services.dwg_convert import convert_dwg_to_dxf
-          for path in sorted(pathlib.Path("/examples").glob("*.dwg")):
-              dxf, _ = asyncio.run(convert_dwg_to_dxf(path.read_bytes(), Settings(_env_file=None)))
-              text = base64.b64encode(lzma.compress(dxf, preset=9)).decode()
-              print("BEGIN", path.stem, len(dxf), len(text))
-              for i in range(0, len(text), 4000):
-                  print(text[i : i + 4000])
-              print("END", path.stem)
-          EOF
-          docker run --rm --interactive --volume "$PWD/examples:/examples:ro" walkitecture-backend python - < as_text.py
       - name: What the containers said
         if: failure()
         run: docker compose logs

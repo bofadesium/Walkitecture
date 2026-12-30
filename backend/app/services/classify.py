@@ -17,9 +17,13 @@ from ezdxf.entities import DXFGraphic
 
 from app.services.furniture_catalog import FALSE_FRIENDS, category_for
 
-# A door/window name wins over these: "PUERTA COCINA" is the kitchen's door, not a kitchen unit. Other furniture
-# words still win ("wardrobe door" is part of a wardrobe).
-ROOM_WORD_CATEGORIES = (None, "kitchen")
+# Rooms that a door or window is named after: "PUERTA COCINA" and "WC DOOR" are doors, not a kitchen unit and a toilet.
+# Other furniture words still win ("wardrobe door" is part of a wardrobe).
+ROOM_WORDS = re.compile(
+    r"(?<![a-z])(?:(?:kitchen|cocina|cucina|cuisine|cozinha|cuina|w\W?c|toilets?|closet|placard|bath)(?![a-z])"
+    r"|(?:k(?:ü|ue?)chen|toiletten)(?=t(?:ü|ue)r|fenster))",
+    re.IGNORECASE,
+)
 # A cryptic "door-like" name with an arc is not a door on a sanitary/fixture layer: "pd" on SANITARIOS is a
 # round shower tray (its curved front is the arc). Clear names ("PUERTA ...") still win anywhere.
 FIXTURE_LAYER = re.compile(r"sanit|plumb|fontaner|ducha|shower|aparato|fixture", re.IGNORECASE)
@@ -170,9 +174,10 @@ class DrawingClassifier:
             return Classification("annotation", f"block {name!r} is a tag", explode=False)
         if layer_kind in ("window", "door"):
             return Classification(layer_kind, f"block {name!r} on {layer_kind} layer {layer!r}")
-        if WINDOW_BLOCK.search(plain) and category_for(plain) in ROOM_WORD_CATEGORIES:
+        without_room = ROOM_WORDS.sub(" ", plain)
+        if WINDOW_BLOCK.search(plain) and not category_for(without_room):
             return Classification("window", f"block name {name!r} looks like a window")
-        if DOOR_BLOCK.search(plain) and category_for(plain) in ROOM_WORD_CATEGORIES:
+        if DOOR_BLOCK.search(plain) and not category_for(without_room):
             return Classification("door", f"block name {name!r} looks like a door")
         if WEAK_DOOR_BLOCK.search(plain) and not FIXTURE_LAYER.search(layer) and self._block_has_arc(name):
             return Classification("door", f"block {name!r} has a door-like name and a swing arc")

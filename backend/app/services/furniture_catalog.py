@@ -122,10 +122,45 @@ DOOR_LEAF = FurnitureModel(
 # an air conditioner is no door, and a parking space no (king-size) bed. They are left out before a name is looked at.
 FALSE_FRIENDS = re.compile(
     r"(?<![a-z])(?:"
-    r"(?:in|out)doors?|(?:so|im|ex|re|trans|de)port(?:e[ds]?|ing)?|ventil[a-z]*"
+    r"(?:in|out)doors?|door\W?(?:mat|bell|stop|knob)s?|(?:so|im|ex|re|trans|de)port(?:e[ds]?|ing)?|ventil[a-z]*"
     r"|(?:par|coo|smo|wor|ban|trac|chec|loc)king|c[aá]maras?|tableros?|tablets?|(?:por|sui|adjus)tables?|stables?"
     r"|profiles?|seattle|chestnuts?"
     r")(?![a-z])",
+    re.IGNORECASE,
+)
+
+# Named after the furniture they belong to, but no furniture: "TOILET PARTITION", "GRAB BAR", "Faucet - Kitchen Top".
+ACCESSORY = re.compile(
+    r"faucet|grif(?:o|er[ií]a)|rubinett|robinet|wasserhahn|torneira|aixeta|catch\W?basin"
+    r"|(?:grab|towel|scale)\W?(?:bar|rail|ring)|(?:shower|floor|roof|area)\W?(?:drain|head|seat|rod|curtain)"
+    r"|(?:toilet|wc)\W?(?:partition|paper|stall|roll|seat|brush|screen)|paper\W?(?:towel|holder)"
+    r"|(?:table|desk|floor|bedside)\W?lamp|(?:range|cooker|kitchen)\W?hood|campana|\bcappa\b|\bhotte\b|dunstabzug"
+    r"|(?:upper|wall|overhead|hanging)\W?cabinet|h[äa]ngeschrank|fire\W?(?:ext|hose)"
+    r"|wheel\W?chair|\bruedas\b|rollstuhl|rotelle|roulant|chair\W?lift|counter\W?weight"
+    r"|(?:flower|garden|plant(?:er|ing)?|seed|raised)\W?bed",
+    re.IGNORECASE,
+)
+# There is no model for these. By their size alone, a washing machine or a plant would become a chair.
+NOT_IN_LIBRARY = re.compile(
+    r"wash(?:er|ing)|dryer|laundry|lavadora|secadora|lavatric|asciugatric|lave\W?linge|s[eè]che\W?linge|waschmaschine"
+    r"|trockner|rentadora|m[aá]quina|boiler|heater|calentador|caldera|caldaia|chaudi[eè]re|radiat|radiador|heizk[oö]rper"
+    r"|termosif|fire\W?place|chimenea|\bcamino\b|chemin[eé]e|\bkamin|\b(?:ac|hvac)\b|\bfan\b|micro\W?(?:wave|ond)"
+    r"|bid[eéè]|urin(?:al|oir)|orin|pissoir|mingitorio|sauna|televis|\btv\b|monitor|computer|laptop|print|copier|fotocop"
+    r"|plotter|server|plant|tree|[aá]rbol|alber[oi]\b|arbre|\bbaum|pflanz|maceta|flower|flor(?:es)?\b|shrub|\bbush"
+    r"|person|people|human|female|\bm[ae]n\b|woman|hombre|mujer|\buomo|donna|\bcars?\b|coche|vehicle|\bbik|\bbici"
+    r"|\brug\b|carpet|alfombra|tappeto|tapis|teppich|lamp|l[aá]mpara|light|luminair|leuchte|curtain|cortina|vorhang"
+    r"|mirror|espejo|specchi|miroir|spiegel|column|pillar|\bpilar|pilastr|st[üu]tze|stair|escaler|scal[ae]\b|treppe"
+    r"|elevator|\blift\b|ascens|aufzug|north|\bnorte\b|arrow|flecha|symbol|logo|socket|outlet|enchufe|switch|sensor"
+    r"|detector|diffuser|\bdrain|\bpiano|treadmill|trash|waste|basura|papelera|cestin|poubelle|m[üu]ll|\bbbq|barbecue"
+    r"|hanger|coat\W?(?:rack|stand|hook|tree)|perchero|attaccapanni|appendi|porte\W?manteau|garderobenst|cabideiro|penjador",
+    re.IGNORECASE,
+)
+# "TABLE WITH 4 CHAIRS" is what comes before the "with". Without one, chairs in the plural go with their table.
+AND_MORE = re.compile(r"\b(?:with|w|con|avec|mit|com|amb|and|y|e|et|und|i)\b|[+&]", re.IGNORECASE)
+_CHAIRS = r"(?:chairs|seats|seater|stools|sillas|sedie|chaises|st[üu]hlen?|cadeiras|cadires)\b"
+_TABLE = r"(?:table|mesas?|tavol[oi]|tisch|taula)\b"
+TABLE_AND_CHAIRS = re.compile(
+    rf"{_TABLE}.*\b{_CHAIRS}|\b{_CHAIRS}.*{_TABLE}|(?:dining|conference|meeting|comedor)\W*\d+\W*{_CHAIRS}",
     re.IGNORECASE,
 )
 
@@ -134,55 +169,112 @@ FALSE_FRIENDS = re.compile(
 CATEGORY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (category, re.compile(pattern, re.IGNORECASE))
     for category, pattern in (
+        # Names of one thing that hold the name of another: a desk chair, a sofa bed, a dishwasher.
+        (
+            "chair",
+            r"(?:desk|computer)\W{0,3}chair|schreibtischst[üu]hl|"
+            r"(?:chair|silla|sedia|chaise|cadeira|cadira)\W{1,3}(?:(?:de|da|per|d)\W{1,3})?(?:desk|escrit|scrivania|bureau)",
+        ),
+        ("sofa", r"(?:sof[aá]|couch|divano|canap[eé])\W{0,3}(?:cama|bed|letto|lit)\b|schlaf(?:sofa|couch)"),
+        (
+            "kitchen",
+            r"dish\W?wash|lavavajilla|lave\W?vaisselle|lavastovigli|geschirrsp|sp[üu]lmaschine|lava\W?lou[çc]a|"
+            r"(?:base|sink)\W?cabinet",
+        ),
+        ("cabinet", r"fil(?:e|ing)\W?cabinet|cabinet\W{0,3}fil(?:e|ing)|lateral\W?file|aktenschrank"),
         # English and Spanish, as in most of /examples; then Italian, French, German, Portuguese and Catalan.
-        ("toilet", r"toilet|\bwc|w\.c|water.?closet|lavatory|commode|inodoro|retrete|(?:vaso|bacia).?sanit"),
-        ("bathtub", r"bath.?tub|ba[ñn]era|\btub\b|jacuzzi|hidromasaje|vasca|baignoire|badewanne|banheira|banyera"),
-        ("shower", r"shower|ducha|doccia|douche|dusch|duche|chuveiro|dutxa"),
+        (
+            "toilet",
+            r"toilet|\b[ei]?wc|w\.c|water.?closet|commode|inodoro|retrete|taza\W{0,3}(?:de\W)?(?:ba[ñn]o|wc)|"
+            r"(?:vaso|bacia).?(?:sanit|igien)|^\W*sanitario[\W\d]*$",
+        ),
+        (
+            "bathtub",
+            r"bath.?tub|ba[ñn]era|\btub\b|jacuzzi|hidromasaje|whirlpool|(?:freestanding|corner|spa)\W?bath\b|vasca|baignoire|badewanne|banheira|banyera",
+        ),
+        ("shower", r"shower|ducha|regadera|doccia|douche|dusch|duche|chuveiro|dutxa"),
         (
             "sink",
-            r"\bsink|fregadero|fregadera|lavaplatos|lavavajilla|lavabo|lavamanos|wash.?basin|\bbasin|vanity|"
-            r"lavello|lavandino|(?<![a-z])[ée]vier|waschbecken|waschtisch|sp[üu]le|aig[üu]era",
+            r"\bsink|fregadero|fregadera|lavaplatos|\btarja\b|lavabo|lavamano|lavator|\blav(?![a-z])|wash.?(?:basin|stand)|"
+            r"\bbasin|vanity|lavello|lavandino|lavamani|vasque|lave\W?mains|(?<![a-z])[ée]vier|waschbecken|waschtisch|"
+            r"sp[üu]l(?:e|becken)|lavat[oó]rio|lava\W?loi[çc]a|aig[üu]era|rentamans|\bpia\b|"
+            r"\bbacha\b|pileta\W{0,3}(?:de\W)?(?:cocina|lavar)",
         ),
-        ("fridge", r"fridge|r[eé]frig[eé]rat|nevera|frigo|heladera|k[üu]hlschrank|geladeira"),
+        ("fridge", r"fridge|refrig|r[eé]frig|nevera|frigo|heladera|k(?:ü|ue?)hlschrank|geladeira"),
         (
             "nightstand",
-            r"night.?stand|night.?table|bedside|mesita.?de.?noche|mesilla|velador|"
-            r"comodino|chevet|nachttisch|criado.?mudo",
+            r"night.?stand|night.?table|bed.?side|mes(?:a|ita|inha)\W{0,3}(?:de\W)?(?:noche|luz\b|cabeceira)|mesilla|"
+            r"velador|\bbur[oó]\b|comodino|chevet|table\W(?:de\W)?nuit|nacht(?:tisch|k[äa]stchen|konsole)|criado.?mudo|"
+            r"tauleta",
         ),
-        ("bed", r"\bbed|bed\b|bett|king|queen|twin|bunk|cama|litera|(?<![a-z])(?:lett[oi]|lits?|llits?)(?![a-z])"),
+        (
+            "bed",
+            r"\bbed|bed\b|bett|(?<![a-z])(?:super)?king|queen|twin|bunk|cama|litera|\bcrib\b|\bcuna\b|\bculla\b|ber[çc]o\b|"
+            r"(?<![a-z])(?:lett[oi]|lits?|llits?)(?![a-z])",
+        ),
         (
             "sofa",
-            r"sofa|sofá|couch(?!tisch)|settee|lounge|loveseat|divan|armchair|sill[oó]n|butaca|"
-            r"canap[eé]|chaise.?long|poltron|fauteuil|sessel",
+            r"sofa|sofá|couch(?!tisch)|settee|lounge|love.?seat|divan|(?:arm|easy).?chair|recliner|(?<!overhead\W)sectional|seater|"
+            r"sill[oó]n|butaca|tresillo|canap[eéè]|chaise.?long|poltron|fauteuil|sessel",
         ),
         (
             "desk",
-            r"desk|escritorio|work.?station|wkst|\bws\b|cubicle|bench.?desk|office.?table|bureau|"
-            r"scrivania|schreibtisch|escrivaninha|escriptori",
+            r"desk|escritorio|work.?station|wkst|\bws\b|cubicle|(?:office|computer|work|study|writing).?table|"
+            r"mesa\W{1,3}(?:de\W)?(?:trabajo|oficina|estudio)|bureau|scrivania|schreibtisch|arbeitstisch|escrivaninha|"
+            r"escriptori",
         ),
         (
             "chair",
-            r"chair|seat|stool|\bchr\b|silla|sill-|asiento|taburete|"
+            r"chair|seat|stool|\bchr\b|silla|sill-|asiento|taburete|banqueta|"
             r"sedia|sedie|sgabello|chaise|tabouret|stuhl|hocker\b|cadeira|cadira",
         ),
-        ("kitchen", r"kitchen|cocina|counter|encimera|\bbar\b|barra|cucina|cuisine|k[üu]che|kueche|cozinha|cuina"),
-        ("dresser", r"dresser|drawers?\b|chest|c[oó]moda|cajonera|chiffonier|cassettiera|kommode"),
-        ("bookshelf", r"book|shelf|shelving|estanter|librer|biblioth|\bregal\b|[eé]tag[eè]re|\bestante\b"),
-        ("cabinet", r"cabinet|sideboard|credenza|aparador|archiv|filing|file|buffet|anrichte"),
+        (
+            "kitchen",
+            r"kitchen|cocina|counter|encimera|\bbar\b|barra|cucina|cuisin|k[üu]che|kueche|cozinha|cuina|\bis(?:land|la|ola)\b|"
+            r"stove|cook.?top|\brange\b|\bhob\b|\boven|estufa|vitrocer|\bhorno\b|\bforn(?:o\b|ell)|piano\W?cottura|"
+            r"plaque\W{0,3}(?:de\W)?cuisson|\bherd\b|kochfeld|backofen|fog[ãa]o\b",
+        ),
+        (
+            "dresser",
+            r"dresser|drawers?\b|chest|c[oó]moda|cajonera|chiffonier|cassettiera|kommode|"
+            r"tocador|dressing.?table|coiffeuse|schminktisch",
+        ),
+        (
+            "bookshelf",
+            r"book|shelf|shelv|estanter|librer|biblioth|regal\b|b(?:ü|ue?)cherschrank|scaffal|[eé]tag[eè]re|"
+            r"\bestante\b|prateleira|prestatg",
+        ),
+        (
+            "cabinet",
+            r"cabinet|side.?board|credenza|aparador|archiv|filing|file|buffet|anrichte|lowboard|vitrin|classeur|"
+            r"\btv\W{0,3}(?:unit|stand|bench|console|table|m[öo]e?bel|rack)|(?:media|entertainment)\W(?:unit|cent)|"
+            r"(?:mueble|meuble|mobile|porta|rack|m[oó]vel|moble)\W{1,3}(?:(?:de|da|per)\W)?tv\b",
+        ),
         (
             "table",
             r"table|\btbl\b|dining|conference|meeting|coffee|mesa|mesita|comedor|reuni[oó]n|tavol(?:o|i|ino)\b|tisch|\btaula",
         ),
-        ("closet", r"closet|wardrobe|armoire|locker|armario|ropero|comodin|armadio|schrank|roupeiro"),
+        (
+            "closet",
+            r"closet|wardrobe|armoire|locker|armario|ropero|comodin|armadio|schrank|roupeiro|guarda\W?rr?o[ubp]|placard|"
+            r"penderie|garderobe|\barmari\b",
+        ),
+        ("bathtub", r"^\W*(?:bath|wanne)[\W\dx]*$"),
     )
 )
-OFFICE_CHAIR = re.compile(r"office|oficina|swivel|girator|operativ|task|desk", re.IGNORECASE)
+OFFICE_CHAIR = re.compile(
+    r"office|oficina|swivel|girator|operativ|task|desk|computer|escrit|scrivania|ufficio|bureau|schreibtisch|b[üu]ro|dreh",
+    re.IGNORECASE,
+)
 FILE_CABINET = re.compile(r"file|filing|archiv", re.IGNORECASE)
 BATHROOM_SINK = re.compile(
-    r"lavabo|lavamanos|basin|vanity|bath|ba[ñn]o|wc|toilet|aseo|bagno|waschbecken|waschtisch|banheiro", re.IGNORECASE
+    r"lavabo|lavaman|basin|vanity|bath|ba[ñn]o|wc|toilet|aseo|bagno|waschbecken|waschtisch|banheiro|lavator|lavat[oó]rio|"
+    r"(?<![a-z])lav(?![a-z])|wash.?stand|vasque|lave\W?mains|rentamans",
+    re.IGNORECASE,
 )
 KITCHEN_SINK = re.compile(
-    r"kitchen|cocina|fregadero|fregadera|lavaplatos|lavavajilla|cucina|lavello|(?<![a-z])[ée]vier|sp[üu]le|aig[üu]era",
+    r"kitchen|cocina|fregadero|fregadera|lavaplatos|tarja|cucina|lavello|(?<![a-z])[ée]vier|sp[üu]l(?:e|becken)|"
+    r"lava\W?loi[çc]a|aig[üu]era",
     re.IGNORECASE,
 )
 BATHROOM_SINK_MAX = 0.75  # m: an unnamed sink no wider than this is a wash basin, not a kitchen sink
@@ -197,21 +289,30 @@ DOOR_PATTERN = re.compile(r"door|\bdr\b|tür|porte|puerta", re.IGNORECASE)
 WINDOW_PATTERN = re.compile(r"window|\bwin\b|wndw|glaz|fenster|fenetre|ventana", re.IGNORECASE)
 
 
+def _words(name: str) -> str:
+    """A block's name with spaces between its words: "DOUBLE_SINK", "KitchenSink"."""
+    return re.sub(r"(?<=[a-zà-ÿ])(?=[A-ZÀ-Þ])|_", " ", FALSE_FRIENDS.sub(" ", name))
+
+
 def category_for(*names: str | None) -> str | None:
     """Furniture category for a block (or layer) name, or None. Earlier names take precedence."""
-    for name in names:
-        if not name:
-            continue
-        name = FALSE_FRIENDS.sub(" ", name)
-        for category, pattern in CATEGORY_PATTERNS:
-            if pattern.search(name):
-                return category
+    for name in filter(None, names):
+        words = _words(name)
+        if TABLE_AND_CHAIRS.search(words):
+            return "table"
+        for text in (AND_MORE.split(words, maxsplit=1)[0], words):
+            if ACCESSORY.search(text):
+                break
+            for category, pattern in CATEGORY_PATTERNS:
+                if pattern.search(text):
+                    return category
     return None
 
 
 SIZE_GUESS_CATEGORIES = ("chair", "desk", "table", "closet")  # generic shapes; beds/sofas/toilets get names
-# Fixtures (sinks, showers, fixed/built-in furniture) must not be size-guessed into chairs or desks.
-NO_SIZE_GUESS_LAYERS = re.compile(
+# Fixtures (sinks, showers, fixed/built-in furniture) must not be size-guessed into chairs or desks. In the name of a
+# block or of its layer: a block "BAGNO" is something for a bathroom.
+NO_SIZE_GUESS = re.compile(
     r"sanit|plumb|ba[ñn]o|bagno|banheiro|bath|cocina|cucina|cuisine|k[üu]che|cozinha|kitchen|electr|elektr|elettr|equip|"
     r"fijo|fixed|fixt",
     re.IGNORECASE,
@@ -219,9 +320,11 @@ NO_SIZE_GUESS_LAYERS = re.compile(
 SIZE_GUESS_TOLERANCE = 0.3
 
 
-def category_from_size(width: float, depth: float, layer: str = "") -> str | None:
-    """Guess a generic category from a footprint (m), or None if nothing fits within 30%."""
-    if NO_SIZE_GUESS_LAYERS.search(layer):
+def category_from_size(width: float, depth: float, layer: str = "", name: str = "") -> str | None:
+    """Guess a generic category from a footprint (m), or None if nothing fits within 30% or the name says otherwise."""
+    if NO_SIZE_GUESS.search(layer) or FALSE_FRIENDS.search(name):
+        return None
+    if any(pattern.search(_words(name)) for pattern in (NO_SIZE_GUESS, NOT_IN_LIBRARY, ACCESSORY)):
         return None
     short, long_ = sorted((width, depth))
     best: tuple[float, str] | None = None

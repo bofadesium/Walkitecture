@@ -245,8 +245,9 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
         if not inside(candidate.center):
             outside += 1
             continue
-        if candidate.category is None and (guess := category_from_size(*candidate.local_size, candidate.layer)):
-            candidate.category, candidate.matched_by = guess, "size"
+        if candidate.category is None:
+            guess = category_from_size(*candidate.local_size, candidate.layer, candidate.block)
+            candidate.category, candidate.matched_by = guess, "size" if guess else candidate.matched_by
         candidates.append(candidate)
     if outside:
         warnings.append(f"Ignored {outside} openings/rooms/furniture outside the building (other sheets or details).")

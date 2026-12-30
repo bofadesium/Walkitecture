@@ -301,7 +301,8 @@ frontend/
   src/
     App.tsx                 routes: /login /register /plans /plans/:id /viewer /play /play/story/:job? /play/creative
                             (?for=<client> for paid work) /play/demo/:preset?; RequireAuth
-    LoadAgain.tsx           what shows instead of a page that didn't load, with a button to load it again
+    LoadAgain.tsx           what shows instead of a page that didn't load: it is loaded again, at last by a button
+                            (`window.loadAgain` in index.html, which also asks again for the first script, styles and pictures)
     api/client.ts           fetch wrapper: JWT header, ApiError {status, code, message, problems}, 401 → logout
     api/endpoints.ts        one typed function per route used; api/schema.ts aliases over api/types.ts
     api/types.ts            generated from contracts/openapi.json (`npm run gen:types`)
@@ -653,7 +654,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 | LLM unavailable | rules only; edits use the rule-based interpreter; classify/review return `503 llm_unavailable` |
 | Invalid edit | `422` with `problems[]`; model unchanged |
 | Version conflict | `409`; frontend refetches the scene |
-| Some of a page's scripts don't arrive (busy connection, or the site was updated since) | the page says so and offers to load it again (`LoadAgain.tsx`) |
+| Some of a page's scripts don't arrive (busy connection, or the site was updated since) | the page says so and is loaded again once the server answers, up to five times in a row; after that there is a button (`index.html`, `LoadAgain.tsx`) |
+| A tunnel refuses a page's styles, pictures or 3D models | they are asked for again, later each time (`index.html`, `viewer/load/patience.ts`) |
 
 ## 12. Testing
 

@@ -4,10 +4,11 @@
 //   npm run e2e:setbacks -- <baseUrl>            e.g. npm run e2e:setbacks -- http://localhost:5173
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag).
-// Checks: a login survives a server or a tunnel that doesn't answer for a moment, and ends when the server says so; a plan's page
-// goes on asking, too, and so does the 3D view for its furniture, doors and pictures; the list of plans takes a message back once it
-// loads again, and draws its plans; nobody gets to read a proxy's own error page; a slider goes back when a change isn't possible; a
-// plan that is being drawn keeps a change made right before leaving; two tabs share one career.
+// Checks: a login survives a server or a tunnel that doesn't answer for a moment, and ends when the server says so; pages whose own
+// scripts, styles or pictures are refused come after all; a plan's page goes on asking, too, and so does the 3D view for its
+// furniture, doors and pictures; the list of plans takes a message back once it loads again, and draws its plans; nobody gets to
+// read a proxy's own error page; a slider goes back when a change isn't possible; a plan that is being drawn keeps a change made
+// right before leaving; two tabs share one career.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 
@@ -38,8 +39,10 @@ const BUSY = { status: 429, contentType: "text/html", body: "<!DOCTYPE html><htm
 const OFFLINE = "offline";
 /** The server answers itself. */
 const ITSELF = "itself";
-/** The models and pictures of the 3D view. */
-const FILES = /^\/(furniture|building|outdoors)\//;
+/** The models and pictures of the 3D view, and the pictures of the front page. */
+const FILES = /^\/(furniture|building|outdoors|landing)\//;
+/** The script and styles that every page begins with, and the script of creative mode: on a built site and on a development server. */
+const SCRIPTS = /^\/(assets\/(index|CreativePage)-|src\/(main|play\/creative\/CreativePage)\.tsx)/;
 const ME = json({ id: "u1", username: "e2e" });
 
 const browser = await puppeteer.launch({
@@ -48,7 +51,10 @@ const browser = await puppeteer.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", ...(process.env.CHROME_ARGS ? [process.env.CHROME_ARGS] : [])],
 });
 
-/** Opens a page. `answers`: by path, what the server says the first time, the second time …; the last one stays. `files`: to each of FILES. */
+/**
+ * Opens a page. `answers`: by path, what the server says the first time, the second time …; the last one stays. `files` and `scripts`:
+ * to each of FILES and SCRIPTS. On a development server, React asks for everything twice at first.
+ */
 async function open(context, path, answers = {}) {
   const page = await context.newPage();
   await page.setViewport({ width: 1100, height: 720 });
@@ -64,7 +70,7 @@ async function open(context, path, answers = {}) {
   await page.setRequestInterception(true);
   page.on("request", (request) => {
     const at = new URL(request.url()).pathname;
-    const said = all[at] ?? (FILES.test(at) ? answers.files : undefined);
+    const said = all[at] ?? (FILES.test(at) ? answers.files : SCRIPTS.test(at) ? answers.scripts : undefined);
     if (!said) return void request.continue();
     const answer = said[Math.min(asked[at] ?? 0, said.length - 1)];
     asked[at] = (asked[at] ?? 0) + 1;
@@ -90,10 +96,29 @@ const TESTS = {
     check((await token(page)) === null, "the login that ended is still there");
   },
 
+  "a page whose first script, styles and pictures are refused at first comes after all": async (context) => {
+    const page = await open(context, "/", { scripts: [BUSY, PROXY, ITSELF], files: [BUSY, OFFLINE, ITSELF] });
+    await says(page, "The server isn't answering. Trying again");
+    await says(page, "Don't just see the floor plan");
+    const missing = () => {
+      const pictures = [...document.querySelectorAll("img")].filter(({ loading }) => loading !== "lazy");
+      const bare = getComputedStyle(document.body).backgroundColor === "rgba(0, 0, 0, 0)" ? ["the styles"] : [];
+      return [...bare, ...(pictures.length ? [] : ["all pictures"]), ...pictures.filter(({ naturalWidth }) => !naturalWidth).map(({ src }) => src)];
+    };
+    await page.waitForFunction(`!(${missing})().length`, { timeout: 15_000 }).catch(() => undefined);
+    const still = await page.evaluate(missing);
+    check(!still.length, `the front page still misses ${still.join(", ")}`);
+  },
+
+  "a page of its own that is refused at first comes after all": async (context) => {
+    const page = await open(context, "/play/creative", { scripts: [BUSY, PROXY, ITSELF] });
+    await says(page, "What do you want to build on?", 30_000);
+  },
+
   "the page of a plan that is being built goes on asking": async (context) => {
     const page = await open(context, "/plans/p1", {
       "/api/auth/me": [ME],
-      "/api/plans/p1": [BUSY, json(working), json(working), PROXY, OFFLINE, json(plan)],
+      "/api/plans/p1": [BUSY, BUSY, json(working), json(working), PROXY, OFFLINE, json(plan)],
       "/api/plans/p1/scene": [BUSY, json({ ...scene, planId: "p1" })],
     });
     await says(page, "The server isn't answering. Trying again");
@@ -118,7 +143,7 @@ const TESTS = {
   "the list of plans takes a message back": async (context) => {
     const page = await open(context, "/plans", {
       "/api/auth/me": [ME],
-      "/api/plans": [PROXY, json([working]), OFFLINE, json([plan])],
+      "/api/plans": [PROXY, PROXY, json([working]), OFFLINE, json([plan])],
       "/api/plans/p1/scene": [BUSY, json({ ...scene, planId: "p1" })],
     });
     await says(page, "The server isn't answering right now");

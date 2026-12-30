@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — No more empty blue pages when many people come at once
+
+- **A page whose first script is refused loads again by itself.** A free Cloudflare tunnel refuses whatever comes in while 200 requests
+  are on their way. When that hit the first script, the page stayed blue and empty until somebody loaded it again. Now it says "The
+  server isn't answering. Trying again…" and is there a moment later.
+- **The same for pages that are opened later,** such as creative mode, where one had to press "Load it again". The button only comes
+  after five times in a row.
+- Styles and the front page's pictures are asked for again, too. Without its styles, a page stayed bare.
+- How it works: a small script in `index.html`, because nothing else is there yet when it is needed; `LoadAgain.tsx` uses it as well.
+- Tested: behind a stand-in for the tunnel, 40 visitors opened the front page at the same moment. Before, 18 of them saw an empty page,
+  now none. Two new cases in `npm run e2e:setbacks`, which fail without the change, and a longer one in `e2e:play`, part `modes`.
+
 ## 2026-12-30 — Drawings from Italy, France, Germany, Portugal and Catalonia are read without AI, too
 
 - **Their doors and windows are found.** Layers called "PORTE", "FENÊTRES", "TÜREN" or "JANELAS" meant nothing to the reader. Without

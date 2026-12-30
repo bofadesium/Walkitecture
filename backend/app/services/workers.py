@@ -6,13 +6,18 @@ event loop: health checks timed out, Docker marked the container unhealthy, and 
 to it, so one 44k-entity upload took the whole site down for ~3.5 minutes (2026-11-08). In a separate
 process the server stays responsive, a semaphore keeps concurrent parses within the worker count, and a
 time limit kills a runaway parse instead of letting it occupy a worker forever.
+
+Every worker is a pool of its own with one process. In a pool they share, killing one of them breaks all: a
+drawing that took too long, or crashed its worker, ended the upload somebody else had in the other one.
 """
 
 import asyncio
 import logging
 import multiprocessing
+from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
+from contextlib import contextmanager
 
 from app.config import Settings
 from app.schemas.parse import ParseOptions
@@ -23,7 +28,7 @@ from app.services.sandbox_launcher import hide_process
 
 logger = logging.getLogger(__name__)
 
-_pool: ProcessPoolExecutor | None = None
+_idle: list[ProcessPoolExecutor] = []  # workers waiting for work
 _slots: asyncio.Semaphore | None = None
 _slots_loop: asyncio.AbstractEventLoop | None = None
 
@@ -45,17 +50,14 @@ def _read(dxf: bytes, patterns: LayerPatterns, options: ParseOptions, settings: 
         return drawing, exc
 
 
-def _get_pool(settings: Settings) -> ProcessPoolExecutor:
-    global _pool
-    if _pool is None:
-        # "spawn": a fresh interpreter per worker (forking a process that runs an event loop and DB
-        # connections is unsafe).
-        _pool = ProcessPoolExecutor(
-            max_workers=settings.parse_workers,
-            mp_context=multiprocessing.get_context("spawn"),
-            initializer=hide_process,  # workers inherit the server's secrets
-        )
-    return _pool
+def _start_worker() -> ProcessPoolExecutor:
+    """A new worker. "spawn": a fresh interpreter (forking a process that runs an event loop and DB connections is
+    unsafe)."""
+    return ProcessPoolExecutor(
+        max_workers=1,
+        mp_context=multiprocessing.get_context("spawn"),
+        initializer=hide_process,  # workers inherit the server's secrets
+    )
 
 
 def slots(settings: Settings) -> asyncio.Semaphore:
@@ -67,34 +69,43 @@ def slots(settings: Settings) -> asyncio.Semaphore:
     return _slots
 
 
-def _kill_pool() -> None:
-    """Terminate the workers (a timed-out parse cannot be cancelled otherwise) and start fresh next time."""
-    global _pool
-    pool, _pool = _pool, None
-    if pool is None:
-        return
-    for process in list(getattr(pool, "_processes", {}).values()):  # no public API to kill a busy worker
+def _kill(worker: ProcessPoolExecutor) -> None:
+    """End a worker, also in the middle of its work (which can't be cancelled otherwise)."""
+    for process in list((getattr(worker, "_processes", None) or {}).values()):  # no public API to kill a busy one
         process.terminate()
-    pool.shutdown(wait=False, cancel_futures=True)
+    worker.shutdown(wait=False, cancel_futures=True)
+
+
+@contextmanager
+def _worker() -> Iterator[ProcessPoolExecutor]:
+    """A worker for one piece of work. It waits for the next one after that, unless it is still busy or gone."""
+    worker = _idle.pop() if _idle else _start_worker()
+    try:
+        yield worker
+    except (TimeoutError, BrokenProcessPool, asyncio.CancelledError):
+        _kill(worker)
+        raise
+    except Exception:  # the work's own error, such as a drawing that can't be read
+        _idle.append(worker)
+        raise
+    _idle.append(worker)
 
 
 async def run(settings: Settings, fn, *args):
     """Run a picklable, module-level function in a worker process, within settings.parse_timeout_s."""
     async with slots(settings):
-        loop = asyncio.get_running_loop()
         try:
-            future = loop.run_in_executor(_get_pool(settings), fn, *args)
-            return await asyncio.wait_for(future, timeout=settings.parse_timeout_s)
+            with _worker() as worker:
+                future = asyncio.get_running_loop().run_in_executor(worker, fn, *args)
+                return await asyncio.wait_for(future, timeout=settings.parse_timeout_s)
         except TimeoutError as exc:
-            logger.warning("Drawing work exceeded %.0f s; killing the worker pool.", settings.parse_timeout_s)
-            _kill_pool()
+            logger.warning("Drawing work exceeded %.0f s; its worker was killed.", settings.parse_timeout_s)
             raise DrawingTooComplex(
                 f"The drawing is too complex to read within {settings.parse_timeout_s:.0f} s. "
                 "Try a smaller drawing or remove unneeded layers (hatches, details, other sheets)."
             ) from exc
         except BrokenProcessPool as exc:
             logger.exception("Drawing worker crashed")
-            _kill_pool()
             raise ParseError("The drawing reader crashed (the file may be corrupt or too large).") from exc
 
 
@@ -107,7 +118,5 @@ async def read_drawing(
 
 def shutdown() -> None:
     """Stop the worker processes (application shutdown)."""
-    global _pool
-    pool, _pool = _pool, None
-    if pool is not None:
-        pool.shutdown(wait=False, cancel_futures=True)
+    while _idle:
+        _idle.pop().shutdown(wait=False, cancel_futures=True)

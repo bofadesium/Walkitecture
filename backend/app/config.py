@@ -84,12 +84,17 @@ class Settings(BaseSettings):
 
     # --- Drawing convention (layer name patterns, case-insensitive, glob syntax) -------
     # English (AIA) + Spanish defaults; the example drawings in /examples are Spanish.
-    wall_layers: CsvList = ["WALL", "WALLS", "A-WALL*", "MURO*", "MUROS*"]
-    window_layers: CsvList = ["WINDOW", "WINDOWS", "A-GLAZ*", "A-WIND*", "VENTANA*"]
-    door_layers: CsvList = ["DOOR", "DOORS", "A-DOOR*", "PUERTA*"]
+    # "*[-_ ]WALL*": the word after another one, as in "A-WALL-FULL" and "Interior Walls". A pattern with a * leaves
+    # out the layers that only write about things, such as "A-WALL-IDEN" (classify.ANNOTATION_WORDS).
+    wall_layers: CsvList = ["WALL*", "*[-_ ]WALL*", "MURO*", "*[-_ ]MURO*", "PARED*", "TABIQUE*"]
+    window_layers: CsvList = ["WINDOW*", "*[-_ ]WINDOW*", "A-GLAZ*", "A-WIND*", "VENTANA*", "*[-_ ]VENTANA*"]
+    door_layers: CsvList = ["DOOR*", "*[-_ ]DOOR*", "PUERTA*", "*[-_ ]PUERTA*"]
     # Mixed door + window layers: blocks with a swing arc are doors, others windows.
-    opening_layers: CsvList = ["CARPINTERIA*", "CARPENTRY*", "A-OPEN*", "CERR*"]
-    room_layers: CsvList = ["ROOM", "ROOMS", "A-AREA*", "A-ROOM*", "SUPERFICIE*"]
+    opening_layers: CsvList = [
+        "CARPINTERIA*", "CARPENTRY*", "A-OPEN*", "CERR*", "*DOOR*WINDOW*", "*WINDOW*DOOR*", "*PUERTA*VENTANA*",
+        "*VENTANA*PUERTA*",
+    ]  # fmt: skip
+    room_layers: CsvList = ["ROOM*", "A-AREA*", "A-ROOM*", "A-FLOR-IDEN*", "SUPERFICIE*"]
     furniture_layers: CsvList = [
         "FURN*", "A-FURN*", "I-FURN*", "A-FLOR-FIXT*", "PLUMB*", "MUEBLE*", "MOB*", "SANITARIO*",
     ]  # fmt: skip

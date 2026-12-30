@@ -230,10 +230,15 @@ def _skew_degrees(walls: np.ndarray, width: float) -> float:
 
 
 def _rotate(image: np.ndarray, degrees: float, fill: int) -> tuple[np.ndarray, np.ndarray]:
-    """The image rotated about its center by `degrees` (gaps filled with `fill`), and the 2x3 matrix used."""
+    """The image rotated by `degrees`, on a canvas that holds all of it (gaps filled with `fill`), and the 2x3 matrix
+    used. On a canvas of the same size, a plan that isn't in the middle of its page would lose a corner."""
     h, w = image.shape
     matrix = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, 1.0)
-    rotated = cv2.warpAffine(image, matrix, (w, h), flags=cv2.INTER_LINEAR, borderValue=fill)
+    cos, sin = abs(matrix[0, 0]), abs(matrix[0, 1])
+    width, height = math.ceil(w * cos + h * sin), math.ceil(h * cos + w * sin)
+    matrix[0, 2] += (width - w) / 2
+    matrix[1, 2] += (height - h) / 2
+    rotated = cv2.warpAffine(image, matrix, (width, height), flags=cv2.INTER_LINEAR, borderValue=fill)
     return rotated, matrix
 
 

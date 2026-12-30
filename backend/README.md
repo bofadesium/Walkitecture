@@ -240,7 +240,7 @@ After any schema or pipeline change, regenerate them in the same PR:
 ```bash
 uv run python scripts/export_openapi.py
 uv run python scripts/export_fixtures.py                     # demo + orientation
-docker compose exec backend python scripts/export_fixtures.py --examples /examples --out /tmp/f  # DWG fixtures need dwg2dxf
+docker compose exec backend python scripts/export_fixtures.py /tmp/f  # with the DWGs, which need dwg2dxf
 ```
 
 ## Production

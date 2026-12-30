@@ -107,6 +107,11 @@ layer-name globs from settings (`WALL*`, `A-WALL*`, `MURO*`, `CARPINTERIA*`, `SU
 geometry (on mixed opening layers, a block with an arc is a door). Categories:
 `wall | window | door | room | room_label | furniture | annotation | hatch | other`.
 
+Drawings from American offices, and everything that Revit exports, number their doors, windows and walls: a circle or
+hexagon beside each of them, on layers such as `A-DOOR-IDEN`. Blocks named as tags and layers named after what is written
+on them (`ANNOTATION_WORDS`) are therefore never doors, windows or walls, unless a layer is given by its full name. A
+room's tag gives the room its name: one of the block's attributes, or a text in it.
+
 Inspect a drawing without the API: `backend/scripts/dwg_to_json.py <file.dwg>` writes the drawing JSON and prints the
 classification summary.
 
@@ -658,7 +663,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
   y → z, glTF +z front, chair faces table); the frontend type-checks against the generated types.
 - **Frontend:** `npm run build` type-checks against the generated contract types.
 - **On every pull request** (`.github/workflows/ci.yml`): all of the above and the unit tests, ruff, ESLint
-  (`npm run lint`), the migrations against the models, and the Docker image: built, started and converting `/examples`. When the
+  (`npm run lint`), the migrations against the models, and the Docker image: built, started, converting `/examples` and
+  running the tests that need `dwg2dxf`. The two example DWGs must be read as their scenes in `contracts/fixtures` show them. When the
   site or the app changes, `pico-apk.yml` also builds PICO's app with that site inside and runs its tests.
 - **Browser smoke test:** `cd frontend && npm run e2e -- <baseUrl> [dwgFile]` (puppeteer-core driving the local
   Chrome): login redirect → register → sample plan → click a window in 3D → 50% wider → undo → look at a door, its hint
@@ -672,7 +678,7 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
   mode's jobs can be walked to the end on their plans, and what is said about the plans is true; the career's rules, and for every client a plan that is drawn by the same rules as with the mouse
   and reaches 100 points, and what each missing thing costs.
 - **Play test:** `npm run e2e:play -- <baseUrl> [part]` plays all three modes with the mouse, the keyboard and a finger, and
-  in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger. In the part `career` it hands in an
+  in an emulated headset (Meta's `iwer`), where a whole job is answered with the trigger, and another with the keys. In the part `career` it hands in an
   empty plan, loses a life, draws what is missing with the mouse and gets paid. No backend needed. The parts are listed at the
   top of `e2e/play.mjs`.
 - **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
@@ -681,5 +687,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 - **Layout test:** `npm run e2e:layout -- <baseUrl>` opens the viewer, the plans and the front page on a desktop and on phones:
   nothing covers the plan, buttons are large enough for a finger, and dragging walks, turns and moves the line on the front
   page. No backend needed.
+- **Setbacks test:** `npm run e2e:setbacks -- <baseUrl>` answers for the server, badly: a login, the page of a plan that is
+  being built and the list of plans get over an outage, a slider goes back when a change isn't possible, a change made right
+  before leaving is kept, and two tabs share one career. No backend needed.
 - **Headset test:** `npm run e2e:xr -- <baseUrl>` walks a plan in an emulated headset, in VR and mixed reality, with controllers
   and with the keyboard alone, and checks the card, the vignette, the doors and the model on the table. No backend needed.

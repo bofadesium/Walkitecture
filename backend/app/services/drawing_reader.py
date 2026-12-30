@@ -8,6 +8,7 @@ inspection view of a drawing: what the 3D pipeline "sees" before geometry recons
 
 import io
 import math
+import re
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -16,6 +17,7 @@ from ezdxf.document import Drawing
 from ezdxf.entities import DXFGraphic
 from ezdxf.enums import InsertUnits
 from ezdxf.lldxf.const import DXFError
+from ezdxf.tools.codepage import toencoding
 
 from app.services.classify import CATEGORIES, DrawingClassifier, LayerPatterns
 
@@ -26,9 +28,44 @@ class DrawingReadError(Exception):
     pass
 
 
+_VERSION = re.compile(rb"\$ACADVER\s+1\s+AC(\d+)")
+_CODEPAGE = re.compile(rb"\$DWGCODEPAGE\s+3\s+(\w+)")
+FIRST_UTF8_VERSION = 1021  # AutoCAD 2007
+# Characters by number that no text can hold: NUL, and halves of a pair.
+_NO_CHARACTER = re.compile(rb"\\U\+(?:0000|D[89A-F][0-9A-F]{2})", re.IGNORECASE)
+
+
+def readable(data: bytes) -> bytes:
+    """A DXF file whose texts are all real characters, as the database and the web page need them.
+
+    Newer files are UTF-8, but some programs write the "ó" of "Salón" the old way. ezdxf keeps such a byte as half a
+    character, and then nothing after it can store the text.
+    """
+    if data.startswith(b"AutoCAD Binary DXF"):
+        return data
+    data = _NO_CHARACTER.sub(b"?", data.replace(b"\0", b""))
+    version = _VERSION.search(data)
+    codepage = _CODEPAGE.search(data)
+    old = toencoding(codepage[1].decode().lower()) if codepage else "cp1252"
+    wanted = "utf-8" if version and int(version[1]) >= FIRST_UTF8_VERSION else old
+    try:
+        data.decode(wanted)
+        return data
+    except UnicodeDecodeError:
+        return b"".join(_readable_line(line, wanted, old) for line in data.splitlines(keepends=True))
+
+
+def _readable_line(line: bytes, wanted: str, old: str) -> bytes:
+    try:
+        line.decode(wanted)
+        return line
+    except UnicodeDecodeError:
+        return line.decode(old, "replace").replace("\ufffd", "?").encode(wanted, "replace")
+
+
 def read_dxf(data: bytes) -> Drawing:
     try:
-        doc, _auditor = recover.read(io.BytesIO(data))
+        doc, _auditor = recover.read(io.BytesIO(readable(data)))
     except (DXFError, OSError, ValueError) as exc:
         raise DrawingReadError(f"Could not read DXF: {exc}") from exc
     return doc
@@ -91,7 +128,7 @@ def describe_geometry(entity: DXFGraphic) -> dict[str, Any]:
             out["attributes"] = attribs
         return out
     if t == "TEXT":
-        return {"text": dxf.get("text", ""), "position": _pt(dxf.insert), "height": _r(dxf.get("height", 0))}
+        return {"text": entity.plain_text(), "position": _pt(dxf.insert), "height": _r(dxf.get("height", 0))}
     if t == "MTEXT":
         return {"text": entity.plain_text(), "position": _pt(dxf.insert), "height": _r(dxf.get("char_height", 0))}
     if t == "HATCH":

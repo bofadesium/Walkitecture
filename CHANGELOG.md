@@ -2,6 +2,72 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — CAD drawings the way American offices make them
+
+- **The numbers beside doors and windows are no openings any more.** Such drawings, and everything that Revit exports, put a circle or
+  hexagon with a number next to every door, window and wall. They became extra windows, wider doors and short walls.
+- **Rooms get their names from their tags.** The name inside a room's tag was lost: the plan said "Room 1", or nothing. A size,
+  area or ceiling height below the name no longer belongs to it, "WC" is a name, and a note with "shall" in it is not a hall.
+- **Common layer names are understood without AI:** "Walls Exterior", "INTERIOR WALLS", "Doors & Windows", "TABIQUES", and all
+  layers of a drawing that was bound into another ("PLAN$0$A-WALL"). Before, steps and dimension lines became walls, and
+  windows were missing or became doors.
+- **An "outdoor unit" is no door, and "parking" no king-size bed.** A block's name only had to contain such a word.
+- **GitHub now reads the two example DWG files on every pull request** and compares them with the scenes we show. These tests need
+  the DWG converter, so they never ran automatically.
+- How it works: `classify.py` (`ANNOTATION_WORDS`, `TAG_BLOCK`), `_room_tag` and `_name_in` in `dxf_parser.py`, `FALSE_FRIENDS` in
+  `furniture_catalog.py`, the layer names in `config.py`.
+- Tested: 56 new tests, of which 47 fail without the change. The drawings in them are made up: no real drawing from Revit or AutoCAD
+  was at hand.
+
+## 2026-12-30 — Phone photos lie the right way, and one bad upload doesn't end another
+
+- **A photo taken with a phone is read the way it was held.** Phones save a photo the way the camera lay and only note how to turn
+  it. That note was ignored, so the plan lay on its side, upside down or mirrored.
+- **A plan photographed or scanned at an angle keeps all its walls.** Straightening it cut off a corner when the plan wasn't in the
+  middle of its page: two of three rooms were gone.
+- **One drawing that takes too long or crashes the reader no longer fails somebody else's upload** at the same moment.
+- How it works: `plan_image.py` (`TURNS`), `_rotate` in `raster_plan.py`, `workers.py` (every worker is a pool of its own now).
+- Tested: 20 new tests in `tests/test_workers.py` (new) and `tests/test_raster_plan.py`. Without the change 13 of them fail; the other
+  7 cover what worked before.
+
+## 2026-12-30 — Chat edits understand amounts and directions as people write them
+
+- **More sentences do what they say, without an AI key.** "80% as wide" made a window almost twice as wide, "narrow it by 10%" widened
+  it, "4 1/2 ft" was read as 2 ft and "from 1 m to 2 m" as 1 m. With a window selected, "all windows" meant only that one. "A foot",
+  "half a meter" and "cut in half" work, too.
+- **A wall doesn't pick a way of its own.** "Move it inward", "up" or "toward the window" moved it either way; now the chat asks.
+  "Push" is away from you, "pull" toward you. With an AI key, the AI is told which way left and right are.
+- **A tunnel that is busy ends no login.** A free Cloudflare tunnel refuses requests when too many come at once, and the page took
+  that for the end of the login. It asks again now, and so does the page of a plan when it opens.
+- How it works: `_plain`, `_amount`, `_factor` and `_direction_sign` in `services/interpreter.py`; `untilAnswered` in `api/client.ts`.
+- Tested: 588 backend tests (46 new ones; 3 skipped as below), ruff, 113 unit tests, ESLint, type check and build, and
+  `npm run e2e:setbacks`, where the tunnel is busy now, too. 580,000 random sentences don't crash the chat. Not tried with a real AI key.
+
+## 2026-12-30 — A bug hunt: chat edits, uploads, lost logins and changes, and the headset
+
+- **Chat edits do what they say, also without an AI key.** "Delete the sofa" deleted the wall that happened to be selected, "50%
+  taller" made a window wider, "3,5 m" was read as 5 m and "8 ft 6 in" as 8 ft, "raise the ceiling 30 cm" asked for a ceiling
+  of 30 cm, and "30 cm to the left" went either way. When it isn't clear what is meant, the chat asks.
+- **A drawing with one old-style letter no longer fails.** The "ó" of "Salón", as some programs write it, made the whole upload end
+  with "Unexpected error". Room names lose the codes for underlining, too ("%%UKITCHEN").
+- **A server that is starting again costs nobody their login.** The page forgot it whenever the server didn't answer. It tries again
+  now, and so do the page of a plan that is being built and the list of plans. A proxy's own error page no longer shows as code.
+- **Nothing gets lost in creative mode and in the career:** a change made right before leaving the page is kept, and two tabs
+  share one career. The one with the older state overwrote money and lives.
+- **A slider goes back when a change isn't possible.** It went on showing the height that had been refused.
+- **In a headset:** a double click on "Enter VR" starts it, where it did nothing before. In "Monday, nine o'clock", "Keep looking" could
+  leave one without a way to go on. Without a controller, as in the PICO Emulator, the number keys answer on the board, and the
+  answers show their numbers; most jobs couldn't be played there.
+- Smaller ones: requests with an impossible address, name or number are refused instead of crashing the server; "a armchair" and "1
+  seats"; holding T no longer flickers between the views; "Another height" stayed chosen after H in the headset.
+- How it works: `services/interpreter.py`, `readable` in `services/drawing_reader.py`, `auth/AuthContext.tsx`, `api/client.ts`,
+  `play/creative/useSaved.ts`, `play/career/store.ts`, `viewer/xr.ts`.
+- Tested: 542 backend tests (48 new ones; 3 skipped: no `dwg2dxf` here, and one can't run as root), ruff, 113 unit tests (2 new ones),
+  ESLint, type check and build. In a browser: the new `npm run e2e:setbacks`, where the server's answers go wrong, every part
+  of `npm run e2e:play` (`headset` now plays a job with the keys alone), the layout, outdoors and finishes tests, the headset
+  test in a 740 × 300 window, and the smoke test with a backend and database. The last two of the smaller ones have no test of
+  their own. Not tried on a real PICO, in the PICO Emulator or on a real phone.
+
 ## 2026-12-28 — Room names in English, inside their rooms, that a sink doesn't change
 
 - **Room names are in English, like the rest of the page.** The names come from the drawing, and the sample house's drawing calls

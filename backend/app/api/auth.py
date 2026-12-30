@@ -27,7 +27,9 @@ def _token_response(user: User, settings) -> TokenResponse:
 
 
 async def _authenticate(session, username: str, password: str) -> User:
-    user = (await session.execute(select(User).where(User.username == username.lower()))).scalar_one_or_none()
+    # No account has a NUL in its name, and PostgreSQL refuses to look for one.
+    known = select(User).where(User.username == username.lower().replace("\0", "?"))
+    user = (await session.execute(known)).scalar_one_or_none()
     if not verify_password(user.password_hash if user else _DUMMY_HASH, password) or user is None:
         raise ApiError(401, "invalid_credentials", "Incorrect username or password.")
     return user

@@ -2,7 +2,8 @@
 #
 #   backend    lint, migrations and all tests, with a real PostgreSQL
 #   frontend   lint, unit tests, type check and build, and that the API types match the contract
-#   image      builds the Docker image, starts it like docker-compose.yml does and converts the example drawings
+#   image      builds the Docker image, starts it like docker-compose.yml does, converts the example drawings and
+#              runs the tests that need the DWG converter
 name: CI
 
 on:
@@ -85,6 +86,13 @@ jobs:
           docker compose logs --no-log-prefix backend > backend.log
           grep "created plans.*call-center-offices.dwg.*floor-plan-darkmode.png" backend.log
           grep "decoded in a sandbox" backend.log
+      - name: The example drawings give the plans we expect # only the image has the DWG converter
+        run: >-
+          docker run --rm --env UV_PROJECT_ENVIRONMENT=/tmp/venv --env UV_COMPILE_BYTECODE=0
+          --volume "$PWD/examples:/examples:ro" --volume "$PWD/contracts:/contracts:ro" walkitecture-backend
+          sh -c "uv sync --frozen --quiet
+          && /tmp/venv/bin/python scripts/export_fixtures.py /tmp/scenes
+          && /tmp/venv/bin/python -m pytest -rs -p no:cacheprovider tests/test_real_drawings.py tests/test_sandbox.py"
       - name: What the containers said
         if: failure()
         run: docker compose logs

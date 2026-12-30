@@ -15,6 +15,7 @@ import asyncio
 import json
 import sys
 import uuid
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -90,10 +91,16 @@ def main() -> None:
         path = target / f"{name}.scene.json"
         path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         model = data["model"]
+        openings = Counter(opening["type"] for wall in model["walls"] for opening in wall["openings"])
         print(
-            f"Wrote {path.name}: {len(model['walls'])} walls, {len(model['rooms'])} rooms, "
-            f"{len(model['furniture'])} furniture, {len(data['babylon']['meshes'])} meshes"
+            f"Wrote {path.name}: {len(model['walls'])} walls, {openings['door']} doors, {openings['window']} windows, "
+            f"{len(model['furniture'])} furniture, {len(data['babylon']['meshes'])} meshes, "
+            f"rooms: {', '.join(room['name'] for room in model['rooms'])}"
         )
+        if layers := data["fixture"]["stats"].get("layers"):
+            print("    Layers:", ", ".join(f"{layer} ({count})" for layer, count in layers.items()))
+        for warning in data["fixture"]["warnings"]:
+            print(f"    {warning}")
 
 
 if __name__ == "__main__":

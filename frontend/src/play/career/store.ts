@@ -8,6 +8,15 @@ const KEY = "walkitecture.career";
 const listeners = new Set<() => void>();
 let current: Career | null = load();
 
+const tell = () => [...listeners].forEach((listener) => listener());
+
+// Another tab has gone on with it: from there on, or it would be overwritten with what this one remembers.
+globalThis.window?.addEventListener("storage", ({ key }) => {
+  if (key !== KEY && key !== null) return;
+  current = load();
+  tell();
+});
+
 function load(): Career | null {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Career | null;
@@ -27,7 +36,7 @@ function save(career: Career): void {
   } catch {
     // private mode: it lasts as long as the page
   }
-  for (const listener of [...listeners]) listener();
+  tell();
 }
 
 /** Starts over: with all lives, and no money. */

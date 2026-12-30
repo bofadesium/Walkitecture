@@ -69,3 +69,9 @@ def test_spa_available_requires_index(tmp_path):
     assert spa_available(str(tmp_path)) is None
     (tmp_path / "index.html").write_text("x")
     assert spa_available(str(tmp_path)) == tmp_path
+
+
+def test_addresses_that_no_file_can_have_get_the_page(tmp_path):
+    client = _client(tmp_path)
+    for path in ("/%00", "/" + "a" * 3000):
+        assert client.get(path).text == "<html>spa</html>"

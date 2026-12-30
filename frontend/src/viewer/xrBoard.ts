@@ -52,10 +52,11 @@ export class XrBoard {
     return this.answers.map((mesh) => mesh.getAbsolutePosition().clone());
   }
 
-  show(content: Board, camera: Camera, scale: number): void {
+  /** `numbered`: the answers show the key that picks them, for someone without a controller. */
+  show(content: Board, camera: Camera, scale: number, numbered = false): void {
     this.hide();
     this.content = content;
-    this.root = this.draw(content);
+    this.root = this.draw(content, numbered);
     this.shown = this.away = 0;
     this.hang(camera, scale);
   }
@@ -104,7 +105,7 @@ export class XrBoard {
     this.away = 0;
   }
 
-  private draw({ title, lines, choices = [] }: Board): TransformNode {
+  private draw({ title, lines, choices = [] }: Board, numbered: boolean): TransformNode {
     const root = new TransformNode("xr-board", this.scene);
     const measure = document.createElement("canvas").getContext("2d")!;
     const wrap = (text: string, font: string): string[] => {
@@ -142,7 +143,7 @@ export class XrBoard {
       const mesh = this.panel(root, `xr-board:choice:${index}`, CHOICE.height, top, INK, (ctx, height) => {
         ctx.font = font(TEXT.size, 500);
         ctx.fillStyle = PAPER;
-        ctx.fillText(choice, PADDING * PIXELS, height / 2, (WIDTH - 2 * PADDING) * PIXELS);
+        ctx.fillText(numbered ? `${index + 1}   ${choice}` : choice, PADDING * PIXELS, height / 2, (WIDTH - 2 * PADDING) * PIXELS);
       });
       mesh.isPickable = true;
       mesh.metadata = { objectId: `choice:${index}`, kind: "choice" };

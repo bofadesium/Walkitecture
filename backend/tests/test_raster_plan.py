@@ -13,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.config import BUNDLED_DETECTOR_MODEL, Settings
 from app.schemas.parse import ParseOptions
@@ -188,6 +188,28 @@ def test_dark_mode_rotated_and_noisy_photo():
     assert room_areas(result) == pytest.approx([14, 14, 45], abs=3)
 
 
+@pytest.mark.parametrize("degrees", [6, 12, 19])
+def test_tilted_plan_away_from_the_middle_of_its_page(degrees):
+    """Straightened on a canvas of the same size, the plan's corner fell off the page, and its rooms with it."""
+    plan = draw_plan()
+    plan = plan[MARGIN - 12 : MARGIN * -1 + 12, MARGIN - 12 : MARGIN * -1 + 12]
+    h, w = plan.shape
+    cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    wide, high = int(w * cos + h * sin) + 8, int(h * cos + w * sin) + 8
+    turn = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, 1.0) + [[0, 0, (wide - w) / 2], [0, 0, (high - h) / 2]]
+    page = cv2.warpAffine(plan, turn, (wide, 2 * high), borderValue=255)  # in the upper half of its page
+    result = parse(png(page), ppm=PPM)
+    stats = result.stats
+    assert (stats["wallCount"], stats["doorCount"], stats["windowCount"]) == (6, 3, 3)
+    assert room_areas(result) == [14.0, 14.0, 44.0]
+    assert stats["extent"] == pytest.approx(SIZE, abs=0.05)
+    # The review draws the picture over the plan with the same turn: ink on the walls there, too.
+    ox, oy = stats["pixelOrigin"]
+    straight = raster_plan.straightened(load_plan_image(png(page)), stats)
+    corners = [straight[round(oy - y * PPM), round(ox + x * PPM)] for x, y in ((0, 0), (10, 0), (10, 8), (0, 8))]
+    assert max(corners) < 100
+
+
 def test_hollow_walls():
     result = parse(png(draw_plan(hollow=True)), ppm=PPM)
     assert result.stats["image"]["hollowWalls"]
@@ -220,6 +242,42 @@ def test_detected_furniture_is_placed():
     assert item.category == "bed" and item.matched_by == "detector"
     assert item.position == pytest.approx((8.8, 2.0), abs=0.15)
     assert any("unknown categories" in w for w in result.warnings)
+
+
+def as_saved_by_a_phone(picture: np.ndarray, tag: int, kind: str = "JPEG") -> bytes:
+    """`picture` stored the way the sensor lay, with the EXIF tag that says how to turn it."""
+    turned = {
+        1: picture, 2: picture[:, ::-1], 3: picture[::-1, ::-1], 4: picture[::-1], 5: picture.T,
+        6: np.rot90(picture), 7: picture[::-1, ::-1].T, 8: np.rot90(picture, -1),
+    }[tag]  # fmt: skip
+    exif = Image.Exif()
+    exif[0x0112] = tag  # Orientation
+    buffer = io.BytesIO()
+    Image.fromarray(turned.copy()).save(buffer, kind, exif=exif)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("tag", "kind"), [*((tag, "JPEG") for tag in range(1, 9)), (6, "PNG"), (6, "WEBP"), (6, "TIFF"), (8, "TIFF")]
+)
+def test_phone_photo_is_read_the_way_it_was_held(tag, kind):
+    """A plan on its side has the entrance at the top and the bedrooms below the living room."""
+    plan = draw_plan()
+    photo = as_saved_by_a_phone(plan, tag, kind)
+    with Image.open(io.BytesIO(photo)) as saved:  # what any other program shows
+        shown = np.asarray(ImageOps.exif_transpose(saved).convert("L")).astype(int)
+    read = load_plan_image(photo)
+    assert read.shape == plan.shape == shown.shape
+    assert np.abs(read - shown).mean() < 1
+    assert np.abs(read - plan.astype(int)).mean() < 6
+
+
+def test_damaged_orientation_is_ignored():
+    plan = draw_plan()
+    photo = bytearray(as_saved_by_a_phone(plan, 6))
+    at = photo.index(b"Exif\x00\x00") + 6
+    photo[at : at + 8] = b"\xff" * 8  # neither byte order nor tags
+    assert load_plan_image(bytes(photo)).shape == plan.T.shape
 
 
 def test_not_a_plan():

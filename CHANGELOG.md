@@ -2,6 +2,17 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Phone photos lie the right way, and one bad upload doesn't end another
+
+- **A photo taken with a phone is read the way it was held.** Phones save a photo the way the camera lay and only note how to turn
+  it. That note was ignored, so the plan lay on its side, upside down or mirrored.
+- **A plan photographed or scanned at an angle keeps all its walls.** Straightening it cut off a corner when the plan wasn't in the
+  middle of its page: two of three rooms were gone.
+- **One drawing that takes too long or crashes the reader no longer fails somebody else's upload** at the same moment.
+- How it works: `plan_image.py` (`TURNS`), `_rotate` in `raster_plan.py`, `workers.py` (every worker is a pool of its own now).
+- Tested: 20 new tests in `tests/test_workers.py` (new) and `tests/test_raster_plan.py`. Without the change 13 of them fail; the other
+  7 cover what worked before.
+
 ## 2026-12-30 — Chat edits understand amounts and directions as people write them
 
 - **More sentences do what they say, without an AI key.** "80% as wide" made a window almost twice as wide, "narrow it by 10%" widened

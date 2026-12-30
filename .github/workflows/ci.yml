@@ -86,12 +86,14 @@ jobs:
           docker compose logs --no-log-prefix backend > backend.log
           grep "created plans.*call-center-offices.dwg.*floor-plan-darkmode.png" backend.log
           grep "decoded in a sandbox" backend.log
-      - name: The example drawings give the plans we expect # only the image has the DWG converter
+      # Only the image has the DWG converter. When the scenes in contracts/fixtures change, the log shows how: a patch.
+      - name: The example drawings give the plans we expect
         run: >-
           docker run --rm --env UV_PROJECT_ENVIRONMENT=/tmp/venv --env UV_COMPILE_BYTECODE=0
           --volume "$PWD/examples:/examples:ro" --volume "$PWD/contracts:/contracts:ro" walkitecture-backend
           sh -c "uv sync --frozen --quiet
           && /tmp/venv/bin/python scripts/export_fixtures.py /tmp/scenes
+          && { diff --recursive --unified /contracts/fixtures /tmp/scenes || true; }
           && /tmp/venv/bin/python -m pytest -rs -p no:cacheprovider tests/test_real_drawings.py tests/test_sandbox.py"
       - name: What the containers said
         if: failure()

@@ -23,6 +23,7 @@ from app.services.dxf_parser import ParseError
 
 logger = logging.getLogger(__name__)
 INTERRUPTED = "Processing was interrupted (the server restarted). Press Retry to process the drawing again."
+UNEXPECTED = "Unexpected error while processing the drawing. Press Retry to try again."
 
 _tasks: set[asyncio.Task] = set()
 
@@ -74,7 +75,7 @@ async def process(sessions: async_sessionmaker[AsyncSession], plan_id: uuid.UUID
         raise  # shutdown: fail_interrupted() marks it at the next start
     except Exception:
         logger.exception("Processing plan %s failed", plan_id)
-        await _fail(sessions, plan_id, "Unexpected error while processing the drawing. Press Retry to try again.")
+        await _fail(sessions, plan_id, UNEXPECTED)
 
 
 async def _fail(sessions: async_sessionmaker[AsyncSession], plan_id: uuid.UUID, message: str) -> None:

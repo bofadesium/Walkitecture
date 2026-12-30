@@ -116,7 +116,8 @@ const SPOILED = {
     [(draft) => draft.remove("toilet"), { "The bathroom still needs a toilet.": 15 }],
     [(draft) => draft.remove("kitchen_cabinet"), { "The kitchen still needs a cupboard.": 11 }],
     [(draft) => draft.remove("bed_king"), { "Only Bedroom 2 has a bed.": 8 }],
-    [(draft) => draft.remove("couch_medium").put(["couch_medium", 7.2, 7.4]), { "Still missing: a sofa.": 5 }],
+    [(draft) => draft.remove("couch_medium"), { "Still missing: a sofa.": 5 }],
+    [(draft) => draft.remove("couch_medium").put(["couch_medium", 7.2, 7.4]), { "The sofa shares a room with a bed.": 5 }],
     [(draft) => draft.move("wall_6", [8, 4], [8, 4.5]), { "Bedroom 1 has 16.7 m², Bedroom 2 only 12.9 m².": 10 }],
     [(draft) => draft.remove("window_3"), { "Bedroom 2 is too dark: it has 0.0 m² of window and needs 1.2 m².": 5 }],
     [
@@ -126,13 +127,31 @@ const SPOILED = {
     [(draft) => draft.remove("door_4"), { "Nobody can get to the toilet.": 45, "Nobody can get into the bathroom.": 10 }],
     [
       (draft) => draft.remove("wall_8", "wall_9"),
-      { "The bathroom shares a room with a fridge, a sink and a sofa.": 45, "Still missing: a sofa.": 5 },
+      { "The bathroom shares a room with a fridge, a sink and a sofa.": 45, "The sofa shares a room with a toilet.": 5 },
+    ],
+    [
+      (draft) => draft.remove("wall_1"), // the outer wall behind the bathroom and Bedroom 1
+      {
+        "The shower, the toilet and the basin aren't in a closed room.": 45,
+        "The fridge, the sink and 2 cupboards aren't in a closed room.": 45,
+        "The double bed isn't in a closed room.": 8,
+        "Bedroom 1 isn't closed: its walls have a gap.": 10,
+        "The sofa isn't in a closed room.": 5,
+      },
     ],
   ],
   "coffee-by-nine": [
     [(draft) => draft.remove("desk"), { "That's 15 places to work, not 16.": 5 }],
     [(draft) => draft.remove("couch_medium"), { "That's 8 seats, not 10.": 5 }],
     [(draft) => draft.remove("table_round"), { "The kitchen still needs a table.": 3 }],
+    [
+      (draft) => draft.remove("wall_3"), // the outer wall along the desks and half of the reception
+      {
+        "That's 5 places to work, not 16. Some aren't in a closed room.": 20,
+        "That's 5 seats, not 10. Some aren't in a closed room.": 10,
+        "The bathroom isn't closed: its walls have a gap.": 15,
+      },
+    ],
   ],
   "a-little-house-for-pilar": [
     [(draft) => draft.move("wall_6", [5, 2.25], [5, 2.75]), { "The bedroom has 5.7 m², not 6.5 m².": 15 }],
@@ -144,6 +163,24 @@ const SPOILED = {
       { "The armchair is 1.8 m from the window.": 10, "Still missing: a table.": 3 },
     ],
     [(draft) => draft.move("wall_2", [6, 3], [8.25, 3]), { "It has 36.7 m² of floor, not 35.0 m².": 10 }],
+    [
+      (draft) => draft.remove("wall_1"), // the outer wall behind the kitchen and the bathroom
+      {
+        "The toilet, the basin and the shower aren't in a closed room.": 45,
+        "The fridge, the sink and the cupboard aren't in a closed room.": 45,
+        "The toilet isn't in a closed room.": 15,
+        "The armchair isn't in a closed room.": 10,
+        "The round table and 2 chairs aren't in a closed room.": 10,
+      },
+    ],
+    [
+      (draft) => draft.remove("wall_5"), // everything in one room
+      {
+        "The bed shares a room with a toilet, a fridge and a sink.": 45,
+        "The bathroom shares a room with a single bed, a fridge, a sink and an armchair.": 45,
+        "The round table and 2 chairs share a room with a bed.": 10,
+      },
+    ],
   ],
 };
 

@@ -2,6 +2,185 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — The sample house and office as they were drawn, and GitHub's `image` check is green again
+
+- **The two samples show what the server reads now.** The office's kitchen, bathroom and call center have the doorways that the drawing
+  has. In the house, the hallway ends at the living room with a door, both bathrooms have their washbasins, and three doors that
+  were over a meter wide have their 80 cm. The `image` check on GitHub compares the saved samples with what the server reads. It
+  was red because the saved ones were older.
+- **Story, career, creative and demo mode keep the plans they were made for.** They have copies of their own now, so nothing changes
+  there. The office's kitchen without a way in, for example, is what "Monday, nine o'clock" is about.
+- **A bathroom's name leaves the hallway also when it is the only name there,** if the hallway has three doors or more. "Bathroom 2" of
+  the sample house was the name of the hallway otherwise.
+- How it works: `play/plans/samples/` (new) and `samples.ts`; `HALLWAY` in `viewer/roomSizes.ts`.
+- Tested: 122 unit tests, 3 of them new, ESLint, type check and build. In a browser: every part of `npm run e2e:play`, the finishes,
+  layout and outdoors tests, and the headset test. The part `headset` no longer fails on a computer that is busy.
+
+## 2026-12-30 — Rooms keep their names in mirrored flats, and names in two lines are one
+
+- **A flat drawn as a mirrored block keeps its rooms' names.** Every other flat of a building is drawn that way. All its rooms were
+  without a name, or had the name of another one. Furniture that is mirrored the way some programs do it stood at a wrong angle.
+- **"LIVING" above "ROOM" is one room.** Each line is a text of its own in many drawings. It became two rooms, and "STANZA DA" above
+  "LETTO" none.
+- **A name belongs to the room it is written in,** also when it is wider than the room and begins in the next one. Only the point where
+  the text begins counted.
+- **All desks of a row are there** when the drawing puts them in with one command (in AutoCAD, "MINSERT"). Only the first one was.
+- How it works: `room_labels.py` (new) has what was in `dxf_parser.py` about names; `describe_geometry` in `drawing_reader.py` tells the
+  AI where mirrored things are.
+- Tested: 1,106 server tests, 89 of them new, 79 of which fail without the change. 40 made-up flats were read as they are and inside a
+  mirrored block: before, none kept all its names, and all 40 do now, also when the block is turned.
+
+## 2026-12-30 — Round walls, and walls that don't stick out at slanted corners
+
+- **Round walls are walls.** A rounded corner, a round bay or a round tower was left out of an uploaded drawing, or it became one
+  straight wall from end to end. Now it is a row of short straight walls that follow the curve within 2 cm. Doors in it are as wide
+  as they were drawn, and a window goes around with the wall. That works for CAD drawings, but not for pictures and PDFs.
+- **Walls that meet at a slant end where their outer faces meet.** At the corners of a bay window, for example, 10 cm or more of each
+  wall stuck out in 3D. Creative mode builds them the same way.
+- How it works: `round_walls.py` (new), `_wall_arcs` and `_outline` in `dxf_parser.py`; `_end_extension` in `babylon_scene.py` and `reach` in
+  `play/plans/build.ts`.
+- Tested: 1,017 server tests, 35 of them new, 31 of which fail without the change. Of 60 made-up flats with rounded and cut corners and
+  round bays, 2 came out as drawn before, and all 60 do now. In 4,000 random plans, the browser joins all 32,000 walls as the server does.
+
+## 2026-12-30 — Doorways without a door are open, and a door across a hallway stands across the hallway
+
+- **A doorway without a door is no longer walled up.** Some drawings show the wall above every opening with two lines on a layer
+  such as "MURO-PROY". Where no door was drawn between them, they became a wall from floor to ceiling. In the sample office, nobody
+  could get into the kitchen and one of the bathrooms.
+- **A door that fills a hallway or a closet from wall to wall stands where it was drawn.** No wall is drawn beside such a door, so it
+  became a hole in the wall that it opens against. It gets a thin wall of its own now, also when it has two halves.
+- **A door beside a corner hangs in the wall that has a gap there.** In a thick outer wall beside a thin inner one, it hung on the inner
+  one.
+- How it works: `LINTEL_LAYER` in `classify.py`; `_passages`, `_between_walls`, `_door_line` and `_Lines` in `dxf_parser.py`.
+- Tested: 982 server tests, 32 of them new, 29 of which fail without the change. Of 60 made-up flats with doors across a hallway, none
+  came out as drawn before, and all 60 do now, in eight ways of drawing. The 60 usual ones are read as well as before.
+
+## 2026-12-30 — A washing machine is no chair, and a "WC door" no toilet
+
+This is about uploads without an AI key, where the names of a drawing's blocks tell what they are.
+
+- **What we have no model for is left out.** A washing machine, a bidet, a plant, a TV or a column became a chair or a table because
+  it is as large as one, and "Toilet partition" and "Grab bar" a toilet and a kitchen unit.
+- **More names are understood.** "Mesa 6 sillas" and "Table with 4 chairs" were one giant chair, "Desk chair" was a desk, and
+  "Dishwasher", "Estufa", "REFRIGERADOR" and "DOUBLE_SINK" were nothing at all.
+- **"WC door", "Closet door" and "Küchentür" are doors.** A toilet, a closet or a kitchen unit stood in the doorway.
+- With an AI key, a stove is a kitchen unit, too, and no longer left out.
+- How it works: `ACCESSORY`, `NOT_IN_LIBRARY`, `TABLE_AND_CHAIRS` and `CATEGORY_PATTERNS` in `furniture_catalog.py`, `ROOM_WORDS` in
+  `classify.py`.
+- Tested: 950 server tests, 95 of them new. They have 86 names of furniture, of which 76 were read wrong before. In the two real
+  Italian drawings in `examples/`, a washing machine, bidet, plant, lamp, computer and coat rack are no chairs and desks any more.
+
+## 2026-12-30 — Doors and windows close to a corner are where they were drawn
+
+- **A wall no longer loses its short pieces.** Between a door and a corner, or between two windows, a wall is often shorter than it is
+  thick. Such a piece was left out, or its ends became a wall that closed the opening. The door or window beside it was gone, too.
+- **Doors beside a corner hang on their own wall.** When a door was drawn as a mirrored block, as every other one is, it landed on the
+  wall next to it. The same happened with doors whose block is stretched to their width, or whose swing is part of one line.
+- **An open door drawn as single lines isn't two doors any more.** Its leaf lies along the next wall and became a second one there.
+- How it works: `_pair_double_lines` (its "stubs"), `_swing_arcs`, `_parts_of_doors` and `_host_wall` in `dxf_parser.py`.
+- When a change makes the example drawings look different, the log of GitHub's `image` check shows how (`ci.yml`).
+- Tested: 855 server tests, 56 of them new, 47 of which fail without the change. And 60 made-up flats, drawn as offices do, were
+  compared with the plan that came out: in the most common way of drawing, 45 of them were right before and 59 now. In the last one
+  a bed fills its room from wall to wall, and nothing tells where its head is.
+
+## 2026-12-30 — Washbasins stay in their bathrooms
+
+- **Every washbasin of an uploaded plan was thrown out.** The check after an upload took it for a kitchen sink, which never stands
+  beside a toilet. Where two of them stood in a bathroom without a name, it threw out the toilet instead. A plan that is there
+  already gets its washbasins when it is uploaded again.
+- **A sink goes with its room.** When a drawing only says "SINK", what stands in the same room tells whether it is a washbasin or a
+  kitchen sink, and otherwise the room's name. Only its width counted, so a wide washbasin became a kitchen sink.
+- **With an AI key,** washbasins aren't left out any more. And what the AI recognizes knows what is there already: its chairs turn to
+  the tables.
+- How it works: `kind_of` in `furniture_catalog.py`, `sink_hint` in `furniture_placement.py`.
+- Tested: 799 backend tests, 21 of them new, and ruff. One goes all the way from a drawing to the checked plan. In a browser, a
+  made-up Italian flat has the washbasin between its toilet and its shower. The AI's part was not tried with a real key.
+- `npm run e2e:setbacks` waits until the plan rests before it clicks a bed. On a busy computer it clicked where the bed had been.
+
+## 2026-12-30 — No more empty blue pages when many people come at once
+
+- **A page whose first script is refused loads again by itself.** A free Cloudflare tunnel refuses whatever comes in while 200 requests
+  are on their way. When that hit the first script, the page stayed blue and empty until somebody loaded it again. Now it says "The
+  server isn't answering. Trying again…" and is there a moment later.
+- **The same for pages that are opened later,** such as creative mode, where one had to press "Load it again". The button only comes
+  after five times in a row.
+- Styles and the front page's pictures are asked for again, too. Without its styles, a page stayed bare.
+- How it works: a small script in `index.html`, because nothing else is there yet when it is needed; `LoadAgain.tsx` uses it as well.
+- Tested: behind a stand-in for the tunnel, 40 visitors opened the front page at the same moment. Before, 18 of them saw an empty page,
+  now none. Two new cases in `npm run e2e:setbacks`, which fail without the change, and a longer one in `e2e:play`, part `modes`.
+
+## 2026-12-30 — Drawings from Italy, France, Germany, Portugal and Catalonia are read without AI, too
+
+- **Their doors and windows are found.** Layers called "PORTE", "FENÊTRES", "TÜREN" or "JANELAS" meant nothing to the reader. Without
+  an AI key such a plan had no doors and windows, and its steps and dimension lines became walls. The usual names of walls, doors,
+  windows, furniture and rooms are known in all these languages now, next to English and Spanish.
+- **A toilet stays in its "Bagno".** The checks after an upload only knew "bathroom" and "baño". In a "Badezimmer" they threw out the
+  toilet and kept the washbasin that had been read as a kitchen sink. And a "Balkon" got a wall with a window along its open side.
+- **Rooms with Chinese names are found,** too. Most have only two characters, which counted as too short for a name.
+- Doors called "D900" or "DR-36" are doors on any layer. A French "porte-serviettes" (a towel rail) isn't one.
+- When no walls are found, the message no longer lists all the patterns we look for.
+- A sample plan that crashes the reader when the site starts no longer keeps the other samples out.
+- How it works: the names of layers are in `config.py`, those of rooms in `services/room_names.py` (new), those of furniture in
+  `furniture_catalog.py`. Whoever sets `WALL_LAYERS` or the like in `.env` still replaces the whole list.
+- Tested: 778 backend tests, 120 of them new, and ruff. Without the change, 66 of the 81 new ones that can run there fail. One
+  compares the server's names of rooms with those that the page translates. The drawings in these tests are made up, but GitHub
+  reads two real Italian ones, `examples/Bilocale-*`: they have 11 pieces of furniture each now, before 6 and 7.
+
+## 2026-12-30 — A finger that scrolls doesn't move a slider, and ceilings have no dots
+
+- **On a phone, scrolling with a finger on a slider changed it.** "Ceiling height" said 5.25 m while the ceiling was still 3.05 m
+  high, "Your height" really changed, and the line on the front page's cabin jumped to the finger. They go back to where they were.
+- **No more row of dots across a ceiling or a floor.** They are laid in pieces, and light shone through where pieces meet. In the sample
+  office one saw that right at the start.
+- How it works: `Slider.tsx` (new) is every slider of the site now; `LAP` in `viewer/load/shell.ts`.
+- Tested: the layout test scrolls the front page with a finger on the cabin, which fails without the change. In all rooms of three
+  sample plans, looking 24 ways, 141 dots showed on floors and ceilings before, none now.
+
+## 2026-12-30 — Furniture and walls that a busy tunnel refuses come after all
+
+- **No more walls of red and black squares, and no more furniture that one can't see but bumps into.** A free Cloudflare tunnel
+  refuses requests when it has too much to do, and phones lose their connection for a moment. A 3D page asked for its models and
+  pictures only once, so they were missing until the page was loaded again. Now it asks again for about 40 seconds.
+- A wall whose picture never comes is plain gray.
+- The drawings in the list of plans are asked for again, too.
+- How it works: `viewer/load/patience.ts` (new), and `notNow` in `api/client.ts` says which answers mean "not now".
+- Tested: `npm run e2e:setbacks` refuses every model and picture of the sample office three times. Without the change, all 18 pieces
+  of furniture, all 15 doors and 15 pictures stay missing. Unit tests, ESLint, type check and build pass.
+
+## 2026-12-30 — In the career, a gap in the walls is called a gap
+
+- **Ines no longer says "There's no bathroom" when there is one.** With a gap in an outer wall, everything behind it counted as
+  outdoors: there was no bathroom, "no bed yet", and nobody could get into a bedroom that anyone could walk into. She now says what
+  isn't in a closed room, and which room's walls have a gap.
+- **A table beside the bed isn't "still missing" any more.** She says that it shares a room with a bed.
+- Plans get the same points as before, but for one thing: two bedrooms that are both open to the street aren't equally large.
+- How it works: `closed` and `inTheOpen` in `play/creative/survey.ts`, and the sentences in `check.ts`.
+- Tested: 5 new cases in the career's unit tests. 385 randomly changed plans cost what they did before, except for that one thing.
+
+## 2026-12-30 — The PICO app lets you choose a floor plan
+
+- **"Choose a file" in the PICO app no longer greys out your files.** The page asks for ".dwg", ".pdf" and so on, but Android's file
+  picker only knows MIME types, and none of them matched. All files show now; the page says so if one isn't a floor plan. The
+  newest release, 1.2, still has this mistake.
+- How it works: `pickerMimeTypes` in `web/FilePickerActivity.kt` of the app.
+- Tested: 3 new unit tests, which run when GitHub builds the app. Not tried on a PICO or in the PICO Emulator: the mistake was found
+  in our code and in that of Android's WebView and file picker.
+
+## 2026-12-30 — Open kitchens and large floors no longer freeze the page
+
+- **Three names in one open room could freeze a plan's page for good.** Kitchen, dining and living room in a row, at equal
+  distances, were enough: the search for the wooden strips between them went around in circles.
+- **Large floors open in seconds.** When a drawing's doors aren't recognized, all its rooms are one space, and that space was
+  measured again for every name in it. A floor of 40 offices was still not there after 100 seconds, now it is after 2.5. With 500
+  names, the browser ran out of memory.
+- **The strip between two open rooms lies in the opening,** also when a room's name is written right beside the wall. Where more
+  than 20 names share one space, there are no strips.
+- Ordinary plans are measured three times as fast, too. That happens after every change to a plan.
+- How it works: `FloorGrid.space` and `measureRooms` in `viewer/roomSizes.ts` find and measure every space once; `shortestCut` in
+  `viewer/dividers.ts` finds out for all names at once which line divides them.
+- Tested: 118 unit tests (5 new ones, of which 4 fail or don't end without the change), ESLint, type check, build, and the layout,
+  finishes and outdoors tests in a browser. 8,000 rooms of random plans get the same sizes as before, and their names stay within 4 cm.
+
 ## 2026-12-30 — CAD drawings the way American offices make them
 
 - **The numbers beside doors and windows are no openings any more.** Such drawings, and everything that Revit exports, put a circle or
@@ -86,10 +265,9 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   of `npm run e2e:play`, which now walk through a door without a key with the keyboard, a finger and the emulated headset's
   stick, and the layout, finishes and outdoors tests, and the headset test in a 740 × 300 window. The smoke test was not run
   (it needs the backend and database). Not tried on a real phone or headset yet.
-- Merged main twice into this work: the room names below, and the bug fixes of December 30 above. Only this changelog and a
-  comment in a test overlapped. On all of it together, 121 unit tests, ESLint, type check, build and every browser test except
-  the smoke test pass. The part `headset` of `npm run e2e:play` now waits until someone has walked half a meter instead of two
-  seconds: with four views at once, the cloud machine draws only one or two pictures a second.
+- Merged main into this work three times, up to the redrawn sample house and office above. No door has furniture in its zone in
+  those either. On all of it together, 130 unit tests, ESLint, type check, build and every browser test except the smoke test
+  pass.
 
 ## 2026-12-28 — Room names in English, inside their rooms, that a sink doesn't change
 

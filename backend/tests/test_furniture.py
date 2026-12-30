@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.schemas.building import Wall
+from app.schemas.building import Room, Wall
 from app.schemas.parse import FURNITURE_CATEGORIES
 from app.services.babylon_scene import FRONT_ANGLE
 from app.services.furniture_catalog import (
@@ -13,6 +13,7 @@ from app.services.furniture_catalog import (
     CATALOG,
     DOOR_LEAF,
     RETIRED,
+    WASHBASIN,
     category_for,
     category_from_size,
     choose_model,
@@ -47,10 +48,71 @@ def test_catalog_matches_the_glb_library():
         ("Kitchen Cabinet", "kitchen"), ("CÓMODA", "dresser"), ("Chest of drawers", "dresser"),
         ("ESTANTERIA", "bookshelf"), ("Bookcase", "bookshelf"), ("FILE CABINET", "cabinet"), ("APARADOR", "cabinet"),
         ("Wardrobe", "closet"), ("mesita rincon con lampara", "table"),
+        ("LETTO MATRIMONIALE", "bed"), ("Lit 160", "bed"), ("BETT_180", "bed"), ("DIVANO 3 POSTI", "sofa"),
+        ("Canapé", "sofa"), ("SESSEL", "sofa"), ("Couchtisch", "table"), ("Schreibtisch 160", "desk"),
+        ("SCRIVANIA", "desk"), ("SEDIA", "chair"), ("Stuhl", "chair"), ("CADEIRA", "chair"), ("TAVOLO TONDO", "table"),
+        ("Esstisch", "table"), ("ARMADIO", "closet"), ("Kleiderschrank", "closet"), ("Kühlschrank", "fridge"),
+        ("RÉFRIGÉRATEUR", "fridge"), ("GELADEIRA", "fridge"), ("VASCA 170", "bathtub"), ("Badewanne", "bathtub"),
+        ("BAIGNOIRE", "bathtub"), ("DOCCIA 80X80", "shower"), ("Dusche", "shower"), ("LAVELLO", "sink"),
+        ("Évier", "sink"), ("Waschtisch", "sink"), ("COMODINO", "nightstand"), ("Nachttisch", "nightstand"),
+        ("Küchenzeile", "kitchen"), ("VASO SANITÁRIO", "toilet"),
     ],
 )  # fmt: skip
 def test_block_names_map_to_categories(name, category):
     assert category_for(name) == category
+
+
+@pytest.mark.parametrize(
+    ("name", "category"),
+    [
+        # As AutoCAD's and Revit's own libraries name them.
+        ("Sink - Double top 31 x 22", "sink"), ("DOUBLE_SINK", "sink"), ("KitchenSink", "sink"), ("LAV-1", "sink"),
+        ("Lavatory - Wall Mounted", "sink"), ("Sink Vanity-Round", "sink"), ("Bed-Queen", "bed"), ("EWC", "toilet"),
+        ("Table-Dining Round w Chairs - 36in Diameter", "table"), ("Dining Table 6 Seats", "table"),
+        ("Chair - Desk", "chair"), ("Table-Night Stand", "nightstand"), ("Cabinet-File 5 Drawer", "cabinet"),
+        ("Office Desk w Chair", "desk"), ("Range-Oven - Top 30 x 24", "kitchen"), ("Cook Top-4 Unit", "kitchen"),
+        ("Dishwasher", "kitchen"), ("Base Cabinet-4 Drawers", "kitchen"), ("Media Cabinet", "cabinet"),
+        # One thing whose name holds that of another, and things in the plural.
+        ("SOFA CAMA", "sofa"), ("Schlafsofa", "sofa"), ("MESA 6 SILLAS", "table"), ("Mesa con sillas", "table"),
+        ("TAVOLO 6 SEDIE", "table"), ("Esstisch mit 4 Stühlen", "table"), ("SILLA ESCRITORIO", "chair"),
+        ("Schreibtischstuhl", "chair"), ("MUEBLE TV", "cabinet"), ("TV-Möbel", "cabinet"), ("Smoking", None),
+        # Words that were missing.
+        ("REFRIGERADOR", "fridge"), ("Kuehlschrank", "fridge"), ("MESA DE NOCHE", "nightstand"),
+        ("Table de nuit", "nightstand"), ("ESTUFA 4 QUEMADORES", "kitchen"), ("LAVAVAJILLAS", "kitchen"),
+        ("Piano cottura", "kitchen"), ("Kochfeld", "kitchen"), ("BÜCHERREGAL", "bookshelf"), ("Scaffale", "bookshelf"),
+        ("PLACARD", "closet"), ("REGADERA", "shower"), ("Lave-mains", "sink"), ("CUNA", "bed"), ("Tresillo", "sofa"),
+        ("TAZA WC", "toilet"), ("SANITARIO", "toilet"), ("Vaso igienico", "toilet"), ("Mesa de trabajo", "desk"),
+    ],
+)  # fmt: skip
+def test_names_as_offices_and_libraries_write_them(name, category):
+    assert category_for(name) == category
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Toilet Partition", "TOILET_PAPER", "Grab Bar 36", "GRAB_BAR", "Towel Bar", "Faucet - Kitchen Top",
+        "Range Hood", "Campana cocina", "Shower Drain", "WHEELCHAIR", "Silla de ruedas", "Flower Bed", "Table Lamp",
+        "Upper Cabinet-Double Door-Wall", "DOORMAT",
+    ],
+)  # fmt: skip
+def test_what_goes_with_furniture_is_none(name):
+    """It would become a second toilet, a bar or a chair that nobody can walk through."""
+    assert category_for(name) is None and category_from_size(0.6, 0.6, "Muebles", name) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "WASHING MACHINE", "Washer", "LAVADORA", "Lavatrice", "Lave-linge", "Waschmaschine", "Dryer", "BIDET", "Bidè",
+        "Urinal-Wall-3D", "PLANT 1", "Pflanze", "TREE", "TV", "Computer Monitor", "BOILER", "RADIADOR", "Fireplace",
+        "COLUMN 40x40", "PILAR", "Coat_Rack", "BAGNO",
+    ],
+)  # fmt: skip
+def test_what_has_no_model_does_not_become_a_chair(name):
+    """Nothing in our library looks like it, and by its size alone it could be a chair."""
+    assert category_from_size(0.6, 0.6, "Muebles") == "chair"
+    assert category_for(name) is None and category_from_size(0.6, 0.6, "Muebles", name) is None
 
 
 def test_every_category_has_a_model_and_every_model_a_category():
@@ -96,6 +158,57 @@ def test_a_chair_at_a_desk_is_an_office_chair():
     }
     assert placed["SILLAFalse"].model == "office_chair_quaternius.glb"
     assert placed["SILLATrue"].model == "chair_by_quaternius.glb"
+
+
+KITCHEN_SINK = "kitchen_sink_by_kenney.glb"
+MIDDLE = Wall(id="m", start=(3, 0), end=(3, 5), thickness=0.1, height=3)
+
+
+@pytest.mark.parametrize(
+    ("sink", "width", "beside", "names", "file"),
+    [
+        ("SINK", 1.2, ["toilet"], [], WASHBASIN),  # a wide one, as below two mirrors
+        ("SINK", 1.2, ["fridge"], [], KITCHEN_SINK),
+        ("SINK", 0.5, ["kitchen"], [], KITCHEN_SINK),  # one bowl between the cupboards
+        ("SINK", 0.5, ["sofa"], [], WASHBASIN),  # nothing tells: by its size
+        ("SINK", 1.2, ["sofa"], [], KITCHEN_SINK),
+        ("SINK", 1.2, [], ["Badezimmer"], WASHBASIN),
+        ("SINK", 0.5, [], ["CUCINA"], KITCHEN_SINK),
+        ("SINK", 1.2, ["shower"], ["Kitchen"], WASHBASIN),  # the name may belong to the room next door
+        ("FREGADERO", 0.5, ["toilet"], ["Baño"], KITCHEN_SINK),  # it says itself what it is
+        ("LAVABO", 1.2, ["fridge"], ["Cocina"], WASHBASIN),
+    ],
+)  # fmt: skip
+def test_a_sink_goes_with_its_room(sink, width, beside, names, file):
+    things = [FurnitureCandidate("X", "0", c, "block_name", _box(5, 1 + n, 0.6, 0.6)) for n, c in enumerate(beside)]
+    basin = FurnitureCandidate(sink, "SANITARIOS", "sink", "block_name", _box(4.5, 4.6, width, 0.5))
+    rooms = [Room(id="r1", name=name, label_position=(4.5, 2.5)) for name in names]
+    placed = place_furniture([basin, *things], [*ROOM, MIDDLE], [], rooms=rooms)
+    assert next(i.model for i in placed if i.category == "sink") == file
+
+
+def test_a_sink_does_not_see_through_a_wall():
+    """Kitchen and bathroom often lie back to back."""
+    toilet = FurnitureCandidate("WC", "0", "toilet", "block_name", _box(2.4, 4.6, 0.4, 0.7))
+    fridge = FurnitureCandidate("FRIDGE", "0", "fridge", "block_name", _box(5.5, 1, 0.7, 0.7))
+    sink = FurnitureCandidate("SINK", "0", "sink", "block_name", _box(3.6, 4.6, 0.6, 0.5))
+    bathroom = Room(id="r1", name="Bathroom", label_position=(2, 3))
+    for others, model in (([toilet, fridge], KITCHEN_SINK), ([toilet], WASHBASIN)):  # the second one by its size
+        placed = place_furniture([*others, sink], [*ROOM, MIDDLE], [], rooms=[bathroom])
+        assert next(i.model for i in placed if i.category == "sink") == model
+
+
+def test_what_the_ai_recognizes_joins_what_is_there():
+    """Its sink goes with the toilet that the rules had placed, its chair turns to their table."""
+    there = place_furniture(
+        [FurnitureCandidate("WC", "0", "toilet", "block_name", _box(5, 1, 0.4, 0.7)),
+         FurnitureCandidate("MESA", "0", "table", "block_name", _box(1.5, 2.5, 1.6, 0.9))], [*ROOM, MIDDLE], [],
+    )  # fmt: skip
+    found = [FurnitureCandidate("A17", "0", "sink", "llm", _box(4.5, 4.6, 1.4, 0.5)),
+             FurnitureCandidate("A18", "0", "chair", "llm", _box(1.5, 1.6, 0.5, 0.5))]  # fmt: skip
+    sink, chair = place_furniture(found, [*ROOM, MIDDLE], [], start_index=3, placed=there)
+    assert (sink.id, sink.model) == ("furniture_3", WASHBASIN)
+    assert chair.facing == pytest.approx((0.0, 1.0))
 
 
 def square(center, width, depth):

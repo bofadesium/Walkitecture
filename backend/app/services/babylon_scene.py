@@ -171,15 +171,18 @@ def _end_extension(point: Point2, outward: Point2, wall: Wall, walls: list[Wall]
     """How far to extend a wall end (along the unit vector `outward`) so it joins the wall it meets.
 
     * Corner (the end meets the other wall near that wall's end): reach the other wall's far face, so
-      the outer corner is filled even when the two walls have different thicknesses.
+      the outer corner is filled even when the two walls have different thicknesses. Where the turn is
+      less than a right angle (a bay window, a round wall), go as far as the outer faces meet: at the
+      far face, a part of the end would stick out.
     * T-junction (the end meets the middle of the other wall): reach its centerline.
-    * Collinear continuation: bridge the gap to the other wall's end.
+    * Continuation (straight on, or turning a little): bridge the gap to the other wall's end.
     Drawings often stop a wall a few centimetres short of its neighbour; ends up to MAX_JOINT_GAP away
     are joined. Free ends (nothing ahead within reach) are left as drawn.
     """
-    # (passes beside the other wall's end, distance ahead, extension): a wall the ray really hits wins over
-    # one whose end it only passes (that wall usually meets this one's face from the side, a T-junction).
-    best: tuple[bool, float, float] | None = None
+    # (passes beside the other wall's end, distance in mm, extension): a wall the ray really hits wins over
+    # one whose end it only passes (that wall usually meets this one's face from the side, a T-junction), then
+    # the nearest. Of several walls that meet it in one place, the one for which it sticks out least.
+    joints: list[tuple[bool, int, float]] = []
     for other in walls:
         length = other.length
         if other is wall or length <= 0:
@@ -193,8 +196,8 @@ def _end_extension(point: Point2, outward: Point2, wall: Wall, walls: list[Wall]
                 continue  # side by side, not in line: their thickness bands don't overlap
             for q in (other.start, other.end):
                 ahead = dot(sub(q, point), outward)
-                if 0.0 <= ahead <= MAX_JOINT_GAP and (best is None or (False, ahead) < best[:2]):
-                    best = (False, ahead, ahead)
+                if -0.01 <= ahead <= MAX_JOINT_GAP:
+                    joints.append((False, _mm(ahead), ahead + min(half, wall.thickness / 2) * abs(cos) / 2))
             continue
         ahead = dot(sub(other.start, point), normal) / cos  # along `outward` to the other centerline
         if ahead < -half / abs(cos) - 0.01 or ahead > MAX_JOINT_GAP + half / abs(cos):
@@ -203,12 +206,18 @@ def _end_extension(point: Point2, outward: Point2, wall: Wall, walls: list[Wall]
         margin = wall.thickness / 2 + 0.05
         if along < -MAX_JOINT_GAP or along > length + MAX_JOINT_GAP:
             continue  # the ray passes beside the other wall (whose own end may stop short of this corner)
-        at_corner = along < margin or along > length - margin
-        extension = ahead + (half / abs(cos) if at_corner else 0.0)
-        beside = along < 0.0 or along > length
-        if best is None or (beside, ahead) < best[:2]:
-            best = (beside, ahead, extension)
-    return max(0.0, best[2]) if best else 0.0
+        extension = ahead
+        if along < margin or along > length - margin:
+            straight_on = dot(outward, direction) * (1 if along < length / 2 else -1)  # 0: it turns by a right angle
+            extension += max(0.0, half - max(0.0, straight_on) * wall.thickness / 2) / abs(cos)
+        beside = along < -0.01 or along > length + 0.01  # 1 cm: where two walls share an end, the ray hits it
+        joints.append((beside, _mm(ahead), extension))
+    return max(0.0, min(joints)[2]) if joints else 0.0
+
+
+def _mm(ahead: float) -> int:
+    """How far away something is, in whole millimeters: walls that share an end are equally far from it."""
+    return round(abs(ahead) * 1000)
 
 
 def wall_spans(walls: list[Wall]) -> list[tuple[float, float]]:

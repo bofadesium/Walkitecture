@@ -6,6 +6,50 @@
     <title>Walkitecture</title>
     <meta name="description" content="Walk through a floor plan in 3D, in your browser or a VR headset. Upload a CAD drawing, a PDF or a photo of it." />
     <meta name="theme-color" content="#0f3d72" />
+    <script>
+      // A server or a tunnel that is too busy for one of the files below would leave the page empty or bare for good. So what didn't
+      // arrive is asked for again, a little later each time: pictures and styles by themselves, and for a script the whole page.
+      const later = (times, go) => setTimeout(go, Math.min(1000 * 2 ** times, 15000) * (0.75 + Math.random() / 2));
+
+      /**
+       * Loads the page again once the server answers. Returns what calls that off, or null when it didn't help several times in a
+       * row. LoadAgain.tsx uses this for the scripts that come later.
+       */
+      window.loadAgain = () => {
+        let times = 0;
+        let off = false;
+        try {
+          const last = JSON.parse(sessionStorage.getItem("walkitecture.loaded-again"));
+          if (last && Date.now() - last.at < 120000) times = last.times;
+          if (times >= 5) return null;
+          sessionStorage.setItem("walkitecture.loaded-again", JSON.stringify({ times: times + 1, at: Date.now() }));
+        } catch {
+          return null; // without a memory it could go on forever
+        }
+        const ask = (n) =>
+          later(n, async () => {
+            const answers = await fetch("/", { cache: "no-store" }).then(({ ok }) => ok, () => false);
+            if (off) return;
+            if (answers) location.reload();
+            else ask(n + 1);
+          });
+        ask(times);
+        return () => (off = true);
+      };
+
+      const missing = ({ target: file }) => {
+        if (!(file.src || file.href)?.startsWith(`${location.origin}/`)) return;
+        if (file.tagName === "SCRIPT") {
+          const words = window.loadAgain() ? "The server isn't answering. Trying again…" : 'This page didn\'t load. <a href="">Load it again</a>';
+          document.getElementById("root").innerHTML = `<p class="loading">${words}</p>`;
+        } else if ((file.tagName === "IMG" || file.rel === "stylesheet") && !(file.asked > 6)) {
+          const again = file.tagName === "IMG" ? file : file.cloneNode();
+          again.asked = (file.asked ?? 0) + 1;
+          later(again.asked - 1, () => (again === file ? (file.src = file.src) : file.replaceWith(again)));
+        }
+      };
+      addEventListener("error", missing, true); // it doesn't bubble
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- Web app manifest: lets PICO OS 6 run the site as a spatial web app (WebSpatial, see src/spatial/). -->
     <link rel="manifest" href="/app.webmanifest" />

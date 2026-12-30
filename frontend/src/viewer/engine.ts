@@ -26,6 +26,7 @@ import { FurnitureLibrary } from "./load/furniture";
 import { Ghost } from "./ghost";
 import { RoomLabels, type ShownSizes } from "./load/labels";
 import { Materials } from "./load/materials";
+import { waitForFiles } from "./load/patience";
 import { Shell } from "./load/shell";
 import { Surroundings } from "./surroundings";
 import { Registry } from "./registry";
@@ -206,6 +207,7 @@ export class Viewer {
     private readonly fixedLook: Look | null = null,
   ) {
     this.look = { ...loadFinishes(), ...fixedLook?.finishes };
+    waitForFiles();
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true });
     const scene = new Scene(this.engine);
     scene.clearColor = SKY;

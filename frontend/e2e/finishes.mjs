@@ -162,29 +162,36 @@ try {
   check(Math.abs(after.roofRight - before - 1) < 0.1 && after.roofShows, `the roof after moving a wall: ${before} to ${after.roofRight}`);
   log("the L's notch stays open, and the roof follows a moved wall");
 
-  // 6. The divider: there, low, and no obstacle
-  await open("apartments-140202");
-  const divider = await page.evaluate(() => {
-    const viewer = window.__viewer;
-    const mesh = viewer.scene.getMeshByName("dividers");
-    const box = mesh?.getBoundingInfo().boundingBox;
-    const { walker } = viewer.cameras;
-    walker.position.set(9.6, walker.position.y, 3.1);
-    walker.setTarget(new walker.position.constructor(6, walker.position.y, 3.1));
-    return box && { x: box.centerWorld.x, height: box.maximumWorld.y, collides: mesh.checkCollisions, visible: mesh.isVisible };
-  });
+  // 6. A divider: there where two rooms are open to each other (in the house of story mode), low, and no obstacle
+  await page.goto(`${base}/play/story/a-house-for-five`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__viewer?.spec && window.__viewer.scene.isReady(), { timeout: 60000 });
+  const strip = () =>
+    page.evaluate(() => {
+      const mesh = window.__viewer.scene.getMeshByName("dividers");
+      const box = mesh?.getBoundingInfo().boundingBox;
+      return box && { x: box.centerWorld.x, height: box.maximumWorld.y, collides: mesh.checkCollisions, visible: mesh.isVisible };
+    });
+  const divider = await strip();
   check(divider && Math.abs(divider.x - 8.27) < 0.1 && divider.height < 0.02 && !divider.collides && divider.visible, `divider: ${JSON.stringify(divider)}`);
+  await open("apartments-140202");
+  check(!(await strip()), "a divider in a plan whose rooms all have walls");
+  await page.evaluate(() => {
+    const viewer = window.__viewer;
+    viewer.setDividers([{ from: [7, 2.49], to: [7, 3.74], rooms: ["here", "there"] }]);
+    const { walker } = viewer.cameras;
+    walker.position.set(8.3, walker.position.y, 3.1);
+    walker.setTarget(new walker.position.constructor(0, walker.position.y, 3.1));
+  });
+  check(Math.abs((await strip())?.x - 7) < 0.1, "no divider across the hallway");
   await shot("finishes-divider");
   await page.focus("canvas");
   await page.keyboard.down("w");
   const crossed = await page
-    .waitForFunction(() => window.__viewer.cameras.walker.position.x < 7.8, { timeout: 20000 })
+    .waitForFunction(() => window.__viewer.cameras.walker.position.x < 6.5, { timeout: 20000 })
     .then(() => true, () => false);
   await page.keyboard.up("w");
   check(crossed, "the walker can't step over the divider");
-  await open("call-center-offices");
-  check(await page.evaluate(() => !window.__viewer.scene.getMeshByName("dividers")), "a divider in a plan whose rooms all have walls");
-  log("divider between living room and hallway, walked over; none where walls separate the rooms");
+  log("a divider where two rooms are open to each other, walked over; none where walls separate the rooms");
 
   // 7. A phone
   await page.setViewport({ width: 360, height: 740, isMobile: true, hasTouch: true });

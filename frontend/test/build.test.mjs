@@ -51,3 +51,15 @@ test("a door leaf is hung as the server hangs it", () => {
   }
   assert.ok(checked > 20);
 });
+
+test("walls that meet at an angle end where their outer faces do, as on the server", () => {
+  const wall = (id, start, end) => ({ id, start, end, thickness: 0.3, height: 3, openings: [] });
+  for (const angle of [5, 10, 15, 22.5, 30, 45, 60, 80, 90]) {
+    const turn = (angle * Math.PI) / 180;
+    const walls = [wall("a", [0, 0], [2, 0]), wall("b", [2, 0], [2 + 2 * Math.cos(turn), 2 * Math.sin(turn)])];
+    const { babylon } = sceneOf({ ceiling: 3, walls, rooms: [], furniture: [], leaves: {}, start: [1, 1] });
+    for (const { size } of babylon.meshes.filter(({ kind }) => kind === "wall")) {
+      assert.ok(Math.abs(size[0] - 2 - 0.15 * Math.tan(turn / 2)) < 0.005, `${angle}°: ${size[0]}`);
+    }
+  }
+});

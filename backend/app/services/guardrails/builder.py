@@ -6,6 +6,7 @@ from app.schemas.building import Building, FurnitureItem, Wall
 from app.schemas.checks import CheckFinding, CheckOption
 from app.schemas.edits import AnyCommandAdapter
 from app.services.edits import EditRejected, apply_edit
+from app.services.furniture_catalog import kind_of
 
 
 @dataclass
@@ -60,6 +61,6 @@ CATEGORY_WORDS = {"sink": "kitchen sink", "kitchen": "kitchen unit"}
 
 def _what(items: list[FurnitureItem]) -> str:
     """Readable list of up to four furniture items ("bed f3, sofa f7 (+2)")."""
-    return ", ".join(f"{CATEGORY_WORDS.get(i.category, i.category)} {i.id}" for i in items[:4]) + (
+    return ", ".join(f"{CATEGORY_WORDS.get(kind_of(i), kind_of(i))} {i.id}" for i in items[:4]) + (
         f" (+{len(items) - 4})" if len(items) > 4 else ""
     )

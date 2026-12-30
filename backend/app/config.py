@@ -15,6 +15,15 @@ DEFAULT_SEED_PASSWORD = "walkitecture-demo"  # docker-compose dev default; refus
 BUNDLED_DETECTOR_MODEL = Path(__file__).resolve().parents[2] / "detector" / "models" / "furniture-v1.onnx"
 
 
+def _word(*words: str) -> list[str]:
+    """Globs for layers with a word that begins like this: "WALL" is in "Walls", "A-WALL-FULL" and "Interior Walls"."""
+    return [glob for word in words for glob in (f"{word}*", f"*[-_ ]{word}*")]
+
+
+def _both(a: str, b: str) -> list[str]:
+    return [f"*{a}*{b}*", f"*{b}*{a}*"]
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -83,20 +92,34 @@ class Settings(BaseSettings):
     openai_max_retries: int = 1
 
     # --- Drawing convention (layer name patterns, case-insensitive, glob syntax) -------
-    # English (AIA) + Spanish defaults; the example drawings in /examples are Spanish.
-    # "*[-_ ]WALL*": the word after another one, as in "A-WALL-FULL" and "Interior Walls". A pattern with a * leaves
-    # out the layers that only write about things, such as "A-WALL-IDEN" (classify.ANNOTATION_WORDS).
-    wall_layers: CsvList = ["WALL*", "*[-_ ]WALL*", "MURO*", "*[-_ ]MURO*", "PARED*", "TABIQUE*"]
-    window_layers: CsvList = ["WINDOW*", "*[-_ ]WINDOW*", "A-GLAZ*", "A-WIND*", "VENTANA*", "*[-_ ]VENTANA*"]
-    door_layers: CsvList = ["DOOR*", "*[-_ ]DOOR*", "PUERTA*", "*[-_ ]PUERTA*"]
+    # English (AIA) and Spanish, as in most of /examples, then Italian, French, German, Portuguese and Catalan. A
+    # pattern with a * leaves out the layers that only write about things, such as "A-WALL-IDEN"
+    # (classify.ANNOTATION_WORDS).
+    wall_layers: CsvList = [
+        *_word("WALL", "MUR", "PARE[DT]", "TABIQUE", "TRAMEZZ", "CLOISON", "ALVENARIA", "ENVAN"),
+        "*WAND*", "*WÄND*", "*WAEND*", "*MAUER*",
+    ]  # fmt: skip
+    window_layers: CsvList = [
+        *_word("WINDOW", "VENTANA", "FINESTR", "VETRAT", "FEN[EÊ]TRE", "JANELA"), "*FENSTER*", "A-GLAZ*", "A-WIND*",
+    ]  # fmt: skip
+    door_layers: CsvList = [
+        # Not "PORTA*": Italian load-bearing walls are "portanti".
+        *_word("DOOR", "PUERTA", "PORT[AE]S", "PORT[AE][-_ ]"), "PORT[AE]", "*[-_ ]PORT[AE]", "*TÜR*", "*TUER*",
+    ]  # fmt: skip
     # Mixed door + window layers: blocks with a swing arc are doors, others windows.
     opening_layers: CsvList = [
-        "CARPINTERIA*", "CARPENTRY*", "A-OPEN*", "CERR*", "*DOOR*WINDOW*", "*WINDOW*DOOR*", "*PUERTA*VENTANA*",
-        "*VENTANA*PUERTA*",
+        "CARPINTERIA*", "CARPENTRY*", "A-OPEN*", "CERR*",
+        *_word("INFISS", "SERRAMENT", "MENUISERIE", "ESQUADRIA", "CAIXILH", "FUSTERIA"),
+        *_both("DOOR", "WINDOW"), *_both("PUERTA", "VENTANA"), *_both("PORTE", "FINESTR"), *_both("PORTA", "JANELA"),
+        *_both("PORTE", "FEN[EÊ]TRE"), *_both("TÜR", "FENSTER"), *_both("TUER", "FENSTER"),
     ]  # fmt: skip
-    room_layers: CsvList = ["ROOM*", "A-AREA*", "A-ROOM*", "A-FLOR-IDEN*", "SUPERFICIE*"]
+    room_layers: CsvList = [
+        "ROOM*", "A-AREA*", "A-ROOM*", "A-FLOR-IDEN*", "SUPERFICIE*",
+        *_word("RAUM", "RÄUM", "RAEUM", "LOCALI", "LOCAUX", "AMBIENTES", "AMBIENTI", "ESTANCIA"),
+    ]  # fmt: skip
     furniture_layers: CsvList = [
-        "FURN*", "A-FURN*", "I-FURN*", "A-FLOR-FIXT*", "PLUMB*", "MUEBLE*", "MOB*", "SANITARIO*",
+        "FURN*", "A-FURN*", "I-FURN*", "A-FLOR-FIXT*", "PLUMB*", "MUEBLE*", "MOB*", "SANIT*", "ARRED*", "MEUBLE*",
+        "MÖBEL*", "MOEBEL*", "M[OÓ]VEIS*",
     ]  # fmt: skip
 
     # --- Geometry defaults (meters; ARCHITECTURE.md specifies them in feet) -------------

@@ -12,15 +12,16 @@ from app.schemas.parse import ParseOptions
 from app.services import guardrails, llm, pipeline, plan_store
 from app.services.babylon_scene import MAP_MARGIN, build_scene, rendered_footprint
 from app.services.edits import EditRejected, apply_edit
-from app.services.furniture_catalog import CATALOG
+from app.services.furniture_catalog import CATALOG, WASHBASIN
 from app.services.llm_classify import _Answer as ClassifyAnswer
 from app.services.reviewer import _Answer as ReviewAnswer
-from app.services.reviewer import _Decision, _Room
+from app.services.reviewer import _Decision, _model_inventory, _Room
 from app.services.sample_plan import build_demo_dxf, furniture_showroom
 
 T, H = 0.2, 3.048
-CLOSET, BED, CHAIR, DESK = (
-    "closet_by_quaternius.glb", "bed_king_by_quaternius.glb", "chair_by_quaternius.glb", "desk_by_kenney.glb"
+CLOSET, BED, CHAIR, DESK, KITCHEN_SINK = (
+    "closet_by_quaternius.glb", "bed_king_by_quaternius.glb", "chair_by_quaternius.glb", "desk_by_kenney.glb",
+    "kitchen_sink_by_kenney.glb",
 )  # fmt: skip
 
 
@@ -538,12 +539,64 @@ async def test_retry_processes_the_drawing_again(auth_client):
 
 def test_a_kitchen_sink_never_shares_a_room_with_a_toilet():
     toilet = item("f1", "toilet", "toilet_by_quaternius.glb", (0.5, 1.0), 0.4, 0.7, facing=(1.0, 0.0))
-    sink = item("f2", "sink", "kitchen_sink_by_kenney.glb", (2.0, 3.4), 1.2, 0.7)  # a washbasin, misread
+    sink = item("f2", "sink", KITCHEN_SINK, (2.0, 3.4), 1.2, 0.7)  # a washbasin, misread
     building = two_rooms([door("door_2", 1.5)], furniture=[toilet, sink])
     building.rooms[0].name = "Bathroom"
     (finding,) = [f for f in guardrails.analyze(building).findings if f.kind == "incompatible_furniture"]
     assert finding.default == "remove_other" and "kitchen sink f2" in finding.detail
     assert [f.id for f in guardrails.resolve(building, [finding], [], {}).building.furniture] == ["f1"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Baño", "BAGNO", "Salle de bains", "SdB", "Badezimmer", "Bad", "Banheiro", "Casa de banho", "Bany", "卫生间"],
+)
+def test_a_bathroom_keeps_its_toilet_in_every_language(name):
+    """The toilet was thrown out and the misread sink stayed, because the room didn't seem to be a bathroom."""
+    toilet = item("f1", "toilet", "toilet_by_quaternius.glb", (0.5, 1.0), 0.4, 0.7, facing=(1.0, 0.0))
+    sink = item("f2", "sink", KITCHEN_SINK, (2.0, 3.4), 1.2, 0.7)
+    building = two_rooms([door("door_2", 1.5)], furniture=[toilet, sink])
+    building.rooms[0].name = name
+    findings = guardrails.analyze(building).findings
+    assert [f.id for f in guardrails.resolve(building, findings, [], {}).building.furniture] == ["f1"]
+
+
+@pytest.mark.parametrize("name", ["Bathroom", "Baño", "WC", "Room 1", "Hall"])
+def test_a_washbasin_belongs_in_a_bathroom(name):
+    """Every one was thrown out as a kitchen sink; where two stood in a room without a name, it was the toilet."""
+    toilet = item("f1", "toilet", "toilet_by_quaternius.glb", (0.5, 1.0), 0.4, 0.7, facing=(1.0, 0.0))
+    basins = [item(f"f{n}", "sink", WASHBASIN, (n - 1.0, 3.6), 0.6, 0.45) for n in (2, 3)]
+    building = two_rooms([door("door_2", 1.5)], furniture=[toilet, *basins])
+    building.rooms[0].name = name
+    findings = guardrails.analyze(building).findings
+    assert not [f for f in findings if f.kind in ("incompatible_furniture", "misplaced_furniture")]
+    kept = guardrails.resolve(building, findings, [], {}).building.furniture
+    assert sorted(f.id for f in kept) == ["f1", "f2", "f3"]
+
+
+def test_a_washbasin_does_not_make_a_kitchen():
+    """A toilet and a washbasin are a bathroom, even where the drawing has the neighbour's name."""
+    toilet = item("f1", "toilet", "toilet_by_quaternius.glb", (0.5, 1.0), 0.4, 0.7, facing=(1.0, 0.0))
+    basin = item("f2", "sink", WASHBASIN, (2.0, 3.6), 0.6, 0.45)
+    building = two_rooms([door("door_2", 1.5)], furniture=[toilet, basin])
+    building.rooms[0].name = "Kitchen"
+    (finding,) = [f for f in guardrails.analyze(building).findings if f.kind == "misplaced_furniture"]
+    assert finding.target_ids == ["f1"] and finding.default == "keep"
+
+
+def test_the_ai_sees_which_sink_is_a_washbasin():
+    basin, sink = (item(f"f{n}", "sink", m, (2.0 * n, 3.6), 0.6, 0.5) for n, m in ((1, WASHBASIN), (3, KITCHEN_SINK)))
+    listed = _model_inventory(two_rooms(furniture=[basin, sink]))["furniture"]
+    assert [f["category"] for f in listed] == ["washbasin", "sink"]
+
+
+def test_a_piece_changed_to_a_sink_goes_with_its_room():
+    toilet = item("f1", "toilet", "toilet_by_quaternius.glb", (0.5, 1.0), 0.4, 0.7, facing=(1.0, 0.0))
+    cupboard = item("f2", "cabinet", "sideboard_by_kenney.glb", (2.0, 3.6), 1.2, 0.5)
+    command = {"operation": "set_furniture_category", "targetId": "f2", "parameters": {"category": "sink"}}
+    for furniture, model in (([toilet, cupboard], WASHBASIN), ([cupboard], KITCHEN_SINK)):
+        changed = apply_edit(two_rooms(furniture=furniture), AnyCommandAdapter.validate_python(command)).building
+        assert next(f.model for f in changed.furniture if f.id == "f2") == model
 
 
 def test_open_plan_kitchens_and_studios_are_fine():
@@ -624,8 +677,9 @@ def test_a_room_missing_its_whole_outer_wall_gets_a_wider_window_by_default():
     assert not [f for f in guardrails.analyze(closed).findings if f.kind == "missing_wall"]
 
 
-def test_a_terrace_stays_open_by_default():
-    (finding,) = [f for f in guardrails.analyze(three_sided_room("Terraza")).findings if f.kind == "missing_wall"]
+@pytest.mark.parametrize("name", ["Terraza", "Balcone", "Balkon", "Varanda", "Cour", "Jardí", "阳台"])
+def test_a_terrace_stays_open_by_default(name):
+    (finding,) = [f for f in guardrails.analyze(three_sided_room(name)).findings if f.kind == "missing_wall"]
     assert finding.default == "keep"
 
 
@@ -635,6 +689,7 @@ def test_the_drawing_and_the_model_are_rendered_for_the_visual_review(settings):
 
     dxf = build_demo_dxf()
     result = parse_dxf(dxf, ParseOptions(), settings)
+    result.building.rooms[0].name = r"LOT $\1$"  # between two "$" stood a formula, and this isn't one
     drawing, model = render_pair(dxf, result.building, result.stats["unitFactor"], tuple(result.stats["planOrigin"]))
     assert drawing.startswith(b"\x89PNG") and model.startswith(b"\x89PNG")
     assert len(drawing) > 5_000 and len(model) > 5_000  # not blank

@@ -5,7 +5,7 @@ import math
 import pytest
 
 from app.schemas.building import Building, FurnitureItem, Opening, Wall
-from app.services.babylon_scene import FRONT_ANGLE, build_scene
+from app.services.babylon_scene import FRONT_ANGLE, build_scene, wall_spans
 from app.services.furniture_catalog import CATALOG
 
 FT = 0.3048
@@ -215,6 +215,42 @@ def test_jogged_continuation_is_bridged():
     b = Wall(id="b", start=(3.43, 0.19), end=(6, 0.19), thickness=0.22, height=3)
     scene = build_scene(Building(ceiling_height=3, walls=[a, b]))
     assert _wall_extent(scene, "a")[1] == pytest.approx(3.43, abs=1e-3)
+
+
+def _turning(*angles, thickness=0.3, length=2.0):
+    """Walls one after another, each turned to the left of the one before by the next angle."""
+    walls, point, heading = [], (0.0, 0.0), 0.0
+    for k, angle in enumerate([0, *angles]):
+        heading += math.radians(angle)
+        end = (point[0] + length * math.cos(heading), point[1] + length * math.sin(heading))
+        walls.append(Wall(id=f"w{k}", start=point, end=end, thickness=thickness, height=3))
+        point = end
+    return walls
+
+
+@pytest.mark.parametrize("angle", [5, 10, 15, 22.5, 30, 45, 60, 80, 90])
+def test_walls_that_meet_at_an_angle_go_on_as_far_as_their_outer_faces_meet(angle):
+    """A bay window's walls stuck out at their corners, as far as those of a right angle go on, and more."""
+    for start, end in wall_spans(_turning(angle, -angle, -angle))[1:3]:
+        beyond = 0.15 * math.tan(math.radians(angle) / 2)
+        assert -start == pytest.approx(beyond, abs=0.005) and end - 2 == pytest.approx(beyond, abs=0.005)
+
+
+def test_short_pieces_of_a_round_wall_close_without_sticking_out():
+    """Their neighbors but one are close, too, and nearly straight ahead."""
+    walls = _turning(*[20] * 17, thickness=0.4, length=0.35)
+    for start, end in wall_spans(walls)[1:-1]:
+        assert -start == pytest.approx(0.2 * math.tan(math.radians(10)), abs=0.01)
+        assert end - 0.35 == pytest.approx(0.2 * math.tan(math.radians(10)), abs=0.01)
+
+
+def test_a_thin_wall_ending_at_a_slant_reaches_through_a_thick_one_no_further_than_its_face():
+    """The end of a wall across a bay: at the corner of the thick wall, half of it would stand outside."""
+    thick = Wall(id="thick", start=(0, 0), end=(4, 0), thickness=0.4, height=3)
+    slanted = Wall(id="slanted", start=(6, 2), end=(4, 0), thickness=0.1, height=3)
+    _, end = wall_spans([thick, slanted])[1]
+    beyond = slanted.end[1] - (end - slanted.length) * math.sin(math.pi / 4)  # how low the end's middle comes
+    assert -0.2 <= beyond - 0.05 * math.cos(math.pi / 4) + 1e-6
 
 
 def _placed_box(model, spec):

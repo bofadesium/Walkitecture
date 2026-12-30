@@ -918,12 +918,17 @@ async function modes() {
     await lost.page.setRequestInterception(true);
     lost.page.on("request", (request) => (gone && request.url().includes("CreativePage") ? request.abort() : request.continue()));
     await (await lost.page.waitForSelector('[data-mode="creative"] .mode-go')).click();
-    await waitFor(lost.page, ".loading", "This page didn't load.", "modes: a page without its files");
-    await lost.shot("modes-lost");
+    await waitFor(lost.page, ".loading", "Trying again", "modes: a page without its files");
     await lost.page.goBack();
     await lost.page.waitForSelector(".mode-walker", { timeout: 15000 });
+    await lost.page.evaluate(() => (window.stayed = true));
+    await sleep(2500);
+    check(await lost.page.evaluate(() => window.stayed), "modes: a page that isn't there any more was loaded again");
+    // As after several times in a row, when it's up to the visitor.
+    await lost.page.evaluate(() => sessionStorage.setItem("walkitecture.loaded-again", JSON.stringify({ times: 5, at: Date.now() })));
     await lost.page.goForward();
     await waitFor(lost.page, ".loading", "This page didn't load.", "modes: back at the page without its files");
+    await lost.shot("modes-lost");
     gone = false;
     await press(lost.page, "Load it again");
     await waitFor(lost.page, "#starts-title", "What do you want to build on?", "modes: loaded again");
@@ -954,11 +959,19 @@ const enterVr = async (page) => {
 };
 /** Pushes the left stick forward, or lets go of it. */
 const pushStick = (page, on) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), on ? -1 : 0);
-/** Walks with the left stick for a moment, which also puts the card with the controls away. */
-const walkInVr = async (page, seconds) => {
+/** Walks with the left stick, which also puts the card with the controls away: for some seconds, or until `meters` are behind
+ * one. A slow computer draws few pictures a second, and one only walks a little with each. */
+const walkInVr = async (page, seconds, meters = Infinity) => {
+  const head = () => page.evaluate(() => window.__viewer.xr.camera.position.asArray());
+  const before = await head();
   await pushStick(page, true);
-  await sleep(seconds * 1000);
+  let walked = 0;
+  for (const end = Date.now() + seconds * 1000; walked < meters && Date.now() < end; await sleep(100)) {
+    const now = await head();
+    walked = Math.hypot(now[0] - before[0], now[2] - before[2]);
+  }
   await pushStick(page, false);
+  return walked;
 };
 
 async function storyInHeadset() {
@@ -1124,26 +1137,21 @@ async function othersInHeadset() {
   ]) {
     log(`headset: entered from ${name}`);
     const { page, shot, close } = await open(path, WORN);
-    const head = () => page.evaluate(() => window.__viewer.xr.camera.position.asArray());
     try {
       await loaded(page);
       await page.waitForSelector(ready, { timeout: 45000 });
       await sleep(2000);
       await enterVr(page);
       await sleep(1500);
-      const before = await head();
-      check(before[1] > 1.3 && before[1] < 1.9, `headset, entered from ${name}: the head is at ${before[1]} m`);
-      // Until they are half a meter on: four views at once can leave each only a frame a second. How fast they walk is tested in xr.mjs.
-      await pushStick(page, true);
-      const walked = ([x, , z]) => Math.hypot(window.__viewer.xr.camera.position.x - x, window.__viewer.xr.camera.position.z - z) > 0.5;
-      await page.waitForFunction(walked, { timeout: 10000 }, before).catch(async () => problems.push(`headset, entered from ${name}: the stick doesn't walk (${before} to ${await head()})`));
-      await sleep(500);
-      await pushStick(page, false);
+      const height = await page.evaluate(() => window.__viewer.xr.camera.position.y);
+      check(height > 1.3 && height < 1.9, `headset, entered from ${name}: the head is at ${height} m`);
+      const walked = await walkInVr(page, 12, 0.5);
+      check(walked >= 0.5, `headset, entered from ${name}: the stick doesn't walk (${walked} m)`);
       await shot(picture);
       if (path.includes("creative")) {
         const ahead = await doorAhead(page);
         await page.evaluate(([x, z]) => Object.assign(window.__viewer.xr.camera.position, { x, z }), ahead.before);
-        await lookAt(page, [ahead.beyond[0], before[1], ahead.beyond[1]]);
+        await lookAt(page, [ahead.beyond[0], height, ahead.beyond[1]]);
         await goesThrough(page, ahead, (on) => pushStick(page, on), "headset");
       }
       await page.evaluate(() => window.__viewer.xr.exit());

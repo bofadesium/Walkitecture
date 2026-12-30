@@ -270,7 +270,8 @@ async def identify_furniture(result: ParseResult, settings: Settings) -> None:
     if not identified:
         return
     start = len(result.building.furniture) + 1
-    added = place_furniture(identified, result.building.walls, result.warnings, start_index=start)
+    building = result.building
+    added = place_furniture(identified, building.walls, result.warnings, start, building.furniture, building.rooms)
     result.building.furniture.extend(added)
     result.stats["furnitureCount"] = len(result.building.furniture)
     result.stats["llmFurniture"] = [f.source_block for f in added]

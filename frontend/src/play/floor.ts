@@ -99,7 +99,7 @@ export class Floor implements PlanLines {
     this.rooms.forEach((room, i) => {
       const outline = outlines.get(room.id);
       const start = grid.floorNear(room.label, outline);
-      if (start === null || grid.fill(start) === null) return; // not closed in: see `roomAt`
+      if (start === null || !grid.space(start)) return; // not closed in: see `roomAt`
       for (const cell of outline ? (grid.fill(start, outline) ?? []) : [start]) {
         if (owner[cell]) continue;
         owner[cell] = i + 1;

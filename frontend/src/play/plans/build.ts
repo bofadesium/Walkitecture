@@ -168,8 +168,12 @@ function span(wall: Wall, walls: Wall[]): [number, number] {
 
 /** How far a wall's end goes on along `outward` to join the wall it meets: see `_end_extension` on the server. */
 function reach(point: Point, outward: Point, wall: Wall, walls: Wall[]): number {
-  let best: { beside: boolean; ahead: number; extension: number } | null = null;
-  const better = (beside: boolean, ahead: number) => !best || Number(beside) < Number(best.beside) || (beside === best.beside && ahead < best.ahead);
+  let best: [beside: number, millimeters: number, extension: number] | null = null;
+  const take = (beside: boolean, ahead: number, extension: number) => {
+    const joint: [number, number, number] = [Number(beside), Math.round(Math.abs(ahead) * 1000), extension];
+    const k = joint.findIndex((value, i) => value !== best?.[i]);
+    if (!best || (k >= 0 && joint[k] < best[k])) best = joint;
+  };
   for (const other of walls) {
     const length = lengthOfWall(other);
     if (other === wall || length <= 0) continue;
@@ -182,7 +186,7 @@ function reach(point: Point, outward: Point, wall: Wall, walls: Wall[]): number 
       if (Math.abs(dot(sub(point, start), normal)) > (wall.thickness + other.thickness) / 2 + 0.01) continue;
       for (const q of [start, end]) {
         const ahead = dot(sub(q, point), outward);
-        if (ahead >= 0 && ahead <= JOINT && better(false, ahead)) best = { beside: false, ahead, extension: ahead };
+        if (ahead >= -0.01 && ahead <= JOINT) take(false, ahead, ahead + (Math.min(half, wall.thickness / 2) * Math.abs(cos)) / 2);
       }
       continue;
     }
@@ -192,8 +196,10 @@ function reach(point: Point, outward: Point, wall: Wall, walls: Wall[]): number 
     if (at < -JOINT || at > length + JOINT) continue;
     const margin = wall.thickness / 2 + 0.05;
     const corner = at < margin || at > length - margin;
-    const beside = at < 0 || at > length;
-    if (better(beside, ahead)) best = { beside, ahead, extension: ahead + (corner ? half / Math.abs(cos) : 0) };
+    const straightOn = Math.max(0, dot(outward, direction) * (at < length / 2 ? 1 : -1));
+    const beside = at < -0.01 || at > length + 0.01;
+    const over = corner ? Math.max(0, half - (straightOn * wall.thickness) / 2) / Math.abs(cos) : 0;
+    take(beside, ahead, ahead + over);
   }
-  return Math.max(0, best?.extension ?? 0);
+  return Math.max(0, best?.[2] ?? 0);
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Slider from "../../Slider";
 import type { Look } from "../../viewer/engine";
 import Fields from "../../viewer/Materials";
 import { formatLength, type Units } from "../../viewer/units";
@@ -36,7 +37,7 @@ function RoomHeight({ from, units, onChange }: { from: number; units: Units; onC
   return (
     <label className="setting">
       Room height <output>{formatLength(height, units)}</output>
-      <input type="range" {...HEIGHT} value={height} onChange={(event) => setHeight(Number(event.target.value))} onPointerUp={done} onKeyUp={done} />
+      <Slider {...HEIGHT} value={height} onChange={setHeight} onDone={done} />
     </label>
   );
 }

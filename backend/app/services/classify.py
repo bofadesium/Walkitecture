@@ -2,7 +2,7 @@
 
 Signals, strongest first:
 1. INSERT block names (multilingual keywords: door/puerta, window/ventana, bed/cama, ...).
-2. Layer names (configurable glob patterns; English AIA-style and Spanish defaults).
+2. Layer names (configurable glob patterns; the defaults know the usual names in seven languages).
 3. Geometry: on mixed "openings" layers (e.g. CARPINTERIA), a block that contains an ARC (a door
    swing) is a door, otherwise a window.
 """
@@ -17,9 +17,13 @@ from ezdxf.entities import DXFGraphic
 
 from app.services.furniture_catalog import FALSE_FRIENDS, category_for
 
-# A door/window name wins over these: "PUERTA COCINA" is the kitchen's door, not a kitchen unit. Other furniture
-# words still win ("wardrobe door" is part of a wardrobe).
-ROOM_WORD_CATEGORIES = (None, "kitchen")
+# Rooms that a door or window is named after: "PUERTA COCINA" and "WC DOOR" are doors, not a kitchen unit and a toilet.
+# Other furniture words still win ("wardrobe door" is part of a wardrobe).
+ROOM_WORDS = re.compile(
+    r"(?<![a-z])(?:(?:kitchen|cocina|cucina|cuisine|cozinha|cuina|w\W?c|toilets?|closet|placard|bath)(?![a-z])"
+    r"|(?:k(?:ü|ue?)chen|toiletten)(?=t(?:ü|ue)r|fenster))",
+    re.IGNORECASE,
+)
 # A cryptic "door-like" name with an arc is not a door on a sanitary/fixture layer: "pd" on SANITARIOS is a
 # round shower tray (its curved front is the arc). Clear names ("PUERTA ...") still win anywhere.
 FIXTURE_LAYER = re.compile(r"sanit|plumb|fontaner|ducha|shower|aparato|fixture", re.IGNORECASE)
@@ -28,7 +32,16 @@ FIXTURE_LAYER = re.compile(r"sanit|plumb|fontaner|ducha|shower|aparato|fixture",
 # drawing that Revit exports, A-DOOR-IDEN holds the doors' numbers in their circles and A-WALL-PATT the hatching.
 ANNOTATION_WORDS = frozenset(
     "IDEN TAG TAGS LABEL LABELS NUM NUMB NUMBER NUMBERS TEXT TEXTS TXT NOTE NOTES ANNO DIM DIMS DIMENSION "
-    "DIMENSIONS PATT PATTERN HATCH SCHEDULE TEXTO TEXTOS NOTA NOTAS COTA COTAS SOMBREADO ETIQUETA ETIQUETAS".split()
+    "DIMENSIONS PATT PATTERN HATCH SCHEDULE TEXTO TEXTOS NOTA NOTAS COTA COTAS SOMBREADO ETIQUETA ETIQUETAS "
+    "QUOTE QUOTATURE TESTO TESTI TRATTEGGIO TRATTEGGI RETINI COTES COTATION COTATIONS TEXTE TEXTES HACHURE HACHURES "
+    "BEMASSUNG BEMASSUNGEN BESCHRIFTUNG SCHRAFFUR SCHRAFFUREN COTAGEM HACHURA HACHURAS".split()
+)
+# Layers for the pieces of wall above a doorway: "MURO-PROY", "A-WALL-HEAD", "MURI PROIEZIONE", "WALLS ABOVE". Not
+# "MUROS PROYECTO", the walls that are to be built.
+LINTEL_LAYER = re.compile(
+    r"(?<![a-z])(?:pro[yj](?:ecci[oó]n(?:es)?|ections?|e[çc](?:[ãa]o|[õo]es))?|proiezion[ei]|over\W?head|ovhd|above|head"
+    r"|headers?|lintels?|dintel(?:es)?|linteau[xs]?|architrav[ei]|st(?:u|ü|ue)rze?|vergas?|llindes?)(?![a-z])",
+    re.IGNORECASE,
 )
 # "PLAN$0$A-WALL", "PLAN|A-WALL": the name of the drawing that a layer or block came in with goes before its own.
 XREF_PREFIX = re.compile(r"^.*(?:\||\$\d+\$)")
@@ -40,13 +53,20 @@ TAG_BLOCK = re.compile(
     re.IGNORECASE,
 )
 
-DOOR_BLOCK = re.compile(r"door|puerta|porte|\btür", re.IGNORECASE)
-# Cryptic abbreviations (P40, PC40, pp, pndo, NPBAÑO) only count as doors if the block has a swing arc.
-WEAK_DOOR_BLOCK = re.compile(r"^p\d|^pc\d|^pp?\d*$|^pndo|^np|^pd$", re.IGNORECASE)
-WINDOW_BLOCK = re.compile(r"window|ventana|fenster|fenetre|glaz|^v\d|^vent", re.IGNORECASE)
+# In French, a "porte" is a door, but a "porte-serviettes" a towel rail and a "portemanteau" a coat rack.
+DOOR_BLOCK = re.compile(
+    r"door|puerta|porte(?![\W_]*(?:serviette|manteau|papier|savon|parapluie))|t(?:ü|ue)r(?!z)", re.IGNORECASE
+)
+# Cryptic abbreviations (P40, PC40, pp, pndo, NPBAÑO, D900) only count as doors if the block has a swing arc. So does
+# "porta", which is a door in Italian, Portuguese and Catalan, but a holder in "porta rollos" (toilet paper).
+WEAK_DOOR_BLOCK = re.compile(
+    r"^p\d|^pc\d|^pp?\d*$|^pndo|^np|^pd$|^dr?[\W_]?\d{2,4}(?!\d)|(?<![a-z])portas?(?![a-z])", re.IGNORECASE
+)
+WINDOW_BLOCK = re.compile(r"window|ventana|fenster|fen[eê]tre|finestr|janela|glaz|^v\d|^vent", re.IGNORECASE)
 TEXT_TYPES = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF"}
 ANNOTATION_TYPES = TEXT_TYPES | {"DIMENSION", "LEADER", "MULTILEADER", "TOLERANCE"}
 LINEAR_TYPES = {"LINE", "LWPOLYLINE", "POLYLINE"}
+WALL_TYPES = LINEAR_TYPES | {"ARC", "CIRCLE"}  # what a wall is drawn with: those two are the faces of round ones
 
 CATEGORIES = ("wall", "window", "door", "room", "room_label", "furniture", "annotation", "hatch", "other")
 
@@ -130,7 +150,7 @@ class DrawingClassifier:
 
         if dxftype == "INSERT":
             return self._classify_insert(entity, layer, layer_kind)
-        if layer_kind == "wall" and dxftype in LINEAR_TYPES:
+        if layer_kind == "wall" and dxftype in WALL_TYPES:
             return Classification("wall", f"line on wall layer {layer!r}")
         if layer_kind in ("window", "door") and dxftype not in ANNOTATION_TYPES:
             return Classification(layer_kind, f"{dxftype} on {layer_kind} layer {layer!r}")
@@ -162,9 +182,10 @@ class DrawingClassifier:
             return Classification("annotation", f"block {name!r} is a tag", explode=False)
         if layer_kind in ("window", "door"):
             return Classification(layer_kind, f"block {name!r} on {layer_kind} layer {layer!r}")
-        if WINDOW_BLOCK.search(plain) and category_for(plain) in ROOM_WORD_CATEGORIES:
+        without_room = ROOM_WORDS.sub(" ", plain)
+        if WINDOW_BLOCK.search(plain) and not category_for(without_room):
             return Classification("window", f"block name {name!r} looks like a window")
-        if DOOR_BLOCK.search(plain) and category_for(plain) in ROOM_WORD_CATEGORIES:
+        if DOOR_BLOCK.search(plain) and not category_for(without_room):
             return Classification("door", f"block name {name!r} looks like a door")
         if WEAK_DOOR_BLOCK.search(plain) and not FIXTURE_LAYER.search(layer) and self._block_has_arc(name):
             return Classification("door", f"block {name!r} has a door-like name and a swing arc")

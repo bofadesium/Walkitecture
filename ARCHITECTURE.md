@@ -34,7 +34,7 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D12 | Upload latency | **Background job** (`services/jobs.py`): the upload returns `status=processing` at once, the plan page shows the pipeline stage, and the job ends in `parsed` or `failed` (Retry: `POST /plans/{id}/process`). No DB transaction stays open during LLM calls; CPU-heavy steps run in worker processes | With three LLM calls at high reasoning effort a fresh drawing takes 1–4 minutes | Holding the upload request open for minutes; a separate queue service (overkill for one container) |
 | D13 | The map's end | The scene spec closes the world: open **ground** to `MAP_MARGIN` (6 m) around the building, four solid **boundary** walls and a **sky** lid on top. The viewer keeps them invisible (the ground and walls still stop the walker) and, in first person, shows the plan on a fenced lot, on a suburban street or in the countryside (`viewer/surroundings.ts` and `viewer/outdoors/`, picked under **Surroundings**). The fence stands exactly on the map's end. All of it is 3D, with real blades of grass near the walker; only the sky and the horizon are a photo. A plan has no property lines, so the lot is an assumption: the open ground around the building, with the street on the side of the widest outside door. The viewer also respawns a walker who falls or leaves the map | Walking out of a door must never mean falling out of the world or seeing a void | Infinite ground plane (still a void at the horizon); skybox only (no collision); a landscape photo on the boundary walls with a sky box (the first version: up close it looked like a painted wall); a 360° photo projected onto the ground (the second: sharp, but the grass stayed a flat picture) |
 | D14 | Finishes and the roof | The scene spec stays plain boxes with one floor and one ceiling rectangle; how the building looks is the viewer's choice, remembered in the browser (`viewer/finishes.ts`). The viewer works out the real outline (`viewer/footprint.ts`: every cell that can't be reached from outside, closing gaps up to 4 m if it has to) and gives it a floor, a ceiling and a roof (`viewer/roof.ts`: gables over the largest rectangles, each wing running into the roof before it). Dividers (`viewer/dividers.ts`) go between rooms in one space: along drawn outlines, else on the shortest cut between the two names, which is a guess. None of it is solid; the spec's boxes still stop the walker | Drawings carry no materials, roof or, mostly, room outlines, and edits must keep working without the server knowing about looks | Finishes stored per plan (needs a database change; can be added later); a hip roof over the bounding rectangle (covers the notch of an L) |
-| D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on the contract fixtures and on plans drawn in code, without an account or the backend. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
+| D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on plans of their own, without an account or the backend. Three of those were read from the sample drawings once (`play/plans/samples/`) and don't change when the server reads drawings better, because the jobs are about them; the others are drawn in code. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
 | D16 | Reading uploaded files | `dwg2dxf`, OpenCV and PDFium run in a **sandbox** (`services/sandbox.py`): one short-lived process per file that starts without the server's environment, locks itself with Linux's **Landlock** (reads only system libraries and its temp folder, no view of other processes and, from Linux 6.7, no TCP) and has limits on memory, CPU time and file size. Results come back as plain files, checked before use | They are C and C++ code reading files from strangers, next to the OpenAI key and the database password. A picture of 1.6 MB could also fill the server's memory. This needs no extra container or rights; without Landlock (Linux before 5.13, Docker before late 2022) the empty environment, the hidden server process and the limits remain | A second container without network or secrets: stronger, since not even the kernel's process list is shared, but another service to deploy and a protocol to keep; the next step if this grows beyond a demo. The parse workers alone: they inherit the secrets, and answer with pickles, which can run code in the server |
 | D17 | The career: money, levels and lives | One set of rules over story and creative mode (`play/career/career.ts`, pure functions): a plan starts with 100 points, corrections cost points, and the level says how many must be left (easy 60, medium 75, hard 90) and how many lives there are (5, 4, 3). A plan that passes pays once, one that doesn't costs a life. What it pays is a month of a real starting salary (`pay.ts`: U.S. Bureau of Labor Statistics, May 2025, 10th percentile, each with its source). In creative mode three clients (`play/creative/clients.ts`, data like story mode's jobs) hand over a wish list; `survey.ts` measures the drawn plan (rooms, doors, windows, ways, what stands where) and `check.ts` compares the two. The same input always gives the same points, and every point lost has a sentence that says why. Kept in localStorage, next to the plans | Points need something to be measured against: a list of wishes is that, and a player can read it before drawing. Fixed rules can be tested: `npm test` draws a plan with 100 points for every client | An AI as the judge (costs money, needs the backend, and two tries at one plan could get two scores); points for the plans people draw for themselves (nobody asked for anything there); accounts and a leaderboard on the server (needs a database change, and scores from a browser can't be trusted) |
 | D18 | The plan seen from above | It looks like a floor plan on paper. Every door shows its open leaf and the quarter circle it swings through (`viewer/swings.ts`), and the rooms' names are ordinary text on the page, laid on the free floor of their room (`viewer/nameSpots.ts`: the picture in squares of a few pixels, and the spot that covers the least, away from the floor in front of doors). They are in English like the page (`viewer/roomWords.ts`), and a name the drawing wrote beside its room goes into it (`roomLabels` in `viewer/roomSizes.ts`). In creative mode a click on a door takes the next of its four ways to open (`play/plans/doors.ts`). A way in which something is hit is drawn in red and named, not refused. The model on the table in a headset shows the doors too, and its walls are cut at 1.1 m (`viewer/cut.ts`) | People read a plan by its doors, and testers looked for a way to turn them. Names on boxes covered the furniture. Whoever turns a door in the wrong direction first wants to see why it doesn't work there | Names hanging in the 3D scene, as while walking (blurred, and in the way); choosing the way on a menu (it names what one could point at); full walls on the model (from the side, they hide everything) |
@@ -99,13 +99,15 @@ synchronously with explicit parse options and without the AI steps; the demo pla
 | --- | --- | --- |
 | 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` in the sandbox (D16); DXF cached in `plans.dxf_file` |
 | 2 Describe | `services/drawing_reader.py` (+ `classify.py`, `layers.py`) | **Descriptive drawing JSON** in `plans.drawing`: DXF version, units, extents, summary by category, layers (types + categories), blocks (insert count, category, entity types), and every model-space entity with raw geometry (drawing units), `category`, and the `reason` it was chosen |
-| 3 Build | `services/dxf_parser.py` (+ `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
+| 3 Build | `services/dxf_parser.py` (+ `round_walls.py`, `room_labels.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
 | 4 Scene | `services/babylon_scene.py` | **Babylon scene spec** in `plans.scene`, regenerated after every edit |
 
-Classification signals, strongest first (`classify.py`): block names in English and Spanish
-(`door/puerta`, `window/ventana`, `bed/cama`, …; cryptic names count as doors only if the block contains a swing arc);
-layer-name globs from settings (`WALL*`, `A-WALL*`, `MURO*`, `CARPINTERIA*`, `SUPERFICIE*`, `MUEBLE*`, …);
-geometry (on mixed opening layers, a block with an arc is a door). Categories:
+Classification signals, strongest first (`classify.py`): block names in English, Spanish, Italian, French, German,
+Portuguese and Catalan (`door/puerta/porte/tür`, `window/ventana/fenster`, `bed/cama/letto`, …; cryptic names count as
+doors only if the block contains a swing arc); layer-name globs from settings in the same languages (`WALL*`, `*-WALL*`,
+`MUR*`, `*WAND*`, `CARPINTERIA*`, `SUPERFICIE*`, `MUEBLE*`, …; the lists are in `config.py`); geometry (on mixed opening
+layers, a block with an arc is a door). What rooms are called is in `room_names.py`, for the parser and the guardrails.
+Categories:
 `wall | window | door | room | room_label | furniture | annotation | hatch | other`.
 
 Drawings from American offices, and everything that Revit exports, number their doors, windows and walls: a circle or
@@ -173,16 +175,32 @@ AI can choose, never invent geometry.
 | Furniture outside the building | Farther than 0.3 m outside the convex outline of the walls | **remove** (> 1.5 m from any wall: legend/library symbols), **keep** (closer: terrace) |
 | No holes in the facade | A wall end in mid-air whose line reaches another wall (or a collinear piece) within 0.6–4 m, with the building's outline on one side only | **entrance** (wall + 0.9 m door), glazing, plain wall, keep open |
 | No room misses a whole outer wall (open to the street) unless it is a balcony, terrace, veranda or yard | Two free wall ends 1–12 m apart whose connecting line runs along the building's outline and crosses no wall | **window** (a wall with a window 1.3x the building's typical window), door, plain wall, keep (**default** when the room is named balcony/terrace/patio…) |
-| Furniture from contradictory contexts never shares a room | A free area (after the default seals) holding bathroom fixtures (toilet, shower, bathtub) and a kitchen unit/stove, kitchen sink, fridge, or living/sleeping furniture (washbasins are not modelled; kitchen + bed or sofa is fine) | remove the non-bathroom group or the bathroom group (**default** by the room's name, else the smaller group), keep (a wall between two rooms is missing) |
-| Furniture belongs in its labelled room (upload only; manual edits may place anything) | Room type from the labels in a free area (bathroom, kitchen, bedroom, living/dining, office, studio; English and Spanish; several types = open plan, a category is out of place only when every type forbids it): bath fixtures only in bathrooms; beds, nightstands, dressers not in kitchens; kitchen units, sinks, fridges not in bedrooms or bathrooms; beds not in living rooms or offices. Unlabelled rooms, halls, storage and terraces are not judged; items already in an incompatible-furniture finding are skipped | **remove** (when something else in the room fits its label), **keep** (when nothing does: the label most likely names a neighbouring room) |
+| Furniture from contradictory contexts never shares a room | A free area (after the default seals) holding bathroom fixtures (toilet, shower, bathtub) and a kitchen unit/stove, kitchen sink, fridge, or living/sleeping furniture (a washbasin is fine, and so is a kitchen + bed or sofa) | remove the non-bathroom group or the bathroom group (**default** by the room's name, else the smaller group), keep (a wall between two rooms is missing) |
+| Furniture belongs in its labelled room (upload only; manual edits may place anything) | Room type from the labels in a free area (bathroom, kitchen, bedroom, living/dining, office, studio, in seven languages; several types = open plan, a category is out of place only when every type forbids it): bath fixtures only in bathrooms; beds, nightstands, dressers not in kitchens; kitchen units, sinks, fridges not in bedrooms or bathrooms; beds not in living rooms or offices. Unlabelled rooms, halls, storage and terraces are not judged; items already in an incompatible-furniture finding are skipped | **remove** (when something else in the room fits its label), **keep** (when nothing does: the label most likely names a neighbouring room) |
 | Hallways and passages are wide enough to walk (0.9 m) | The walking-path raster with furniture ignored: the only way between two doors of a room passes closer than 0.45 m to walls (but leaves the 0.6 m walker through); the narrowest pair of parallel walls flanking it | **widen** (`shift_wall`, guardrails only: the wall moves out by the shortfall, ≤ 0.6 m, and the walls meeting it at right angles stretch; into the bigger room behind it by default, outdoors last), widen the other wall, keep |
 | A bathroom has doors or none, never a door plus a door-free connection (bathrooms only: other rooms may be open to each other) | Bathrooms found by their fixtures (toilet, shower, bathtub; labels are often printed beside the room); another room's label in the same free area; the hole whose closing separates them | **wall** (when the bathroom has a door), door, keep (only offered when it has no door) |
 
 The parser feeds these checks better geometry first: a window or door filling the gap between a wall's end and
 the next wall extends that wall; doors hang on the wall line through their swing arc's hinge and closed end (a
-door block's square outline touches two walls); double-line pairs shorter than 0.3 m rank after long pairs and
-count only when they cover most of both lines (tile grids drawn on the wall layer used to eat partitions); a
-cryptic door-like name with an arc is not a door on a sanitary layer (shower trays).
+door block's square outline touches two walls), also when the block is mirrored or stretched, and on the wall whose
+lines have a gap there; a door that fills a hallway or closet from side to side gets a thin wall of its own; two lines
+on a layer for the wall above openings ("MURO-PROY", "A-WALL-HEAD") with no door between them are a doorway without
+one; double-line pairs shorter than 0.3 m rank after long pairs and count only when they cover most of both lines
+(tile grids drawn on the wall layer used to eat partitions); what is left of a wall beside an opening (a *stub*,
+shorter than the wall is thick) counts when it goes on from a longer piece on the same line; the lines across a wall's
+ends are no faces; an open leaf drawn as loose lines beside its arc is no door of its own; a cryptic door-like name
+with an arc is not a door on a sanitary layer (shower trays).
+
+Round walls (`round_walls.py`): the building model has only straight walls, so two arcs around (nearly) one center, a
+wall's thickness apart, become a row of straight pieces that stay within 2 cm of the arc. A door in it hangs in one
+piece, and a window is cut into one window per piece. Arcs without a partner are no walls (door swings, columns),
+except where walls are drawn as single lines: there, only an arc around the end of a line is a door's swing.
+
+Rooms' names (`room_labels.py`): a text belongs to the room that its middle is in, and only when that is in a wall, to
+the one where it starts. How wide a text is, is a guess from its letters. Texts of one height and layer that are closely
+under each other, with no wall between them, are lines of one name when they name a room together and the lower one is a
+part of that ("LIVING" / "ROOM", not "KITCHEN" / "TILE FLOOR"). More than three are a list. In a mirrored block, some
+entities are seen from their back, so their points and angles go through `ocs().to_wcs()`.
 
 ### 4.5 Visual review — implemented (`services/plan_images.py`)
 
@@ -240,7 +258,7 @@ coordinates `(x, y)`.
 | --- | --- |
 | `offset` | Distance along the wall from `start` to the opening's left edge |
 | Heights (settings) | wall = ceiling = `10 ft`; door sill 0, height `7 ft`; window sill `2.5 ft`, height `4 ft` (top at 6.5 ft) |
-| Furniture `category` | `bed`, `chair`, `sofa`, `desk`, `table`, `closet`, `toilet`, `bathtub`, `shower`, `sink` (kitchen sink counter), `kitchen` (counter/cabinet unit), `fridge`, `cabinet` (low or filing), `dresser`, `nightstand`, `bookshelf` (`schemas/parse.py FURNITURE_CATEGORIES`) |
+| Furniture `category` | `bed`, `chair`, `sofa`, `desk`, `table`, `closet`, `toilet`, `bathtub`, `shower`, `sink` (a kitchen's or a washbasin: its `model` says which, `kind_of`), `kitchen` (counter/cabinet unit), `fridge`, `cabinet` (low or filing), `dresser`, `nightstand`, `bookshelf` (`schemas/parse.py FURNITURE_CATEGORIES`) |
 | Furniture `model` | GLB file name from the catalog (`furniture_catalog.py`) |
 | Furniture `matchedBy` | `block_name`, `layer`, `size`, `llm`, `manual` |
 | Furniture `facing` | Unit vector (plan coordinates) the model's front points to |
@@ -260,7 +278,7 @@ meters, **y up; plan x → x, plan y → z**.
 | --- | --- |
 | `meshes[]` | Boxes `{id, kind, wallId, openingId, position (center), size [along wall, height, thickness], rotationY}`; `kind ∈ wall, header, sill, glass, floor, ceiling, ground, boundary, sky` |
 | Map end (D13) | `ground` box to `mapBounds` (+ under the walls), four `boundary` walls (10 m, solid), one `sky` box on top. The viewer keeps them invisible and draws a fenced lot and a neighborhood in their place |
-| Walls | One height (10 ft). Split into `wall` boxes around openings; connected ends extended by half a thickness so corners close |
+| Walls | One height (10 ft). Split into `wall` boxes around openings; connected ends are extended to where the outer faces meet, so corners close at any angle (`_end_extension`, and `reach` in the browser's copy) |
 | Doors | Open from 0 to 7 ft; a `header` box of the wall's thickness from 7 ft to the wall top |
 | Windows | Open from 2.5 to 6.5 ft; a `sill` box below, a `header` above, a thin `glass` pane in between |
 | `openings[]` | Opening centers, sizes, and rotation (for picking and highlighting); single doors (≤ 1.2 m) carry a `leaf` |
@@ -300,7 +318,8 @@ frontend/
   src/
     App.tsx                 routes: /login /register /plans /plans/:id /viewer /play /play/story/:job? /play/creative
                             (?for=<client> for paid work) /play/demo/:preset?; RequireAuth
-    LoadAgain.tsx           what shows instead of a page that didn't load, with a button to load it again
+    LoadAgain.tsx           what shows instead of a page that didn't load: it is loaded again, at last by a button
+                            (`window.loadAgain` in index.html, which also asks again for the first script, styles and pictures)
     api/client.ts           fetch wrapper: JWT header, ApiError {status, code, message, problems}, 401 → logout
     api/endpoints.ts        one typed function per route used; api/schema.ts aliases over api/types.ts
     api/types.ts            generated from contracts/openapi.json (`npm run gen:types`)
@@ -360,9 +379,10 @@ frontend/
                             (who wants what, as data), survey.ts (measures a plan), check.ts (compares the two), Wishes,
                             ClientSheet
       demo/                 presets.ts, tour.ts (works out a tour through any plan), turntable.ts (the dollhouse)
-      plans/                build.ts (plan ⇄ scene spec), doors.ts (which way doors open, what they hit, and what stands
-                            in their clear floor), drawn.ts (plans drawn in code), catalogue.ts and symbols.ts (furniture, and how a plan draws it), rooms.ts (names
-                            rooms by what is in them)
+      plans/                build.ts (plan ⇄ scene spec), doors.ts (which way doors open, what they hit, and what stands in their
+                            clear floor), drawn.ts (plans drawn in code), samples/ (plans read from drawings once) and
+                            changed.ts (what creative and demo mode change on them), catalogue.ts and symbols.ts (furniture,
+                            and how a plan draws it), rooms.ts (names rooms by what is in them)
       floor.ts              which room every spot belongs to; PlanMap.tsx draws it, track.ts notes where someone walked
       paths.ts              ways through doors and around furniture, for tours and "Show the way"
 ```
@@ -426,7 +446,10 @@ backend/app/
     sandbox.py            runs those two shut in (D16); sandbox_launcher.py is its Linux side
     drawing_reader.py     DXF → drawing JSON
     classify.py, layers.py  classification rules
+    room_names.py         what rooms are called, in seven languages
     dxf_parser.py         DXF → building model
+    round_walls.py        its round walls
+    room_labels.py        its rooms' names: texts of one or several lines, tags
     furniture_catalog.py, furniture_placement.py, furniture_llm.py, glb_bounds.py
     babylon_scene.py      model → scene spec (walls, openings, furniture, map end)
     doors.py              door leaves: hinge side and swing that clear furniture and each other
@@ -656,7 +679,8 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 | LLM unavailable | rules only; edits use the rule-based interpreter; classify/review return `503 llm_unavailable` |
 | Invalid edit | `422` with `problems[]`; model unchanged |
 | Version conflict | `409`; frontend refetches the scene |
-| Some of a page's scripts don't arrive (busy connection, or the site was updated since) | the page says so and offers to load it again (`LoadAgain.tsx`) |
+| Some of a page's scripts don't arrive (busy connection, or the site was updated since) | the page says so and is loaded again once the server answers, up to five times in a row; after that there is a button (`index.html`, `LoadAgain.tsx`) |
+| A tunnel refuses a page's styles, pictures or 3D models | they are asked for again, later each time (`index.html`, `viewer/load/patience.ts`) |
 
 ## 12. Testing
 

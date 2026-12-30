@@ -13,10 +13,12 @@ const STREET = "street";
 const BESIDE = 0.25; // m from the face of a wall to a spot beside a door or a window
 const IN_FRONT = 0.32; // m from the edge of a piece to someone who stands at it
 
-/** One closed-in space of a plan. */
+/** One closed-in space of a plan, or what is left of a room whose walls have a gap. */
 export interface SurveyedRoom {
   id: string;
   name: string;
+  /** Whether walls, doors and windows go all the way around it. If they don't, it has no floor and nothing stands in it. */
+  closed: boolean;
   /** What stands in it: ids of the catalogue. */
   things: string[];
   /** m² of floor, and its shorter side (m). */
@@ -32,6 +34,8 @@ export interface SurveyedRoom {
 
 export class Survey {
   readonly rooms: SurveyedRoom[];
+  /** What doesn't stand in any closed room: ids of the catalogue. */
+  readonly inTheOpen: string[];
   private readonly floor: Floor;
   private readonly ways: Walkways;
   private readonly furniture: { id: string; item: FurnitureSpec; space: string | null }[];
@@ -41,16 +45,20 @@ export class Survey {
     this.floor = new Floor(scene, rooms);
     this.ways = new Walkways(scene.babylon);
     const { floor, ways } = this;
+    const closed = new Set(floor.spaces.filter((space) => floor.area(space) > 0));
     this.furniture = scene.babylon.furniture.flatMap((item) => {
       const id = pieceOf(item)?.id;
-      return id ? [{ id, item, space: floor.spaceAt(item.footprintCenter[0], item.footprintCenter[2]) }] : [];
+      const space = floor.spaceAt(item.footprintCenter[0], item.footprintCenter[2]);
+      return id ? [{ id, item, space: space && closed.has(space) ? space : null }] : [];
     });
+    this.inTheOpen = this.furniture.filter(({ space }) => !space).map(({ id }) => id);
     const street = doorsteps(floor).map((spot) => ways.toward(spot)).find((way) => way);
     const through = this.passages();
     const heights = new Map(scene.babylon.openings.map(({ id, height }) => [id, height]));
     this.rooms = floor.rooms.map((room) => ({
       id: room.id,
       name: room.name,
+      closed: closed.has(room.id),
       things: this.furniture.filter(({ space }) => space === room.id).map(({ id }) => id),
       area: floor.area(room.id),
       width: room.width ?? 0,

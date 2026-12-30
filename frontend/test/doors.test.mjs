@@ -15,7 +15,10 @@ import { headsFor, inZone, zoneDepth, zonesOf } from "../src/viewer/doorZones.ts
 import { library } from "./drafting.mjs";
 
 const fixtures = new URL("../../contracts/fixtures/", import.meta.url);
-const sample = (name) => JSON.parse(readFileSync(new URL(`${name}.scene.json`, fixtures)));
+const read = (path, from) => JSON.parse(readFileSync(new URL(path, from)));
+/** A drawing as the server reads it, and a plan that the game is played on. */
+const scene = (name) => read(`${name}.scene.json`, fixtures);
+const sample = (name) => read(`../src/play/plans/samples/${name}.json`, import.meta.url);
 const close = (a, b, within = 1e-6) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= within), `${a} instead of ${b}`);
 const at = ({ footprintCenter: [x, , z] }) => [x, z];
 const flat = { turned: 0 };
@@ -55,13 +58,13 @@ test("a door opens for whoever walks through it, not for whoever walks past or a
 test("the plans people begin with have nothing in front of their doors, nor does any plan from the server", () => {
   const starts = {
     room: emptyRoom(), cabin: cabin(library),
-    flat: changed(planOf(sample("demo-apartment")), FLAT, library),
-    house: changed(planOf(sample("apartments-140202")), HOUSE, library),
-    office: changed(planOf(sample("call-center-offices")), OFFICE, library),
+    flat: changed(sample("flat"), FLAT, library),
+    house: changed(sample("house"), HOUSE, library),
+    office: changed(sample("office"), OFFICE, library),
   };
   for (const [name, plan] of Object.entries(starts)) assert.deepEqual(inFrontOfDoors(plan), [], name);
   for (const file of readdirSync(fixtures).filter((name) => name.endsWith(".scene.json") && !name.startsWith("furniture-library"))) {
-    assert.deepEqual(inFrontOfDoors(planOf(sample(file.replace(".scene.json", "")))), [], file);
+    assert.deepEqual(inFrontOfDoors(planOf(scene(file.replace(".scene.json", "")))), [], file);
   }
 });
 

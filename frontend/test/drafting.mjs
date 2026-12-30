@@ -4,20 +4,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { without } from "../src/play/creative/edit.ts";
 import { pickUp, placementOf, take, turned } from "../src/play/creative/hands.ts";
-import { planOf } from "../src/play/plans/build.ts";
 import { libraryOf, pieceOf } from "../src/play/plans/catalogue.ts";
 import { changed, FLAT, OFFICE } from "../src/play/plans/changed.ts";
 import { emptyRoom } from "../src/play/plans/drawn.ts";
 
-const sample = (name) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/${name}.scene.json`, import.meta.url)));
-export const library = libraryOf(sample("furniture-library"));
+const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+const sample = (name) => read(`../src/play/plans/samples/${name}.json`);
+export const library = libraryOf(read("../../contracts/fixtures/furniture-library.scene.json"));
 const GRID = 0.25; // m
 
 /** The plans of starts.ts, which only loads in a browser. */
 const STARTS = {
   "empty-room": () => emptyRoom(),
-  "empty-flat": () => changed(planOf(sample("demo-apartment")), FLAT, library),
-  office: () => changed(planOf(sample("call-center-offices")), OFFICE, library),
+  "empty-flat": () => changed(sample("flat"), FLAT, library),
+  office: () => changed(sample("office"), OFFICE, library),
 };
 
 export class Draft {

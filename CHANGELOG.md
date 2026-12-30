@@ -2,6 +2,22 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Training pictures with shaded furniture, and a score on a real plan picture
+
+- **The furniture detector can learn shaded plans.** Plans made to sell a house draw furniture as grey shapes on a wood
+  or tile floor. Both detectors learned from line drawings: on `examples/floor-plan-darkmode.png` they find 6 (v1) and 4
+  (v2) of its 39 pieces of furniture, and none of its beds, sofas, chairs and tables. `detector/shade_aug.py` (new) makes
+  shaded copies of labeled line drawings to train on: furniture filled with grey, its lines light, dark or gone, floors
+  with planks or tiles, and rugs. The next round of training uses them.
+- **A score on a real picture.** `detector/eval/floor-plan-darkmode.json` (new) has hand-made boxes for the furniture in
+  that picture, which we may not train on. `backend/scripts/eval_detector.py` (new) runs a model as an upload does and
+  counts what it found, missed and got wrong, per class.
+- `detector/mix_dataset.py` (new) puts datasets together for one training run, a share of each, without copying images.
+  `detector/score.py` (new) compares models on one split. Nothing changes in the app.
+- How it works: `enclosed_by`, `floor_of` and `shade_piece` in `shade_aug.py`; `app/services/detector_eval.py`.
+- Tested: 40 detector tests, 19 of them new, and 4 new backend tests, ruff. 300 random shadings of a test plan keep the
+  furniture darker than the floor around it, the walls black and the paper outside the house white.
+
 ## 2026-12-30 — The sample house and office as they were drawn, and GitHub's `image` check is green again
 
 - **The two samples show what the server reads now.** The office's kitchen, bathroom and call center have the doorways that the drawing

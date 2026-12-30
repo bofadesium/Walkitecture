@@ -245,6 +245,114 @@ def test_a_file_from_before_utf8_keeps_its_letters(settings):
     assert parse_dxf(old, ParseOptions(), settings).building.rooms[0].name == "Salón?"
 
 
+# --- What is left of a wall beside a door or a window ------------------------------------------------------------
+
+
+def _wall_lines(boxes, holes):
+    """The lines around walls, as an office draws them: boxes (x0, y0, x1, y1) with holes in them for the openings."""
+    xs, ys = (sorted({b[k + n] for b in boxes + holes for n in (0, 2)}) for k in (0, 1))
+
+    def solid(i, j):
+        if not (0 <= i < len(xs) - 1 and 0 <= j < len(ys) - 1):
+            return False
+        x, y = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
+        wall, hole = (any(b[0] < x < b[2] and b[1] < y < b[3] for b in group) for group in (boxes, holes))
+        return wall and not hole
+
+    def runs(edge, at):
+        """(from, to) of neighboring edges, which are one line."""
+        start = None
+        for k in range(len(at)):
+            on = k < len(at) - 1 and edge(k)
+            if on and start is None:
+                start = at[k]
+            if not on and start is not None:
+                yield start, at[k]
+                start = None
+
+    for j, y in enumerate(ys):
+        yield from (((a, y), (b, y)) for a, b in runs(lambda i, j=j: solid(i, j) != solid(i, j - 1), xs))
+    for i, x in enumerate(xs):
+        yield from (((x, a), (x, b)) for a, b in runs(lambda j, i=i: solid(i, j) != solid(i - 1, j), ys))
+
+
+def _add_door(msp, hinge, size, along, up, drawn="block"):
+    """A door as wide as `size`, closed along one unit vector and open along the other."""
+    turn = math.degrees(math.atan2(along[1], along[0]))
+    mirrored = along[0] * up[1] - along[1] * up[0] < 0
+    layer = {"layer": "A-DOOR"}
+    if drawn == "lines":
+        tip = (hinge[0] + size * up[0], hinge[1] + size * up[1])
+        msp.add_line(hinge, tip, dxfattribs=layer)
+        msp.add_line(*((x + 40 * along[0], y + 40 * along[1]) for x, y in (hinge, tip)), dxfattribs=layer)
+        msp.add_arc(hinge, size, turn - 90 * mirrored, turn + 90 * (not mirrored), dxfattribs=layer)
+        return
+    unit = 1000 if drawn == "stretched" else size  # one block for all doors, scaled to their width
+    if (name := f"X{unit}") not in msp.doc.blocks:
+        block = msp.doc.blocks.new(name)
+        if drawn == "polyline":
+            block.add_lwpolyline([(0, 0, 0), (0, unit, -math.tan(math.pi / 8)), (unit, 0, 0)], format="xyb")
+        else:
+            block.add_line((0, 0), (0, unit))
+            block.add_arc((0, 0), unit, 0, 90)
+    scale = {
+        "xscale": size / unit,
+        "yscale": (0.9 if drawn == "stretched" else 1) * (-1 if mirrored else 1) * size / unit,
+    }
+    msp.add_blockref(name, hinge, dxfattribs={**layer, **scale, "rotation": turn})
+
+
+@pytest.mark.parametrize("drawn", ["block", "polyline", "stretched", "lines"])
+@pytest.mark.parametrize("opens", ["left", "right"])
+@pytest.mark.parametrize(
+    ("door", "window"),
+    [
+        (1700, 3300),  # far from everything
+        (200, 3300),  # 5 cm of the partition are left between its door and the front wall
+        (3000, 3300),  # the same at its other end
+        (1700, 3060),  # 6 cm of the front wall between the partition and the window
+        (1700, 3400),  # 25 cm of it between the window and the front door
+        (1700, 3600),  # 5 cm
+        (200, 3550),  # all of it at once
+    ],
+)
+def test_short_pieces_of_wall_beside_doors_and_windows(settings, door, window, opens, drawn):
+    """Two rooms, 6 x 4 m, with outer walls of 30 cm, a partition of 10 cm and doors that open in all ways. The piece
+    left between two openings is often shorter than its wall is thick. It got lost, or its ends became a wall across
+    the opening, and doors beside a corner hung on the wrong wall."""
+    boxes = [(-150, -150, 6150, 150), (-150, 3850, 6150, 4150), (-150, -150, 150, 4150), (5850, -150, 6150, 4150)]
+    openings = [(2900, door, 3000, door + 800), (window, -150, window + 1200, 150), (4850, -150, 5750, 150)]
+    doc = ezdxf.new("R2010")
+    doc.units = InsertUnits.Millimeters
+    msp = doc.modelspace()
+    for a, b in _wall_lines([*boxes, (2900, 0, 3000, 4000)], openings):
+        msp.add_line(a, b, dxfattribs={"layer": "A-WALL"})
+    _add_door(msp, (2950, door), 800, (0, 1), (-1, 0) if opens == "left" else (1, 0), drawn)
+    _add_door(msp, (4850, 0), 900, (1, 0), (0, 1), drawn)
+    x0, y0, x1, y1 = openings[1]
+    for a, b in (((x0, -60), (x1, -60)), ((x0, 60), (x1, 60)), ((x0, y0), (x0, y1)), ((x1, y0), (x1, y1))):
+        msp.add_line(a, b, dxfattribs={"layer": "A-GLAZ"})
+
+    walls = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.walls
+    assert sorted(round(w.thickness, 2) for w in walls) == [0.1, 0.3, 0.3, 0.3, 0.3]
+    # From the outer corner: the middle of every opening and its width
+    want = [
+        ("door", 3.1, door / 1000 + 0.55, 0.8),
+        ("door", 5.45, 0.15, 0.9),
+        ("window", window / 1000 + 0.75, 0.15, 1.2),
+    ]
+    for (kind, *place), (wanted, *at) in zip(sorted(_openings_at(walls)), want, strict=True):
+        assert kind == wanted and place == pytest.approx(at, abs=0.06)
+
+
+def _openings_at(walls):
+    """Every door and window: (type, x and y of its middle, width)."""
+    for w in walls:
+        for o in w.openings:
+            share = (o.offset + o.width / 2) / w.length
+            yield o.type, *(w.start[k] + (w.end[k] - w.start[k]) * share for k in (0, 1)), o.width
+
+
 # --- Drawings as offices make them: layer standards, tags, bound drawings ---------------------------------------
 
 

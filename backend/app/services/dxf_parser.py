@@ -69,7 +69,11 @@ LAYER0_SPARSE_RATIO = 0.25  # use layer "0" lines too when wall layers hold < 25
 # lines (a pier's two short faces), not a short line against a long face.
 MIN_PAIR_OVERLAP = 0.3
 SHORT_PAIR_SHARE = 0.6
+# Beside a door or a window, what is left of a wall is often shorter than the wall is thick. The shape of such a stub
+# doesn't tell which of its lines are the faces and which the ends, so it counts where it goes on from a longer piece.
+MIN_STUB = 0.03
 DOUBLE_LINE_SHARE = 0.4  # 'auto': double-line when >= 40% of wall-line length pairs up
+FREE_SHARE = 0.6  # of a pair of lines that another wall may have used a part of: with less, they are no wall
 PARALLEL_SIN = math.sin(math.radians(2.0))
 
 LONGEST_NAME = 6  # words: more is a note ("PROVIDE A 2 HOUR WALL AROUND THE GARAGE"), except on a room layer
@@ -177,8 +181,9 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     opening_points = [(kind, [to_plan(p) for p in _entity_points(e)]) for kind, e in collected.openings]
     # Door swings: (hinge, latch candidates) per arc, to hang each door on the wall it really sits in.
     swings = [_swing_arcs(e, to_plan) if kind == "door" else [] for kind, e in collected.openings]
-    swings = [sw for sw, (_, pts) in zip(swings, opening_points, strict=True) if pts]
-    opening_points = [(kind, pts) for kind, pts in opening_points if pts]
+    parts = _parts_of_doors(collected.openings, [pts for _, pts in opening_points], swings)
+    whole = [k for k, (_, pts) in enumerate(opening_points) if pts and k not in parts]
+    swings, opening_points = [swings[k] for k in whole], [opening_points[k] for k in whole]
 
     style = options.wall_style
     paired: list[_Centerline] | None = None
@@ -508,7 +513,7 @@ def _pair_double_lines(
     """
     dirs = [unit(sub(b, a)) for a, b in segments]
     neighbors: list[list[tuple[int, float]]] = [[] for _ in segments]  # (other, signed offset from i)
-    candidates = []
+    candidates, stubs = [], []
     # Partners lie within max_t of each other, so only nearby segments need the exact checks below
     # (all-pairs was ~36M comparisons on a 44k-entity drawing).
     grid = SegmentGrid(segments, cell=max(1.0, 2 * max_t))
@@ -534,30 +539,47 @@ def _pair_double_lines(
                 continue
             neighbors[i].append((j, offset))
             neighbors[j].append((i, cross(dirs[j], sub(a, c))))
-            overlap = hi - lo
+            overlap, side = hi - lo, math.copysign(1.0, offset)
             short = overlap < MIN_PAIR_OVERLAP
-            if short and overlap < SHORT_PAIR_SHARE * max(li, math.dist(c, d)):
-                continue  # a short line against a long face: pattern work (tiles), not a wall piece
-            if gap >= min_t and overlap >= max(MIN_WALL_LENGTH, gap):
-                candidates.append((short, -gap, -overlap, i, j, lo, hi, math.copysign(1.0, offset)))
+            # A short line against a long face is pattern work (tiles), not a wall piece.
+            pattern = short and overlap < SHORT_PAIR_SHARE * max(li, math.dist(c, d))
+            if gap < min_t or overlap < MIN_STUB:
+                continue
+            if pattern or overlap < 1.02 * gap:
+                stubs.append((-gap, -overlap, i, j, lo, hi, side))
+            if not pattern and overlap >= max(MIN_WALL_LENGTH, gap):
+                candidates.append((short or overlap < 1.02 * gap, -gap, -overlap, i, j, lo, hi, side))
 
-    # Long pairs claim their faces first (widest gap first among them, so cavity walls stay whole); short
-    # pairs (piers beside windows) only get lines nobody else took.
-    candidates.sort()
     used: list[list[tuple[float, float]]] = [[] for _ in segments]
     centerlines: list[_Centerline] = []
-    for _short, neg_gap, _neg_overlap, i, j, lo, hi, side in candidates:
-        gap = -neg_gap
-        a, b = segments[i]
-        di = dirs[i]
+    faces_of: list[list[_Centerline]] = [[] for _ in segments]  # the walls that a line is a face of
+
+    def goes_on(stub: _Centerline) -> bool:
+        """Whether a stub is on the same line as a wall found before."""
+        far = scale(unit(sub(stub.b, stub.a)), MAX_BRIDGE_GAP)
+        (x0, y0), (x1, y1) = sub(stub.a, far), add(stub.b, far)
+        near = grid.near(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1), margin=stub.thickness)
+        return any(_goes_on(stub, wall) for k in near for wall in faces_of[k])
+
+    def accept(gap: float, i: int, j: int, lo: float, hi: float, side: float, stub: bool = False) -> None:
+        """Make a wall of the lines i and j, unless one of them belongs to another wall already."""
+        a, di = segments[i][0], dirs[i]
+        c, dj = segments[j][0], dirs[j]
+        taken = [*used[i], *(_param_range(segments[i], di, *(add(c, scale(dj, t)) for t in span)) for span in used[j])]
+        start, end = _longest_free(lo, hi, taken)
+        if end - start < FREE_SHARE * (hi - lo):
+            return
+        lo, hi = start, end
         pa, pb = add(a, scale(di, lo)), add(a, scale(di, hi))
-        lo_j, hi_j = _param_range(segments[j], dirs[j], pa, pb)
-        if _overlaps(used[i], lo, hi) or _overlaps(used[j], lo_j, hi_j):
-            continue
-        used[i].append((lo, hi))
-        used[j].append((lo_j, hi_j))
         shift = scale((-di[1], di[0]), side * gap / 2)
-        centerlines.append(_Centerline(add(pa, shift), add(pb, shift), gap))
+        wall = _Centerline(add(pa, shift), add(pb, shift), gap)
+        if stub and not goes_on(wall):
+            return
+        centerlines.append(wall)
+        faces_of[i].append(wall)
+        faces_of[j].append(wall)
+        used[i].append((lo, hi))
+        used[j].append(_param_range(segments[j], dj, pa, pb))
         # Absorb lines strictly inside this band over the accepted interval.
         for k, offset in neighbors[i]:
             if k == j or not 0.005 < offset * side < gap - 0.005:
@@ -567,11 +589,49 @@ def _pair_double_lines(
             olo, ohi = max(lo, tk[0]), min(hi, tk[1])
             if ohi - olo > 0.01:
                 used[k].append(_param_range(segments[k], dirs[k], add(a, scale(di, olo)), add(a, scale(di, ohi))))
+        # The lines across its ends are no faces, though such a jamb often has another line beside it.
+        for end in (wall.a, wall.b):
+            for k in grid.near(*end, *end, margin=gap / 2 + 0.01):
+                c, d = segments[k]
+                if abs(dot(dirs[k], di)) < PARALLEL_SIN and _within(c, wall, 0.01) and _within(d, wall, 0.01):
+                    used[k].append((0.0, math.dist(c, d)))
+
+    # Long pairs claim their faces first (widest gap first among them, so cavity walls stay whole), then stubs of the
+    # walls found so far; short pairs (piers beside windows) only get lines nobody else took.
+    candidates.sort()
+    stubs.sort()
+    at = 0
+    for short, neg_gap, _neg_overlap, *pair in [*candidates, (True, 0.0, 0.0)]:
+        while at < len(stubs) and (short or stubs[at][0] < neg_gap - 0.005):
+            accept(-stubs[at][0], *stubs[at][2:], stub=True)
+            at += 1
+        if pair:
+            accept(-neg_gap, *pair)
 
     unpaired = sum(1 for (a, b), u in zip(segments, used, strict=True) if not u and math.dist(a, b) > max_t)
     if unpaired:
         warnings.append(f"{unpaired} wall lines had no parallel partner within {min_t}-{max_t} m and were ignored.")
     return centerlines
+
+
+def _goes_on(stub: _Centerline, wall: _Centerline) -> bool:
+    """Whether a stub is on the same line as another piece of wall and as thick, at most an opening away."""
+    if abs(stub.thickness - wall.thickness) > 0.02:
+        return False
+    d = unit(sub(wall.b, wall.a))
+    ts = [dot(sub(p, wall.a), d) for p in (stub.a, stub.b)]
+    return (
+        all(abs(cross(d, sub(p, wall.a))) <= 0.02 for p in (stub.a, stub.b))
+        and max(ts) >= -MAX_BRIDGE_GAP
+        and min(ts) <= wall.length + MAX_BRIDGE_GAP
+    )
+
+
+def _within(p: Point2, wall: _Centerline, margin: float) -> bool:
+    """Whether a point lies in a wall, or at most `margin` outside."""
+    d = unit(sub(wall.b, wall.a))
+    along, across = dot(sub(p, wall.a), d), cross(d, sub(p, wall.a))
+    return -margin <= along <= wall.length + margin and abs(across) <= wall.thickness / 2 + margin
 
 
 def _param_range(segment: tuple[Point2, Point2], direction: Point2, p: Point2, q: Point2) -> tuple[float, float]:
@@ -580,9 +640,16 @@ def _param_range(segment: tuple[Point2, Point2], direction: Point2, p: Point2, q
     return tuple(sorted((dot(sub(p, start), direction), dot(sub(q, start), direction))))  # type: ignore[return-value]
 
 
-def _overlaps(intervals: list[tuple[float, float]], lo: float, hi: float) -> bool:
-    """Does [lo, hi] overlap any of the intervals by more than 1 cm?"""
-    return any(lo < h - 0.01 and hi > l + 0.01 for l, h in intervals)
+def _longest_free(lo: float, hi: float, taken: list[tuple[float, float]]) -> tuple[float, float]:
+    """The longest part of [lo, hi] that none of the intervals takes. They may reach 1 cm into it."""
+    if not any(lo < h - 0.01 and hi > l + 0.01 for l, h in taken):
+        return lo, hi
+    best, at = (lo, lo), lo
+    for l, h in sorted([*taken, (hi, hi)]):  # noqa: E741
+        if min(l, hi) - at > best[1] - best[0]:
+            best = (at, min(l, hi))
+        at = max(at, h)
+    return best
 
 
 def _extend_to_corners(centerlines: list[_Centerline]) -> None:
@@ -615,10 +682,10 @@ def _extend_to_corners(centerlines: list[_Centerline]) -> None:
                     continue
                 if point_segment_distance(hit, other.a, other.b) > reach:
                     continue
-                # Never collapse the wall: the hit must not lie past the opposite end.
-                if project_param(hit, wall.a, wall.b) <= 0 and end == "b":
+                # Never collapse the wall: the hit must not lie at the opposite end or past it.
+                if project_param(hit, wall.a, wall.b) < MIN_STUB and end == "b":
                     continue
-                if project_param(hit, wall.b, wall.a) <= 0 and end == "a":
+                if project_param(hit, wall.b, wall.a) < MIN_STUB and end == "a":
                     continue
                 if best is None or distance < best[0]:
                     best = (distance, hit)
@@ -778,17 +845,62 @@ def _swing_arcs(entity: DXFGraphic, to_plan) -> list[tuple[Point2, Point2, Point
     """(hinge, end 1, end 2) of every door-sized arc in a door block, in plan coordinates. One end of a
     swing arc is the latch side of the closed door, on the wall line through the hinge; the other end
     is the open leaf."""
-    out = []
+    parts: list[DXFGraphic] = []
     for part in recursive_decompose([entity]):
-        if part.dxftype() != "ARC":
+        in_polyline = part.dxftype() in ("LWPOLYLINE", "POLYLINE") and part.has_arc
+        parts.extend(part.virtual_entities() if in_polyline else [part])
+    out = []
+    for part in parts:
+        if part.dxftype() not in ("ARC", "ELLIPSE"):  # an ellipse in a block that is stretched to the door's width
             continue
         try:
-            center, a, b = (to_plan((v.x, v.y)) for v in (part.dxf.center, part.start_point, part.end_point))
+            # In a mirrored block, an arc counts x the other way.
+            hinge = part.ocs().to_wcs(part.dxf.center) if part.dxftype() == "ARC" else part.dxf.center
+            center, a, b = (to_plan((v.x, v.y)) for v in (hinge, part.start_point, part.end_point))
         except Exception:  # noqa: BLE001 - odd arcs (non-planar, broken) just give no hint
             continue
-        if DOOR_RADIUS[0] <= math.dist(center, a) <= DOOR_RADIUS[1]:
+        if all(DOOR_RADIUS[0] <= math.dist(center, end) <= DOOR_RADIUS[1] for end in (a, b)) and math.dist(a, b) > 0.2:
             out.append((center, a, b))
     return out
+
+
+def _parts_of_doors(
+    openings: list[tuple[str, DXFGraphic]],
+    outlines: list[list[Point2]],
+    swings: list[list[tuple[Point2, Point2, Point2]]],
+) -> set[int]:
+    """Which of the loose lines on door layers belong to a door whose swing arc is there, too: its open leaf, its frame.
+
+    Beside a corner, an open leaf lies along the next wall, and would be another door there.
+    """
+    arcs = [
+        (hinge, sub(a, hinge), sub(b, hinge))
+        for (_, entity), found in zip(openings, swings, strict=True)
+        if entity.dxftype() != "INSERT"
+        for hinge, a, b in found
+        if abs(cross(unit(sub(a, hinge)), unit(sub(b, hinge)))) > 0.3
+    ]
+    boxes = [
+        [f(q[n] for q in (o, add(o, a), add(o, b), add(o, add(a, b)))) for f in (min, max) for n in (0, 1)]
+        for o, a, b in arcs
+    ]
+    grid = SegmentGrid([((x0, y0), (x1, y1)) for x0, y0, x1, y1 in boxes], cell=1.0)
+
+    def within(p: Point2, hinge: Point2, a: Point2, b: Point2) -> bool:
+        """Whether p lies in the square between the closed door and its open leaf, give or take its frame."""
+        q, size = sub(p, hinge), cross(a, b)
+        return all(-0.15 <= share <= 1.15 for share in (cross(q, b) / size, cross(a, q) / size))
+
+    parts = set()
+    for k, ((kind, entity), points) in enumerate(zip(openings, outlines, strict=True)):
+        if kind != "door" or swings[k] or entity.dxftype() == "INSERT" or not points:
+            continue
+        xs, ys = zip(*points, strict=True)
+        if any(
+            all(within(p, *arcs[n]) for p in points) for n in grid.near(min(xs), min(ys), max(xs), max(ys), margin=0.2)
+        ):
+            parts.add(k)
+    return parts
 
 
 def _door_line(swings: list[tuple[Point2, Point2, Point2]], walls: list[Wall]) -> list[Point2] | None:
@@ -885,18 +997,23 @@ def _extend_into_openings(walls: list[Wall], opening_sets: list[tuple[str, list[
 
 
 def _host_wall(points: list[Point2], walls: list[Wall]) -> Wall | None:
-    """The wall an opening sits in: the one most of its points are near, then the closest on average."""
-    best: tuple[int, float, Wall] | None = None
+    """The wall an opening sits in: one that all its points are in, or else the one most of them are near, then the
+    closest on average.
+
+    A window's end, drawn as a loose line across a thick wall, can be closer to the middle of a thin wall beside it.
+    """
+    best: tuple[tuple[bool, int, float], Wall] | None = None
     for wall in walls:
         reach = max(wall.thickness, 0.3)
         distances = [point_segment_distance(p, wall.start, wall.end) for p in points]
         near = sum(d <= reach for d in distances)
         if near == 0:
             continue
-        score = (near, -sum(distances) / len(distances))
-        if best is None or score > best[:2]:
-            best = (*score, wall)
-    return best[2] if best else None
+        inside = max(distances) <= wall.thickness / 2 + 0.02
+        score = (inside, near, -sum(distances) / len(distances))
+        if best is None or score > best[0]:
+            best = (score, wall)
+    return best[1] if best else None
 
 
 def _merge_spans(spans: list[tuple[str, float, float]], wall_id: str, warnings: list[str]):

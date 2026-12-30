@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Doors and windows close to a corner are where they were drawn
+
+- **A wall no longer loses its short pieces.** Between a door and a corner, or between two windows, a wall is often shorter than it is
+  thick. Such a piece was left out, or its ends became a wall that closed the opening. The door or window beside it was gone, too.
+- **Doors beside a corner hang on their own wall.** When a door was drawn as a mirrored block, as every other one is, it landed on the
+  wall next to it. The same happened with doors whose block is stretched to their width, or whose swing is part of one line.
+- **An open door drawn as single lines isn't two doors any more.** Its leaf lies along the next wall and became a second one there.
+- How it works: `_pair_double_lines` (its "stubs"), `_swing_arcs`, `_parts_of_doors` and `_host_wall` in `dxf_parser.py`.
+- Tested: 855 server tests, 56 of them new, 47 of which fail without the change. And 60 made-up flats, drawn as offices do, were compared with the plan
+  that came out: in the most common way of drawing, 45 of them were right before and 59 now. In the last one a bed fills its room
+  from wall to wall, and nothing tells where its head is.
+
 ## 2026-12-30 — Washbasins stay in their bathrooms
 
 - **Every washbasin of an uploaded plan was thrown out.** The check after an upload took it for a kitchen sink, which never stands

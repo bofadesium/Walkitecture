@@ -6,13 +6,14 @@ import test from "node:test";
 import { LEVELS, newCareer, settle } from "../src/play/career/career.ts";
 import { Floor } from "../src/play/floor.ts";
 import { Walkways } from "../src/play/paths.ts";
+import { sceneOf } from "../src/play/plans/build.ts";
 import { boardFor } from "../src/play/story/board.ts";
 import { JOBS } from "../src/play/story/jobs.ts";
 import { act, begin, hasLooked, stepOf } from "../src/play/story/run.ts";
 import { Track } from "../src/play/track.ts";
 import { inUnits } from "../src/viewer/units.ts";
 
-const sample = (name) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/${name}.scene.json`, import.meta.url)));
+const sample = (name) => JSON.parse(readFileSync(new URL(`../src/play/plans/samples/${name}.json`, import.meta.url)));
 const PACE = 1.4; // m/s: the walking speed in a headset, where people are slowest
 /** Whether a spot is inside a shape (its corners). */
 const within = ([x, z], ring) =>
@@ -25,17 +26,17 @@ const lengthOf = (points) => points.slice(1).reduce((sum, [x, z], i) => sum + Ma
 const plans = new Map();
 /** A job's plan: its scene, its floor, where one can walk on it, and the spots in front of the doors to the outside. */
 function planOf(job) {
-  if (!plans.has(job.fixture)) {
-    const scene = sample(job.fixture);
+  if (!plans.has(job.plan)) {
+    const scene = sceneOf(sample(job.plan));
     const floor = new Floor(scene);
     const exits = floor.openings.flatMap(({ type, strip: { x, z, angle } }) => {
       const [nx, nz] = [-Math.sin(angle) * 0.9, Math.cos(angle) * 0.9];
       const outside = [[x + nx, z + nz], [x - nx, z - nz]].filter((spot) => floor.isOutside(...spot));
       return type === "door" && outside.length === 1 ? outside : [];
     });
-    plans.set(job.fixture, { scene, floor, ways: new Walkways(scene.babylon), exits });
+    plans.set(job.plan, { scene, floor, ways: new Walkways(scene.babylon), exits });
   }
-  return plans.get(job.fixture);
+  return plans.get(job.plan);
 }
 
 /** Someone who plays a job: walks where it sends them, and gets everything right or everything wrong. */
@@ -157,7 +158,7 @@ for (const job of JOBS) {
   test(`${job.title}: every length is told in feet too`, () => {
     const texts = [];
     const collect = (value, key) => {
-      if (typeof value === "string" && !["id", "fixture", "room", "kind", "value"].includes(key)) texts.push(value);
+      if (typeof value === "string" && !["id", "plan", "room", "kind", "value"].includes(key)) texts.push(value);
       else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) collect(v, Array.isArray(value) ? key : k);
     };
     collect(job);

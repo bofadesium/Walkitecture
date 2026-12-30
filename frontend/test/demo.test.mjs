@@ -8,6 +8,7 @@ import { Floor } from "../src/play/floor.ts";
 import { Walkways } from "../src/play/paths.ts";
 import { planOf, sceneOf } from "../src/play/plans/build.ts";
 import { libraryOf } from "../src/play/plans/catalogue.ts";
+import { changed, HOUSE, OFFICE } from "../src/play/plans/changed.ts";
 import { cabin } from "../src/play/plans/drawn.ts";
 import { nameRooms } from "../src/play/plans/rooms.ts";
 
@@ -21,8 +22,12 @@ const prepared = (plan) => {
   const floor = new Floor(scene, rooms);
   return { scene, floor, ways: new Walkways(scene.babylon) };
 };
+const game = (name) => JSON.parse(readFileSync(new URL(`../src/play/plans/samples/${name}.json`, import.meta.url)));
 const PLANS = {
+  // The presets of demo mode, and what the server makes of the drawings.
   cabin: () => cabin(library),
+  "family-house": () => changed(game("house"), HOUSE, library),
+  office: () => changed(game("office"), OFFICE, library),
   "apartments-140202": () => planOf(sample("apartments-140202")),
   "call-center-offices": () => planOf(sample("call-center-offices")),
   "demo-apartment": () => planOf(sample("demo-apartment")),

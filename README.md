@@ -167,7 +167,7 @@ nothing to upload, and you don't need an account.
 
 - **Story mode:** You are new at a small architecture studio. Ines draws the plans, and you walk them before anybody builds
   them. Find the rooms, count the seats, judge a length by eye, get everybody out in a fire drill, then approve the plan or
-  send it back. There are three jobs, on the sample plans. A wrong answer never stops you; it ends up on the plan in red and
+  send it back. There are three jobs, on plans from our sample drawings. A wrong answer never stops you; it ends up on the plan in red and
   costs points.
 - **Creative mode:** Build a plan of your own, from an empty room or from a cabin, a family house or an office. Walls, doors,
   windows and furniture come off a drawing template. Furniture turns its back to the wall, and a room with a bed in it

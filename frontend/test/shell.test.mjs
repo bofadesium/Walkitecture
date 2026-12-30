@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { sceneOf } from "../src/play/plans/build.ts";
 import { cutAt, MODEL_WALLS } from "../src/viewer/cut.ts";
 import { roomDividers } from "../src/viewer/dividers.ts";
 import { Footprint } from "../src/viewer/footprint.ts";
@@ -113,7 +114,7 @@ test("drawn room outlines decide where the divider goes", () => {
 test("no divider between rooms with a wall between them, or for one name written twice", () => {
   assert.deepEqual(roomDividers(plan([...BOX, [4, 0, 4, 4]], [["Kitchen", 2, 2], ["Living", 6, 2]])), []);
   assert.deepEqual(roomDividers(plan(BOX, [["Reception", 2, 2], ["Reception", 6, 2]])), []);
-  assert.deepEqual(roomDividers(fixture("call-center-offices.scene.json")), []);
+  for (const name of ["call-center-offices", "apartments-140202"]) assert.deepEqual(roomDividers(fixture(`${name}.scene.json`)), []);
 });
 
 test("three rooms in one space get two dividers", () => {
@@ -192,7 +193,8 @@ test("a plan whose doors weren't recognized is one space with many names, and do
 });
 
 test("a real drawing: the living room ends at the hallway, and a crack beside a door is not an open side", () => {
-  const dividers = roomDividers(fixture("apartments-140202.scene.json"));
+  const house = JSON.parse(readFileSync(new URL("../src/play/plans/samples/house.json", import.meta.url)));
+  const dividers = roomDividers(sceneOf(house));
   assert.deepEqual(dividers.map(({ rooms }) => rooms), [["SALÓN COMEDOR", "bathroom 2"]]);
   near(length(dividers[0]), 1.25, 0.1, "length");
 });

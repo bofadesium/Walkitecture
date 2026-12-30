@@ -39,7 +39,7 @@ export default function StoryPage() {
 }
 
 function JobPage({ job }: { job: Job }) {
-  const { scene, error } = useSample(job.fixture);
+  const { scene, error } = useSample(job.plan);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [go, setGo] = useState(0);
   const units = useUnits();

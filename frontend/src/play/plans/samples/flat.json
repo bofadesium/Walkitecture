@@ -1,0 +1,24 @@
+{
+  "ceiling": 3.048,
+  "walls": [
+    {"id":"wall_1","start":[0,0],"end":[10,0],"thickness":0.15,"height":3.048,"openings":[{"id":"window_1","type":"window","offset":1.5,"width":1.5,"height":1.2192,"sillHeight":0.762},{"id":"window_2","type":"window","offset":7.4,"width":1.2,"height":1.2192,"sillHeight":0.762}]},
+    {"id":"wall_2","start":[10,0],"end":[10,8],"thickness":0.15,"height":3.048,"openings":[]},
+    {"id":"wall_3","start":[10,8],"end":[0,8],"thickness":0.15,"height":3.048,"openings":[{"id":"window_3","type":"window","offset":1.4,"width":1.2,"height":1.2192,"sillHeight":0.762},{"id":"window_4","type":"window","offset":6.5,"width":1.5,"height":1.2192,"sillHeight":0.762}]},
+    {"id":"wall_4","start":[0,8],"end":[0,0],"thickness":0.15,"height":3.048,"openings":[{"id":"window_5","type":"window","offset":3.5,"width":1.5,"height":1.2192,"sillHeight":0.762},{"id":"door_1","type":"door","offset":6.1,"width":0.9,"height":2.1336,"sillHeight":0}]},
+    {"id":"wall_5","start":[6,0],"end":[6,8],"thickness":0.15,"height":3.048,"openings":[{"id":"door_2","type":"door","offset":2.5,"width":0.9,"height":2.1336,"sillHeight":0},{"id":"door_3","type":"door","offset":5,"width":0.9,"height":2.1336,"sillHeight":0}]},
+    {"id":"wall_6","start":[6,4],"end":[10,4],"thickness":0.15,"height":3.048,"openings":[]},
+    {"id":"wall_7","start":[2,5.5],"end":[4,5.5],"thickness":0.15,"height":3.048,"openings":[]}
+  ],
+  "rooms": [
+    {"id":"room_1","name":"Living Room","polygon":[[0,0],[6,0],[6,8],[0,8]],"labelPosition":[2.3,4]},
+    {"id":"room_2","name":"Bedroom 1","polygon":[[6,0],[10,0],[10,4],[6,4]],"labelPosition":[7.3,2]},
+    {"id":"room_3","name":"Bedroom 2","polygon":[[6,4],[10,4],[10,8],[6,8]],"labelPosition":[7.3,6]}
+  ],
+  "furniture": [],
+  "leaves": {
+    "door_1": {"url":"/furniture/door_by_wesley_thompson.glb","hinge":[0,0,1],"rotationY":-1.5708,"swing":1.5359,"modelPosition":[0.6658,1.2179,0.0019],"modelRotationY":1.5708,"scaling":[0.9677,1.1113,0.9677],"size":[0.9,2.1336,0.045]},
+    "door_2": {"url":"/furniture/door_by_wesley_thompson.glb","hinge":[6,0,2.5],"rotationY":-1.5708,"swing":-1.5359,"modelPosition":[0.6658,1.2179,0.0019],"modelRotationY":1.5708,"scaling":[0.9677,1.1113,0.9677],"size":[0.9,2.1336,0.045]},
+    "door_3": {"url":"/furniture/door_by_wesley_thompson.glb","hinge":[6,0,5.9],"rotationY":1.5708,"swing":1.5359,"modelPosition":[0.6658,1.2179,0.0019],"modelRotationY":1.5708,"scaling":[0.9677,1.1113,0.9677],"size":[0.9,2.1336,0.045]}
+  },
+  "start": [2.3,4]
+}

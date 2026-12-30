@@ -66,6 +66,7 @@ WINDOW_BLOCK = re.compile(r"window|ventana|fenster|fen[eê]tre|finestr|janela|gl
 TEXT_TYPES = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF"}
 ANNOTATION_TYPES = TEXT_TYPES | {"DIMENSION", "LEADER", "MULTILEADER", "TOLERANCE"}
 LINEAR_TYPES = {"LINE", "LWPOLYLINE", "POLYLINE"}
+WALL_TYPES = LINEAR_TYPES | {"ARC", "CIRCLE"}  # what a wall is drawn with: those two are the faces of round ones
 
 CATEGORIES = ("wall", "window", "door", "room", "room_label", "furniture", "annotation", "hatch", "other")
 
@@ -149,7 +150,7 @@ class DrawingClassifier:
 
         if dxftype == "INSERT":
             return self._classify_insert(entity, layer, layer_kind)
-        if layer_kind == "wall" and dxftype in LINEAR_TYPES:
+        if layer_kind == "wall" and dxftype in WALL_TYPES:
             return Classification("wall", f"line on wall layer {layer!r}")
         if layer_kind in ("window", "door") and dxftype not in ANNOTATION_TYPES:
             return Classification(layer_kind, f"{dxftype} on {layer_kind} layer {layer!r}")

@@ -98,7 +98,7 @@ synchronously with explicit parse options and without the AI steps; the demo pla
 | --- | --- | --- |
 | 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` in the sandbox (D16); DXF cached in `plans.dxf_file` |
 | 2 Describe | `services/drawing_reader.py` (+ `classify.py`, `layers.py`) | **Descriptive drawing JSON** in `plans.drawing`: DXF version, units, extents, summary by category, layers (types + categories), blocks (insert count, category, entity types), and every model-space entity with raw geometry (drawing units), `category`, and the `reason` it was chosen |
-| 3 Build | `services/dxf_parser.py` (+ `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
+| 3 Build | `services/dxf_parser.py` (+ `round_walls.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
 | 4 Scene | `services/babylon_scene.py` | **Babylon scene spec** in `plans.scene`, regenerated after every edit |
 
 Classification signals, strongest first (`classify.py`): block names in English, Spanish, Italian, French, German,
@@ -190,6 +190,11 @@ shorter than the wall is thick) counts when it goes on from a longer piece on th
 ends are no faces; an open leaf drawn as loose lines beside its arc is no door of its own; a cryptic door-like name
 with an arc is not a door on a sanitary layer (shower trays).
 
+Round walls (`round_walls.py`): the building model has only straight walls, so two arcs around (nearly) one center, a
+wall's thickness apart, become a row of straight pieces that stay within 2 cm of the arc. A door in it hangs in one
+piece, and a window is cut into one window per piece. Arcs without a partner are no walls (door swings, columns),
+except where walls are drawn as single lines: there, only an arc around the end of a line is a door's swing.
+
 ### 4.5 Visual review — implemented (`services/plan_images.py`)
 
 Before the review (stage `rendering`, in a worker process), two pictures are drawn at the same scale and crop
@@ -266,7 +271,7 @@ meters, **y up; plan x → x, plan y → z**.
 | --- | --- |
 | `meshes[]` | Boxes `{id, kind, wallId, openingId, position (center), size [along wall, height, thickness], rotationY}`; `kind ∈ wall, header, sill, glass, floor, ceiling, ground, boundary, sky` |
 | Map end (D13) | `ground` box to `mapBounds` (+ under the walls), four `boundary` walls (10 m, solid), one `sky` box on top. The viewer keeps them invisible and draws a fenced lot and a neighborhood in their place |
-| Walls | One height (10 ft). Split into `wall` boxes around openings; connected ends extended by half a thickness so corners close |
+| Walls | One height (10 ft). Split into `wall` boxes around openings; connected ends are extended to where the outer faces meet, so corners close at any angle (`_end_extension`, and `reach` in the browser's copy) |
 | Doors | Open from 0 to 7 ft; a `header` box of the wall's thickness from 7 ft to the wall top |
 | Windows | Open from 2.5 to 6.5 ft; a `sill` box below, a `header` above, a thin `glass` pane in between |
 | `openings[]` | Opening centers, sizes, and rotation (for picking and highlighting); single doors (≤ 1.2 m) carry a `leaf` |
@@ -430,6 +435,7 @@ backend/app/
     classify.py, layers.py  classification rules
     room_names.py         what rooms are called, in seven languages
     dxf_parser.py         DXF → building model
+    round_walls.py        its round walls
     furniture_catalog.py, furniture_placement.py, furniture_llm.py, glb_bounds.py
     babylon_scene.py      model → scene spec (walls, openings, furniture, map end)
     doors.py              door leaves: hinge side and swing that clear furniture and each other

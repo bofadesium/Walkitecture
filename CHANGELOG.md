@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Round walls, and walls that don't stick out at slanted corners
+
+- **Round walls are walls.** A rounded corner, a round bay or a round tower was left out of an uploaded drawing, or it became one
+  straight wall from end to end. Now it is a row of short straight walls that follow the curve within 2 cm. Doors in it are as wide
+  as they were drawn, and a window goes around with the wall. That works for CAD drawings, but not for pictures and PDFs.
+- **Walls that meet at a slant end where their outer faces meet.** At the corners of a bay window, for example, 10 cm or more of each
+  wall stuck out in 3D. Creative mode builds them the same way.
+- How it works: `round_walls.py` (new), `_wall_arcs` and `_outline` in `dxf_parser.py`; `_end_extension` in `babylon_scene.py` and `reach` in
+  `play/plans/build.ts`.
+- Tested: 1,017 server tests, 35 of them new, 31 of which fail without the change. Of 60 made-up flats with rounded and cut corners and
+  round bays, 2 came out as drawn before, and all 60 do now. In 4,000 random plans, the browser joins all 32,000 walls as the server does.
+
 ## 2026-12-30 — Doorways without a door are open, and a door across a hallway stands across the hallway
 
 - **A doorway without a door is no longer walled up.** Some drawings show the wall above every opening with two lines on a layer

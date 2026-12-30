@@ -2,6 +2,17 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — Furniture and walls that a busy tunnel refuses come after all
+
+- **No more walls of red and black squares, and no more furniture that one can't see but bumps into.** A free Cloudflare tunnel
+  refuses requests when it has too much to do, and phones lose their connection for a moment. A 3D page asked for its models and
+  pictures only once, so they were missing until the page was loaded again. Now it asks again for about 40 seconds.
+- A wall whose picture never comes is plain gray.
+- The drawings in the list of plans are asked for again, too.
+- How it works: `viewer/load/patience.ts` (new), and `notNow` in `api/client.ts` says which answers mean "not now".
+- Tested: `npm run e2e:setbacks` refuses every model and picture of the sample office three times. Without the change, all 18 pieces
+  of furniture, all 15 doors and 15 pictures stay missing. Unit tests, ESLint, type check and build pass.
+
 ## 2026-12-30 — In the career, a gap in the walls is called a gap
 
 - **Ines no longer says "There's no bathroom" when there is one.** With a gap in an outer wall, everything behind it counted as

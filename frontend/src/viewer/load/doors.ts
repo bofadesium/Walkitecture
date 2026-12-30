@@ -54,6 +54,7 @@ export class Doors {
         return container;
       });
       this.containers.set(url, pending);
+      pending.catch(() => this.containers.delete(url)); // whoever needs it next asks again
     }
     return pending;
   }

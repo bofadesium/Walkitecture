@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { untilAnswered } from "../api/client";
 import * as endpoints from "../api/endpoints";
 import { linesOf, type PlanLines } from "../play/floor";
 import { Drawing, paper } from "../play/PlanMap";
@@ -18,7 +19,8 @@ export default function PlanThumb({ id }: { id: string }) {
       (seen) => {
         if (!seen.some(({ isIntersecting }) => isIntersecting)) return;
         watch.disconnect();
-        endpoints.getScene(id).then((scene) => wanted && setLines(linesOf(scene)), () => {}); // without it, the sheet stays empty
+        const over = () => !wanted;
+        untilAnswered(() => endpoints.getScene(id), over).then((scene) => wanted && setLines(linesOf(scene)), () => {}); // the sheet stays empty
       },
       { rootMargin: SOON },
     );

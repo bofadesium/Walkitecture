@@ -5,9 +5,9 @@
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag).
 // Checks: a login survives a server or a tunnel that doesn't answer for a moment, and ends when the server says so; a plan's page
-// goes on asking, too; the list of plans takes a message back once it loads again; nobody gets to read a proxy's own error page;
-// a slider goes back when a change isn't possible; a plan that is being drawn keeps a change made right before leaving; two tabs
-// share one career.
+// goes on asking, too, and so does the 3D view for its furniture, doors and pictures; the list of plans takes a message back once it
+// loads again, and draws its plans; nobody gets to read a proxy's own error page; a slider goes back when a change isn't possible; a
+// plan that is being drawn keeps a change made right before leaving; two tabs share one career.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 
@@ -36,6 +36,10 @@ const PROXY = { status: 502, contentType: "text/html", body: "<!DOCTYPE html><ht
 /** What a Cloudflare tunnel says beyond 200 requests at a time, those of all visitors together. */
 const BUSY = { status: 429, contentType: "text/html", body: "<!DOCTYPE html><html><head><title>429 Too Many Requests</title></head></html>" };
 const OFFLINE = "offline";
+/** The server answers itself. */
+const ITSELF = "itself";
+/** The models and pictures of the 3D view. */
+const FILES = /^\/(furniture|building|outdoors)\//;
 const ME = json({ id: "u1", username: "e2e" });
 
 const browser = await puppeteer.launch({
@@ -44,7 +48,7 @@ const browser = await puppeteer.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", ...(process.env.CHROME_ARGS ? [process.env.CHROME_ARGS] : [])],
 });
 
-/** Opens a page. `answers`: by path, what the server says the first time, the second time …; the last one stays. */
+/** Opens a page. `answers`: by path, what the server says the first time, the second time …; the last one stays. `files`: to each of FILES. */
 async function open(context, path, answers = {}) {
   const page = await context.newPage();
   await page.setViewport({ width: 1100, height: 720 });
@@ -60,10 +64,11 @@ async function open(context, path, answers = {}) {
   await page.setRequestInterception(true);
   page.on("request", (request) => {
     const at = new URL(request.url()).pathname;
-    const said = all[at];
+    const said = all[at] ?? (FILES.test(at) ? answers.files : undefined);
     if (!said) return void request.continue();
     const answer = said[Math.min(asked[at] ?? 0, said.length - 1)];
     asked[at] = (asked[at] ?? 0) + 1;
+    if (answer === ITSELF) return void request.continue();
     void (answer === OFFLINE ? request.abort("internetdisconnected") : request.respond(answer));
   });
   await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
@@ -96,12 +101,31 @@ const TESTS = {
     await page.waitForFunction(() => !!window.__viewer?.spec, { timeout: 30_000 });
   },
 
+  "furniture, doors and pictures that are refused at first come after all": async (context) => {
+    const page = await open(context, "/viewer", { files: [BUSY, OFFLINE, PROXY, ITSELF] });
+    const missing = () => {
+      const { scene, spec } = window.__viewer ?? {};
+      if (!spec) return ["the plan"];
+      const models = [...spec.furniture.map(({ id }) => id), ...spec.openings.filter(({ leaf }) => leaf).map(({ id }) => `${id}:leaf`)];
+      const pictures = scene.textures.filter((picture) => picture.loadingError || !picture.isReady());
+      return [...models.filter((name) => !scene.getTransformNodeByName(name)), ...pictures.map(({ name }) => name)];
+    };
+    await page.waitForFunction(`!(${missing})().length`, { timeout: 45_000 }).catch(() => undefined);
+    const still = await page.evaluate(missing);
+    check(!still.length, `still missing after the files were refused three times: ${still.join(", ")}`);
+  },
+
   "the list of plans takes a message back": async (context) => {
-    const page = await open(context, "/plans", { "/api/auth/me": [ME], "/api/plans": [PROXY, json([working]), OFFLINE, json([plan])] });
+    const page = await open(context, "/plans", {
+      "/api/auth/me": [ME],
+      "/api/plans": [PROXY, json([working]), OFFLINE, json([plan])],
+      "/api/plans/p1/scene": [BUSY, json({ ...scene, planId: "p1" })],
+    });
     await says(page, "The server isn't answering right now");
     check(!(await page.evaluate(() => document.body.innerText.includes("<"))), "the proxy's own page shows");
     await says(page, "Cannot reach the server", 15_000);
     await page.waitForFunction(() => !document.querySelector(".plan-upload .error") && document.querySelector(".plan-list"), { timeout: 12_000 });
+    await page.waitForSelector(".plan-thumb svg", { timeout: 8000 }).catch(() => problems.push("a plan's drawing that is refused once never shows"));
   },
 
   "a slider goes back when a change isn't possible": async (context) => {

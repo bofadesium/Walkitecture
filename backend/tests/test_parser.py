@@ -395,6 +395,44 @@ def test_a_door_in_a_thick_outer_wall_beside_an_inner_wall(settings, inner, draw
     assert (kind, x, y, width) == ("door", *(pytest.approx(v, abs=0.03) for v in (3.75 + inner / 1000, 0.15, 0.9)))
 
 
+@pytest.mark.parametrize("drawn", ["block", "polyline", "stretched", "lines"])
+@pytest.mark.parametrize("wide", [1200, 2400, 3800])
+def test_a_wide_opening_between_two_rooms_stays_open(settings, wide, drawn):
+    """A door around the corner opens into it, along the wall that isn't there. The opening was walled up."""
+    boxes = [(0, 0, 200, 6000), (7800, 0, 8000, 6000), (0, 0, 8000, 200), (0, 5800, 8000, 6000)]
+    inner = [(200, 3000, 7800, 3100), (3000, 3000, 3100, 5800)]
+    doc = ezdxf.new("R2010")
+    doc.units = InsertUnits.Millimeters
+    msp = doc.modelspace()
+    for a, b in _wall_lines([*boxes, *inner], [(3100, 3000, 3100 + wide, 3100), (3000, 3150, 3100, 3950)]):
+        msp.add_line(a, b, dxfattribs={"layer": "A-WALL"})
+    _add_door(msp, (3050, 3150), 800, (0, 1), (1, 0), drawn)
+
+    walls = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.walls
+    in_line = sorted(sorted((w.start[0], w.end[0])) for w in walls if w.start[1] == w.end[1] == pytest.approx(3.05))
+    assert len(walls) == 7 and [x for ends in in_line for x in ends] == pytest.approx(
+        [0.1, 3.05, 3.1 + wide / 1000, 7.9], abs=0.06
+    )
+    [(kind, *place)] = _openings_at(walls)
+    assert kind == "door" and place == pytest.approx((3.05, 3.55, 0.8), abs=0.06)
+
+
+@pytest.mark.parametrize("drawn", ["block", "polyline", "stretched", "lines"])
+def test_a_doorway_that_is_wider_than_its_door(settings, drawn):
+    """The door doesn't fill it, with a side panel or a wide frame that no layer for doors has."""
+    boxes = [(0, 0, 200, 4000), (5800, 0, 6000, 4000), (0, 0, 6000, 200), (0, 3800, 6000, 4000)]
+    doc = ezdxf.new("R2010")
+    doc.units = InsertUnits.Millimeters
+    msp = doc.modelspace()
+    for a, b in _wall_lines([*boxes, (3000, 200, 3100, 3800)], [(3000, 1500, 3100, 2900)]):
+        msp.add_line(a, b, dxfattribs={"layer": "A-WALL"})
+    _add_door(msp, (3050, 1600), 800, (0, 1), (1, 0), drawn)
+
+    walls = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.walls
+    [(kind, *place)] = _openings_at(walls)
+    assert len(walls) == 5 and kind == "door" and place == pytest.approx((3.05, 2.0, 0.8), abs=0.06)
+
+
 # --- Drawings as offices make them: layer standards, tags, bound drawings ---------------------------------------
 
 

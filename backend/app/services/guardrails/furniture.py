@@ -9,7 +9,15 @@ from app.schemas.building import Building, Footprint, FurnitureItem, Point2, Wal
 from app.services.babylon_scene import SIZE_RANGE, rendered_footprint
 from app.services.furniture_catalog import model_by_file
 from app.services.geometry import SegmentGrid
-from app.services.guardrails.boxes import TOUCH, Box, door_clearances, furniture_box, penetration, wall_boxes
+from app.services.guardrails.boxes import (
+    TOUCH,
+    Box,
+    door_clearances,
+    furniture_box,
+    is_clear,
+    penetration,
+    wall_boxes,
+)
 
 CHAIR_TUCK = 0.2  # m a chair may sit under a table or desk
 MAX_SHIFT = 0.35  # m: furniture moves at most this far from where the drawing put it
@@ -145,8 +153,10 @@ def _place(item: FurnitureItem, walls: _WallIndex, placed: _FurnitureIndex) -> t
         if k < lowest:
             continue
         box = base.moved(dx, dy, k)
-        if all(penetration(box, other)[0] <= allowed for other, allowed in obstacles):
+        in_the_way = next((n for n, obstacle in enumerate(obstacles) if not is_clear(box, *obstacle)), None)
+        if in_the_way is None:
             return (dx, dy, k)
+        obstacles.insert(0, obstacles.pop(in_the_way))  # it is probably in the way of the next spot, too
     return None
 
 

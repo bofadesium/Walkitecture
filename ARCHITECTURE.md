@@ -98,7 +98,7 @@ synchronously with explicit parse options and without the AI steps; the demo pla
 | --- | --- | --- |
 | 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` in the sandbox (D16); DXF cached in `plans.dxf_file` |
 | 2 Describe | `services/drawing_reader.py` (+ `classify.py`, `layers.py`) | **Descriptive drawing JSON** in `plans.drawing`: DXF version, units, extents, summary by category, layers (types + categories), blocks (insert count, category, entity types), and every model-space entity with raw geometry (drawing units), `category`, and the `reason` it was chosen |
-| 3 Build | `services/dxf_parser.py` (+ `round_walls.py`, `room_labels.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
+| 3 Build | `services/dxf_parser.py` (+ `plain_lines.py`, `round_walls.py`, `window_walls.py`, `room_labels.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
 | 4 Scene | `services/babylon_scene.py` | **Babylon scene spec** in `plans.scene`, regenerated after every edit |
 
 Classification signals, strongest first (`classify.py`): block names in English, Spanish, Italian, French, German,
@@ -194,6 +194,20 @@ Round walls (`round_walls.py`): the building model has only straight walls, so t
 wall's thickness apart, become a row of straight pieces that stay within 2 cm of the arc. A door in it hangs in one
 piece, and a window is cut into one window per piece. Arcs without a partner are no walls (door swings, columns),
 except where walls are drawn as single lines: there, only an arc around the end of a line is a door's swing.
+
+Walls of windows (`window_walls.py`): an outer wall that is glass from side to side has no lines of its own, so nothing
+would hold its windows. Windows that stand side by side (up to 0.5 m apart, with the doors between them) are one row;
+a row becomes a wall when no wall goes through it and both of its ends are at a wall or at another such row (a bay
+window). It is as thick as the wall it goes on from, else as the windows are drawn. A single line on a window layer
+that runs along a wall is none (curtains, an open window). Where there are short piers between the windows, these
+count as wall when a window begins at their end (*stubs*, above). Two pieces of a wall join over a gap only when doors
+and windows fill at least half of it: the open leaf of a door around the corner may reach into a wide opening.
+
+What isn't drawn as lines (`plain_lines.py`): `read_dxf` puts plain lines in the place of multilines (with the gaps that
+were cut into them) and of objects that ezdxf doesn't know but that have a picture saved with them (AutoCAD
+Architecture's `AEC_WALL`). Objects without one are left out with a warning. Filled areas on a wall layer (hatches,
+solids) count by their outline when there are hardly any lines on such layers, and a polyline with a width is a wall
+as thick as that.
 
 Rooms' names (`room_labels.py`): a text belongs to the room that its middle is in, and only when that is in a wall, to
 the one where it starts. How wide a text is, is a guess from its letters. Texts of one height and layer that are closely
@@ -443,6 +457,8 @@ backend/app/
     room_names.py         what rooms are called, in seven languages
     dxf_parser.py         DXF → building model
     round_walls.py        its round walls
+    window_walls.py       its walls that are nothing but windows
+    plain_lines.py        multilines, objects of other programs and filled areas as lines
     room_labels.py        its rooms' names: texts of one or several lines, tags
     furniture_catalog.py, furniture_placement.py, furniture_llm.py, glb_bounds.py
     babylon_scene.py      model → scene spec (walls, openings, furniture, map end)

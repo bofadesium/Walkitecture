@@ -49,6 +49,15 @@ def penetration(a: Box, b: Box) -> tuple[float, Point2]:
     return best
 
 
+def is_clear(a: Box, b: Box, allowed: float) -> bool:
+    """Whether two boxes overlap by at most `allowed`: what `penetration` tells, but faster."""
+    dx, dy = a.cx - b.cx, a.cy - b.cy
+    return any(
+        a.radius(ax, ay) + b.radius(ax, ay) - abs(dx * ax + dy * ay) <= allowed
+        for ax, ay in ((a.ux, a.uy), (-a.uy, a.ux), (b.ux, b.uy), (-b.uy, b.ux))
+    )
+
+
 def _corners(box: Box) -> list[Point2]:
     """The four corners of a box."""
     vx, vy = -box.uy, box.ux

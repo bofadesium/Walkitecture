@@ -20,6 +20,7 @@ from ezdxf.lldxf.const import DXFError
 from ezdxf.tools.codepage import toencoding
 
 from app.services.classify import CATEGORIES, DrawingClassifier, LayerPatterns
+from app.services.plain_lines import OF_OTHER_PROGRAMS, with_plain_lines
 
 MAX_POINTS = 2000  # per polyline; keeps pathological drawings bounded
 
@@ -68,7 +69,7 @@ def read_dxf(data: bytes) -> Drawing:
         doc, _auditor = recover.read(io.BytesIO(readable(data)))
     except (DXFError, OSError, ValueError) as exc:
         raise DrawingReadError(f"Could not read DXF: {exc}") from exc
-    return doc
+    return with_plain_lines(doc)
 
 
 def _r(value: float, digits: int = 4) -> float:
@@ -172,6 +173,8 @@ def describe_drawing(data: bytes, patterns: LayerPatterns, *, include_entities: 
     furniture: Counter = Counter()
 
     for entity in msp:
+        if isinstance(entity, OF_OTHER_PROGRAMS):
+            continue
         layer = entity.dxf.get("layer", "0")
         cls = classifier.classify(entity, layer)
         by_category[cls.category] += 1

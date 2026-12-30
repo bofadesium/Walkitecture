@@ -67,6 +67,7 @@ TEXT_TYPES = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF"}
 ANNOTATION_TYPES = TEXT_TYPES | {"DIMENSION", "LEADER", "MULTILEADER", "TOLERANCE"}
 LINEAR_TYPES = {"LINE", "LWPOLYLINE", "POLYLINE"}
 WALL_TYPES = LINEAR_TYPES | {"ARC", "CIRCLE"}  # what a wall is drawn with: those two are the faces of round ones
+FILLED_TYPES = {"HATCH", "MPOLYGON", "SOLID", "TRACE"}
 
 CATEGORIES = ("wall", "window", "door", "room", "room_label", "furniture", "annotation", "hatch", "other")
 

@@ -2,6 +2,34 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — One object of another program no longer fails a drawing, and walls that aren't drawn as lines are walls
+
+- **A CAD drawing with a single object that only another program can read ended with "Unexpected error",** whatever else was in it.
+  The walls, doors and rooms of AutoCAD Architecture are such objects. When a picture of them is saved in the file, it is read now.
+  Otherwise they are left out, and a warning beside the plan says so. If there is nothing else, the message says how to save the
+  drawing so that it can be read (in AutoCAD, "EXPORTTOAUTOCAD").
+- **Walls drawn as "multilines" are walls.** That is AutoCAD's way to draw both sides of a wall in one go. A plan drawn like that
+  failed with "No wall geometry found".
+- **Walls that are only filled areas are walls, too,** and one that is a thick line is as thick as that line. They were left out, or
+  15 cm thick.
+- How it works: `plain_lines.py` (new); `_left_out`, `_wall_candidates` and `_line_width` in `dxf_parser.py`.
+- Tested: 1,230 server tests, 23 of them new, 20 of which fail without the change. 60 made-up flats come out as well as with walls drawn
+  as lines. The objects of other programs are made up, too: no real drawing from AutoCAD Architecture was at hand.
+
+## 2026-12-30 — Outer walls that are all windows
+
+- **A wall that is one window from side to side is there now,** and so is one with only short posts between its windows. Nothing
+  is drawn of such a wall but the glass, so its windows were left out. The checks after an upload then closed the room with a wall
+  and a window of their own. This goes for balcony doors between windows, glass corners and bay windows, too.
+- **A wide opening between two rooms stays open.** When a door around the corner opens into it, it was walled up.
+- **A glass front keeps its door, and a door its window.** One of the two was left out when they touch.
+- Plans with large open rooms are checked in less than half the time.
+- How it works: `window_walls.py` (new); `_Openings` and `beside_opening` in `_pair_double_lines`, `_try_bridge` and `_merge_spans` in
+  `dxf_parser.py`; `is_clear` in `guardrails/boxes.py`.
+- Tested: 101 new server tests, 94 of which fail without the change. In 60 made-up flats, one outer side is all windows. Before, none of
+  them came out as drawn, with posts or without, and now 59 do. So does the wall with four windows of one of the real Italian
+  drawings. The sample house and office stay as they are.
+
 ## 2026-12-30 — The sample house and office as they were drawn, and GitHub's `image` check is green again
 
 - **The two samples show what the server reads now.** The office's kitchen, bathroom and call center have the doorways that the drawing

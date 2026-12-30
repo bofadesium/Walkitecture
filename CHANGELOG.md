@@ -2,6 +2,15 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-30 — The PICO app lets you choose a floor plan
+
+- **"Choose a file" in the PICO app no longer greys out your files.** The page asks for ".dwg", ".pdf" and so on, but Android's file
+  picker only knows MIME types, and none of them matched. All files show now; the page says so if one isn't a floor plan. The
+  newest release, 1.2, still has this mistake.
+- How it works: `pickerMimeTypes` in `web/FilePickerActivity.kt` of the app.
+- Tested: 3 new unit tests, which run when GitHub builds the app. Not tried on a PICO or in the PICO Emulator: the mistake was found
+  in our code and in that of Android's WebView and file picker.
+
 ## 2026-12-30 — Open kitchens and large floors no longer freeze the page
 
 - **Three names in one open room could freeze a plan's page for good.** Kitchen, dining and living room in a row, at equal

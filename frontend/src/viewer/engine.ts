@@ -38,6 +38,7 @@ import { WalkSounds } from "./sound";
 import { Swings } from "./swings";
 import { FloorTrail } from "./trail";
 import { toggleUnits, type Units } from "./units";
+import { type ShownZone, Zones } from "./zones";
 import { type XrHost, XrSession } from "./xr";
 
 const GRAVITY = -9.81 / 60; // per frame at 60 fps
@@ -52,6 +53,8 @@ const FELL_BELOW = -2; // m: a walker this far under the floor is put back at th
 const OUT_OF_MAP = 0.5; // m beyond the map's boundary walls, likewise
 const DOOR_REACH = 2.5; // m: a door this close under the crosshair can be opened with E
 const AIM_REACH = 14; // m: how far away something can be put in first person
+const UNDER_SWINGS = 0.01; // m over the wall tops: door zones, which the doors' swings lie on
+const JUMP = 1.2; // m: who gets this far in one frame was put there
 const FOCUS_EVERY = 6; // frames between door-focus checks
 const UNSTICK_EVERY = 2; // frames between checks for colliders overlapping the walker
 /** m a collider must reach into the walker's body before it is let go: it trapped the walker (a door swung shut
@@ -165,7 +168,7 @@ export class Viewer {
   readonly sounds = new WalkSounds();
   /** The lot, the neighborhood and the sky around the plan in first person (see surroundings.ts). */
   readonly surroundings: Surroundings;
-  /** Where the walking camera stood on the last frame, for footsteps. */
+  /** Where the walking camera stood on the last frame, for footsteps and doors. */
   private lastStep: Vector3 | null = null;
   /** Colliders let go of because they overlapped the walker (`freeTheWalker`). */
   private readonly ghosts = new Set<AbstractMesh>();
@@ -181,6 +184,7 @@ export class Viewer {
   readonly ghost: Ghost;
   /** How the doors swing, in the view from above. */
   readonly swings: Swings;
+  private readonly zones: Zones;
   /** Doors with something in their way, by opening id: drawn in red. */
   private blocked: ReadonlySet<string> = new Set();
   /** Seen from above, walls are cut below their tops at doors and windows, as on a floor plan. */
@@ -240,6 +244,7 @@ export class Viewer {
     this.surroundings = new Surroundings(scene, exclude, fixedLook?.surroundings);
     this.trail = new FloorTrail(scene);
     this.swings = new Swings(scene, "swings", () => (this.xr.current ? this.xr.tabletopPixelsPerMeter : this.cameras.pixelsPerMeter()));
+    this.zones = new Zones(scene);
     this.ghost = new Ghost(scene, this.furniture, () => this.cameras.pixelsPerMeter());
     this.xr = new XrSession(this.xrHost());
     this.xr.onToggleUnits = toggleUnits;
@@ -254,7 +259,7 @@ export class Viewer {
     });
 
     scene.onBeforeRenderObservable.add(() => this.keepOnTheMap());
-    scene.onAfterRenderObservable.add(() => this.footsteps());
+    scene.onAfterRenderObservable.add(() => this.walked());
     scene.onBeforeRenderObservable.add(() => {
       if (this.frame % UNSTICK_EVERY === 0) this.freeTheWalker();
     });
@@ -387,6 +392,13 @@ export class Viewer {
   setBlockedDoors(ids: ReadonlySet<string>): void {
     this.blocked = ids;
     this.showSwings();
+  }
+
+  /** Marks the clear floor of doors: on the wall tops from above, as their swings are, and on the floor while walking. */
+  showZones(zones: readonly ShownZone[]): void {
+    const { cameras, spec, xr } = this;
+    if (xr.current || !spec) return this.zones.show([], null);
+    this.zones.show(zones, cameras.mode === "top-down" ? { height: spec.wallHeight + UNDER_SWINGS, pixelsPerMeter: cameras.pixelsPerMeter() } : null);
   }
 
   private showSwings(): void {
@@ -596,7 +608,8 @@ export class Viewer {
       };
       const hit = this.scene.pickWithRay(ray, target);
       const meta = hit?.pickedMesh?.metadata as MeshMeta | undefined;
-      if (hit?.hit && meta?.kind === "door" && meta.openingId && this.doors.has(meta.openingId)) {
+      // A door that opened by itself also shuts by itself.
+      if (hit?.hit && meta?.kind === "door" && meta.openingId && this.doors.has(meta.openingId) && !this.doors.openedItself(meta.openingId)) {
         focus = { id: meta.openingId, open: this.doors.isOpen(meta.openingId) };
       }
     }
@@ -679,13 +692,28 @@ export class Viewer {
     this.scene.clearColor = passthrough ? PASSTHROUGH : firstPerson ? SKY : BLUEPRINT;
   }
 
-  /** Footsteps while walking in first person (keyboard, thumbstick, or for real in a headset); not in the tabletop. */
-  private footsteps(): void {
+  /**
+   * Footsteps, and doors that open, while walking in first person (keyboard, thumbstick, or for real in a headset); not in
+   * the tabletop.
+   */
+  private walked(): void {
     const walking = this.cameras.mode === "first-person" && !this.xr.current?.tabletop;
     const here = walking ? this.body.position : null;
-    // Whoever goes up or down is falling or flying.
-    if (here && this.lastStep && Math.abs(here.y - this.lastStep.y) < 0.01) this.sounds.walked(Math.hypot(here.x - this.lastStep.x, here.z - this.lastStep.z));
+    const last = this.lastStep;
     this.lastStep = here ? here.clone() : null;
+    if (!here || !last) return;
+    const step: Point = [here.x - last.x, here.z - last.z];
+    const meters = Math.hypot(...step);
+    // Whoever goes up or down is falling or flying.
+    if (Math.abs(here.y - last.y) < 0.01) this.sounds.walked(meters);
+    if (this.isDriven || meters > JUMP) return; // a tour has the doors to itself
+    const seconds = this.engine.getDeltaTime() / 1000;
+    // Where they want to go, which a wall may keep them from, as fast as they get there.
+    const { x, z } = this.body.cameraDirection;
+    const wanted = Math.hypot(x, z);
+    const speed = seconds ? meters / seconds : 0;
+    const going: Point = wanted > 1e-4 ? [(x / wanted) * Math.max(speed, 1), (z / wanted) * Math.max(speed, 1)] : meters ? [(step[0] / meters) * speed, (step[1] / meters) * speed] : [0, 0];
+    this.doors.letThrough([here.x, here.z], going, seconds, (open) => this.sounds.door(open));
   }
 
   /** The camera that walks: the headset's while a life-size XR session runs, else the keyboard walker. */
@@ -801,6 +829,7 @@ export class Viewer {
     this.trail.dispose();
     this.ghost.dispose();
     this.swings.dispose();
+    this.zones.dispose();
     this.shell.dispose();
     this.materials.dispose();
     this.highlight.dispose();

@@ -11,15 +11,17 @@
 //             career and another level begins a new one; levels and money on the page with the modes; a phone.
 //   creative  walls are drawn, moved and refused where a door is, doors go into them, furniture is dragged off the
 //             template, turned and removed, rooms get their names, undo and redo, the plan is there after a reload, and
-//             things can be built while walking and with a finger.
+//             things can be built while walking and with a finger; doors keep their clear floor, and open for whoever
+//             walks through.
 //   demo      the walls stand on their drawing, the tour lands and walks through open doors, Space pauses, W takes over,
 //             the tour goes on and the next preset follows; the dollhouse changes; a phone, and less motion.
 //   modes     pointing at a room opens its door and brings the walker there, a click walks in, leaving a mode comes out
 //             of its door, done jobs carry their stamp; on a phone, scrolling walks down the hall; a page whose files
 //             don't arrive says so, and can be loaded again.
 //   headset   (emulated) a whole job is played on the board that hangs in front of you, answered with the trigger;
-//             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk; doors of the
-//             model on the table open another way, with the trigger or from a keyboard; a whole job from a keyboard; a plan goes along to another browser.
+//             entering a tour in mid-air or creative mode from above puts you on the floor, and you can walk, through doors
+//             too; doors of the model on the table open another way, with the trigger or from a keyboard; a whole job from a
+//             keyboard; a plan goes along to another browser.
 import puppeteer from "puppeteer-core";
 import { frames, letGo, lookAt, modelMissing, pullTrigger, wearHeadset } from "./headset.mjs";
 
@@ -89,6 +91,37 @@ const stand = async (page, [x, z], [tx, tz] = [x, z + 1]) => {
     [x, z, tx, tz],
   );
   await frames(page, 3);
+};
+/** A door of the plan: 1.6 m in front of it, far beyond it, and whether it is open and they are through. */
+const doorAhead = (page, id = null) =>
+  page.evaluate((id) => {
+    const { openings } = window.__viewer.spec;
+    const door = id ? openings.find((opening) => opening.id === id) : openings.find(({ leaf }) => leaf);
+    const [x, , z] = door.position;
+    const [nx, nz] = [Math.sin(door.rotationY), Math.cos(door.rotationY)]; // out of the wall
+    const spot = (away) => [x + nx * away, z + nz * away];
+    return { id: door.id, before: spot(1.6), beyond: spot(-4) };
+  }, id);
+/** Whether someone who walks (`walk`, until it is called with false) gets through a door that nobody opened, and it shuts behind them. */
+const goesThrough = async (page, { id, before, beyond }, walk, who) => {
+  const isOpen = () => page.evaluate((id) => window.__viewer.isDoorOpen(id), id);
+  const until = (test, args, problem) => page.waitForFunction(test, { timeout: 15000 }, ...args).catch(() => problems.push(`${who}: ${problem}`));
+  await sleep(400);
+  check(!(await isOpen()), `${who}: a door opens for someone who only stands there`);
+  await walk(true);
+  await until((id) => window.__viewer.isDoorOpen(id), [id], "the door doesn't open for someone who walks towards it");
+  await until(
+    ([ax, az], [bx, bz]) => {
+      const { x, z } = window.__viewer.scene.activeCamera.globalPosition;
+      const length = Math.hypot(bx - ax, bz - az);
+      return ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length > 2.6; // a meter behind the door
+    },
+    [before, beyond],
+    "the door can't be walked through",
+  );
+  await sleep(300);
+  await walk(false);
+  await until((id) => !window.__viewer.isDoorOpen(id), [id], "the door stays open behind someone");
 };
 const waitFor = async (page, selector, wanted, what) => {
   try {
@@ -387,6 +420,21 @@ async function creative() {
     await waitFor(page, ".creative-bench", "is the bedroom now", "creative: room name");
     await shot("creative-room");
 
+    // The clear floor of the two doors: shown to whoever holds something, and in red where it would stand
+    const zones = () => page.evaluate(() => JSON.parse(window.__viewer.zones.shown || "[[]]")[0].map(({ crowded }) => crowded));
+    check((await zones()).length === 0, "creative: the doors' clear floor shows although nobody holds anything");
+    await page.click('.cut[data-symbol="bed_king"]');
+    await point([1.4, 1]);
+    check((await tag()) === "The door needs this space.", `creative: a bed in front of the door says "${await tag()}"`);
+    const red = await zones();
+    check(red.length === 4 && red.includes(true) && red.includes(false), `creative: in red, with a bed in front of a door: ${red}`);
+    await shot("creative-door-zones");
+    await point([1.4, 1]);
+    await page.mouse.down();
+    await page.mouse.up();
+    await press("Escape");
+    check((await plan(page, "true")).furniture.length === 1, "creative: a bed can be put in front of a door");
+
     const facing = JSON.stringify(now.furniture[0].facing);
     await point([4.9, 1.2]);
     await press("r");
@@ -436,6 +484,12 @@ async function creative() {
     await shot("creative-walking");
     await page.mouse.click(500, 350);
     now = await plan(page, "plan.furniture.length === 2", "nothing is put down while walking");
+
+    log("creative: through a door without a key");
+    await press("Escape");
+    const ahead = await doorAhead(page, door);
+    await stand(page, ahead.before, ahead.beyond);
+    await goesThrough(page, ahead, (on) => (on ? page.keyboard.down("w") : page.keyboard.up("w")), "creative");
   } catch (error) {
     problems.push(`creative: ${error.message}`);
     await shot("creative-stuck");
@@ -606,6 +660,18 @@ async function fingers() {
     check(lying, "creative: a wide plan isn't turned on its side on an upright phone");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(wide <= 0, `creative: the page is ${wide} px wider than a phone`);
+
+    await press(page, "Walk through it");
+    await page.waitForFunction(() => window.__viewer.cameras.mode === "first-person", { timeout: 8000 });
+    await sleep(600);
+    const ahead = await doorAhead(page);
+    await stand(page, ahead.before, ahead.beyond);
+    const walk = async (on) => {
+      if (!on) return page.touchscreen.touchEnd();
+      await page.touchscreen.touchStart(80, 560); // beside the button that opens the door
+      for (let up = 30; up <= 150; up += 30) await page.touchscreen.touchMove(80, 560 - up);
+    };
+    await goesThrough(page, ahead, walk, "creative with a finger");
   } catch (error) {
     problems.push(`creative with a finger: ${error.message}`);
     await shot("creative-phone-stuck");
@@ -891,19 +957,20 @@ const enterVr = async (page) => {
     { timeout: 20000 },
   );
 };
+/** Pushes the left stick forward, or lets go of it. */
+const pushStick = (page, on) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), on ? -1 : 0);
 /** Walks with the left stick, which also puts the card with the controls away: for some seconds, or until `meters` are behind
  * one. A slow computer draws few pictures a second, and one only walks a little with each. */
 const walkInVr = async (page, seconds, meters = Infinity) => {
-  const push = (value) => page.evaluate((v) => window.__xrDevice.controllers.left.updateAxes("thumbstick", 0, v), value);
   const head = () => page.evaluate(() => window.__viewer.xr.camera.position.asArray());
   const before = await head();
-  await push(-1);
+  await pushStick(page, true);
   let walked = 0;
   for (const end = Date.now() + seconds * 1000; walked < meters && Date.now() < end; await sleep(100)) {
     const now = await head();
     walked = Math.hypot(now[0] - before[0], now[2] - before[2]);
   }
-  await push(0);
+  await pushStick(page, false);
   return walked;
 };
 
@@ -1081,6 +1148,12 @@ async function othersInHeadset() {
       const walked = await walkInVr(page, 12, 0.5);
       check(walked >= 0.5, `headset, entered from ${name}: the stick doesn't walk (${walked} m)`);
       await shot(picture);
+      if (path.includes("creative")) {
+        const ahead = await doorAhead(page);
+        await page.evaluate(([x, z]) => Object.assign(window.__viewer.xr.camera.position, { x, z }), ahead.before);
+        await lookAt(page, [ahead.beyond[0], height, ahead.beyond[1]]);
+        await goesThrough(page, ahead, (on) => pushStick(page, on), "headset");
+      }
       await page.evaluate(() => window.__viewer.xr.exit());
       await page.waitForFunction(() => !window.__viewer.xr.current, { timeout: 10000 });
     } catch (error) {

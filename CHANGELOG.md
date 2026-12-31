@@ -11,8 +11,8 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **A floor plan from the scan.** Walls, open doorways and the floor's area, with a scale bar. The room height sets the scale, and
   "Upside down?" turns a scan whose floor was taken for its ceiling. The plan can be downloaded, or sent to the usual upload with
   **Walk it in 3D** to become a building to walk.
-- **A video on the front page**, from YouTube's privacy-enhanced player. It is shown once `VIDEO_ID` in `landing/youtube.ts` has the
-  video's id; it is empty for now.
+- **A video on the front page**, from YouTube's privacy-enhanced player, under the cabin: [the Walkitecture video](https://youtu.be/jf48NZezYP8).
+  Another one goes in as `VIDEO_ID` in `landing/youtube.ts`.
 - The scan is read in the browser and is not uploaded. Only the plan goes to the server, and only with **Walk it in 3D**.
 - How it works: `scan/floorPlan.ts`, `scan/clouds.ts`, `scan/drawPlan.ts`, `scan/SplatView.tsx` and `scan/ScanPage.tsx` (all new);
   Babylon.js's own Gaussian splat loader.

@@ -165,3 +165,8 @@ test("a YouTube link gives its video's id, and a channel's link none", async () 
     assert.equal(videoId(link), "dQw4w9WgXcQ", link);
   for (const link of ["https://youtube.com/bofadesium", "https://www.youtube.com/@bofadesium", ""]) assert.equal(videoId(link), null, link);
 });
+
+test("the front page has a video", async () => {
+  const { VIDEO_ID, videoId } = await import("../src/landing/youtube.ts");
+  assert.equal(videoId(VIDEO_ID), "jf48NZezYP8");
+});

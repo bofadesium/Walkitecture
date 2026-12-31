@@ -2,6 +2,14 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — A generated bathroom called "BAÑO" is written without a box in its name
+
+- **The font of the generated plans has no "Ñ"**, so it drew a box in "BAÑO", which no real plan has. The name is "BANO"
+  now, as drawings in CAD fonts without that letter write it. The houses for the next round of training on the Jetson
+  were made before this: about one in seven has such a box in a bathroom's name, which is labeled as nothing.
+- Tested: 63 detector tests, 1 of them new, which fails without the change: every room name is checked against the
+  font's letters.
+
 ## 2026-12-31 — Generated houses with bathrooms, kitchens and dining tables, to train the detector on
 
 - **`synth_furniture.py --whole-house` draws houses the way American presentation plans do,** which is where v3 misses

@@ -728,7 +728,7 @@ ROOM_FURNITURE = {
 }
 ROOM_NAMES = {"bedroom": ["BEDROOM", "BED", "MASTER BED", "DORMITORIO", "BR"], "office": ["OFFICE", "STUDY", "ESTUDIO"],
               "kitchen": ["KITCHEN", "COCINA", "KIT."], "living": ["LIVING", "LIVING ROOM", "FAMILY", "SALA"],
-              "bath": ["BATH", "BATH 2", "P. BATH", "MASTER BATH", "WC", "BAÑO"],
+              "bath": ["BATH", "BATH 2", "P. BATH", "MASTER BATH", "WC", "BANO"],
               "dining": ["DINING", "DINING ROOM", "DINE", "COMEDOR"]}  # fmt: skip
 # --whole-house: what each kind of room gets (the first one always), and how often each kind comes.
 HOUSE_FURNITURE = {

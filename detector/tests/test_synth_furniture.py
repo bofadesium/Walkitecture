@@ -103,6 +103,14 @@ def test_sizes_in_feet_as_american_plans_write_them():
     assert sf.feet(3.05) == "10"
 
 
+def test_room_names_are_written_in_letters_the_font_has():
+    """Pillow's own font has no Ñ or Ó: it draws a box in their place, which no real plan has."""
+    font = sf._font(40)
+    box = bytes(font.getmask("\uffff"))
+    names = {name for names in sf.ROOM_NAMES.values() for name in names}
+    assert not [name for name in names for c in name if c != " " and bytes(font.getmask(c)) == box]
+
+
 def test_same_seed_same_plan(tmp_path):
     a, b = _dirs(tmp_path / "a"), _dirs(tmp_path / "b")
     sf.make_one(3, str(a), 1, None, 0.0, [], 0.0, 512)

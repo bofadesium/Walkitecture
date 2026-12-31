@@ -3,8 +3,8 @@
     python train_loop.py DATASET_DIR/data.yaml --start runs/furniture/v1/weights/best.pt [--wait-pid PID]
 
 Each round fine-tunes the current best model ("champion") for --epochs more epochs with a lower learning
-rate and a new seed, and keeps it only if its validation mAP50-95 improved. The test split is never used to
-choose a model, so its score (logged for every round) stays an honest estimate. The champion
+rate (AdamW at 0.0002) and a new seed, and keeps it only if its validation mAP50-95 improved. The test split
+is never used to choose a model, so its score (logged for every round) stays an honest estimate. The champion
 lives in detector/runs/furniture/champion/ (best.pt + best.onnx, + best.engine on a Jetson); every round is
 logged in detector/runs/furniture/loop.csv.
 
@@ -43,7 +43,10 @@ def crown(weights: Path, imgsz: int) -> None:
     model = YOLO(str(tmp / "best.pt"))
     model.export(format="onnx", imgsz=imgsz, simplify=True)
     if platform.machine() == "aarch64":
-        model.export(format="engine", imgsz=imgsz, half=True)
+        try:  # TensorRT needs a lot of memory to build; the server only needs the ONNX file
+            model.export(format="engine", imgsz=imgsz, half=True)
+        except Exception as exc:  # noqa: BLE001 - a champion without an engine is still a champion
+            print(f"TensorRT export failed, keeping the champion without it: {exc}")
     shutil.rmtree(CHAMPION, ignore_errors=True)
     tmp.rename(CHAMPION)
 
@@ -86,7 +89,9 @@ def main() -> None:
         name = f"loop{rnd:03d}"
         YOLO(str(CHAMPION / "best.pt")).train(
             data=args.data, epochs=args.epochs, batch=args.batch, imgsz=args.imgsz, project=str(RUNS), name=name,
-            exist_ok=True, workers=2, patience=10, lr0=0.002, warmup_epochs=0, seed=rnd, close_mosaic=5, **AUG,
+            exist_ok=True, workers=2, patience=10, warmup_epochs=0, seed=rnd, close_mosaic=5, **AUG,
+            # Named, because optimizer=auto ignores lr0 (it picked AdamW at 0.0005, the rate of a first training).
+            optimizer="AdamW", lr0=0.0002,
         )  # fmt: skip
         candidate = RUNS / name / "weights" / "best.pt"
         m, _ = score(candidate, args.data, args.imgsz, args.batch, "val")

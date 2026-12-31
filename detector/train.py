@@ -37,7 +37,10 @@ def main() -> None:
         fliplr=0.5, flipud=0.5, degrees=0.0, hsv_h=0.0, hsv_s=0.0, hsv_v=0.2, mosaic=1.0, scale=0.3,
     )  # fmt: skip
     best = YOLO(str(RUNS / args.name / "weights" / "best.pt"))
-    metrics = best.val(data=args.data, split="test", imgsz=args.imgsz, batch=args.batch)
+    # Named, like the training above: without project=, Ultralytics saves into its global runs_dir, which on
+    # the Jetson belongs to another project.
+    metrics = best.val(data=args.data, split="test", imgsz=args.imgsz, batch=args.batch, project=str(RUNS),
+                       name=f"{args.name}-test", exist_ok=True)  # fmt: skip
     print(f"test mAP50 {metrics.box.map50:.3f}  mAP50-95 {metrics.box.map:.3f}")
     for i, ap in zip(metrics.box.ap_class_index, metrics.box.maps[metrics.box.ap_class_index], strict=True):
         print(f"  {best.names[int(i)]:<12} mAP50-95 {ap:.3f}")

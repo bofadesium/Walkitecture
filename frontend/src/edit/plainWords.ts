@@ -8,7 +8,7 @@ export function plainWords(text: string): string {
     .replace(" along its normal. Room outlines were not updated.", ".")
     .replace(" and its openings ", " with ")
     .replace(/^Wall wall_\d+ is/, "This wall is")
-    .replace(/\b(to clear|clear of) (.+?)\.(?= |$)/g, (_, clear: string, things: string) => `${clear} ${inTheWay(things.split(", "))}.`)
+    .replace(/\b(to clear|clear of) (.+?)\.(?=\s|$)/g, (_, clear: string, things: string) => `${clear} ${inTheWay(things.split(", "))}.`)
     .replace(/\b(windows?|walls?|door|doorway|room|opening) (?:window|wall|door|room|opening)_\d+/gi, "$1")
     .replace(/ furniture_\d+/g, "") // comes after what it is: "sink furniture_6"
     .replace(/\b(window|wall|door|room|opening)_\d+/g, "a $1")

@@ -286,7 +286,8 @@ drawing. In pixels until the scale is known:
    Without doors, walls are 0.15 m thick. It can also be given.
 7. **Furniture.** The detector finds much less in a picture with twice or half as many pixels per meter as the ones it
    learned from. So it comes last, when the scale is known, and sees the plan clean, straight, without its surroundings,
-   and at 90 pixels per meter (`detect_in_plan`).
+   and at 80 pixels per meter (`detect_in_plan`). What it sees in the walls is left out: a dark end of a wall beside a
+   window looks like a shelf.
 
 `is_no_plan` refuses pages of text and photos, where the pieces are short, enclose nothing and end anywhere. Rooms have
 no names, unless the AI review reads them in the picture. Round walls are not found, nor are slanted ones of two lines

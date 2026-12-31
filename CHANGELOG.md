@@ -4,8 +4,8 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 
 ## 2026-12-31 — Architects' plans as pictures: hatched walls, dashed doors, and a size that is closer to the truth
 
-- **Walls are told apart by their hatch.** Architects fill walls with slanted lines. Beside them, the boards of a floor or the lines of
-  furniture became walls, too. Now a wall is what has these slanted lines in it, also in a small picture.
+- **Walls are told apart by their hatch.** Architects fill walls with slanted lines. Beside them, the boards or tiles of a floor and the
+  lines of furniture became walls, too. Now a wall is what has these slanted lines in it, also in a small picture.
 - **Doors whose swing is drawn with a dashed line are found,** also where one fills a hallway from wall to wall, or has a threshold.
   They are known by their dashes, which are all as long as each other. In pictures of the sample office in seven ways, 92 of 147 doors
   are there, before 71.
@@ -14,10 +14,25 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   a plan four times too large.
 - **In the sample office, the door of "Call center 1" is in its own wall.** It was in the one beside it, where nobody drew a door. In the
   sample apartments, a slit of 15 cm beside a door is closed.
+- **Pieces of wall are no furniture.** The new detector takes dark ends of walls beside windows for shelves and fridges, which then stood
+  in the middle of a room or in front of the house. What it sees in a wall is left out now. And it sees every plan at 80 pixels per
+  meter, where it is wrong least often: in the example picture, 17 of 39 pieces are found and 2 are wrong.
+- **Pictures are read about a fifth faster,** with the same results.
+- **Every line about what changed after an upload is a sentence.** All but the last one said "Moved bed 0.10 m to clear walkway a door-a
+  door." Now it is "to clear the way between two doors."
 - How it works: `raster_hatch.py` (new) finds hatched walls. `raster_swings.py` and `raster_lines.py` (new) have what was in
   `raster_gaps.py` about swings and lines; `evenly` and `exact_leaf` in the first one are about dashes and leaves. For CAD drawings,
-  `_door_line` and `_up_to` in `dxf_parser.py`. ARCHITECTURE.md §4.6 says more.
-- Tested: TODO
+  `_door_line` and `_up_to` in `dxf_parser.py`. For furniture, `_in_walls` in `furniture_detector.py`. For the sentences,
+  `edit/plainWords.ts`. ARCHITECTURE.md §4.6 says more.
+- Tested: 1,575 server tests, 40 of them new here, 33 of which fail without the change; ruff, 151 unit tests, ESLint, type check and build.
+  Of 120 made-up plans with hatched walls in five sizes, 114 come out as drawn, before 111, of 240 with tiles 228, before 215, and of 8
+  with a herringbone floor beside hatched walls 7, before 2. None of 984 others in 41 ways of drawing is worse. In the four real CAD
+  drawings as pictures, 182 of 266 doors and 140 of 210 windows are found, before 162 and 134. 200 damaged plans and 170 other pictures
+  don't crash it. In a browser: every test without a backend, the headset test in a 740 × 300 window, and the smoke test with a backend,
+  a database and an uploaded picture. The layout test waits until the walker stands still before the double door. On a busy computer, it
+  failed now and then.
+- Merged main (the furniture detector v3, the new README and the generated houses) into this work. All tests ran on both together. The
+  made-up plans were compared before that. What came in from main changes nothing about walls, doors and windows.
 
 ## 2026-12-31 — Phones on their side, German keyboards, and an upload that calls nobody back
 
@@ -155,6 +170,46 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   drawn with solid, gray and outlined walls, 54 to 58 of them as blurry photos, and nine of ten with hatched walls. Before, one of
   30 did. 280 damaged plans and 510 other pictures don't crash it. Round walls aren't found in pictures. No real scan or phone
   photo of a plan was at hand, only the example and four drawings that were turned into pictures.
+
+## 2026-12-31 — Generated houses with bathrooms, kitchens and dining tables, to train the detector on
+
+- **`synth_furniture.py --whole-house` draws houses the way American presentation plans do,** which is where v3 misses
+  most: bathrooms with toilets, vanities, and showers drawn as a box with an X, kitchens with a stove and a sink in the
+  counter and an island with bar stools, dining tables with their chairs as plain boxes, closets with a dashed rod and
+  folding doors, and room names with their size in feet written across the bed or the table. All of it is labeled
+  but counters and islands, which have no class.
+- **v3 hardly knows these.** On 40 such houses it finds 9% of the sinks, 5% of the showers, 18% of the stoves, 65% of
+  the toilets and 63% of the tables. The training loop on the Jetson gets them next, line-drawn and shaded.
+- Without `--whole-house` it draws exactly what it drew before. Nothing changes in the app.
+- How it works: `make_diningset`, `make_island`, `make_vanity`, `draw_shower`, `draw_stove` and `write_room_name` in
+  `synth_furniture.py`; the commands are in `detector/README.md`.
+- Tested: 62 detector tests, 22 of them new: the boxes of 10 houses fit what they label, and chairs pushed under a
+  table are labeled by the part one sees. Without `--whole-house`, 30 plans came out byte for byte as before.
+
+## 2026-12-31 — Furniture in plans drawn to sell a house is found
+
+- **Uploads of such plans get three times as much furniture.** These plans draw furniture as grey shapes on a wood or
+  tile floor. On `examples/floor-plan-darkmode.png` the detector now finds 18 of its 39 pieces of furniture, where it
+  found 6: both sofas, all 6 nightstands, 2 of the 3 beds and 4 armchairs. Its 3D plan has 21 pieces instead of 4. The
+  detector still misses the dining chairs, the dining table, the closets and the bathrooms' showers and sinks, and 3 of
+  its boxes are wrong: a bedroom's bed becomes a table, for example.
+- **One piece of furniture where the detector sees two.** When it calls one spot two things, such as a sofa and a bed,
+  only the likelier one stays. In the example, the great room had a bed in the middle instead of its sofa. On 300
+  generated plans this takes away 52 wrong boxes and 24 right ones, where the wrong one was the likelier.
+- **The new detector, v3** (`detector/models/furniture-v3.onnx`), is v2 trained for 40 more epochs on 7,374 pictures:
+  2,587 real drawings, 2,680 generated plans and 2,107 shaded copies of them. On shaded copies of the 1,538 real test
+  drawings it scores 0.890 mAP50, against 0.692 for v1. Those copies come from the same tool as its training pictures,
+  so they flatter it. On the drawings as they are it scores 0.873, against 0.886 for v1, which is still better on tables.
+- It is the default of the backend and the Docker image now. `DETECTOR_MODEL_PATH` still picks another one.
+- `train.py` saves its final test under `detector/runs/`. It went to Ultralytics' global folder, which on the Jetson
+  belongs to another project.
+- How it works: `BUNDLED_DETECTOR_MODEL` in `config.py`, `one_per_object` in `furniture_detector.py`; the scores are in
+  `detector/models/README.md`.
+- Tested: 1,062 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff, 40 detector tests. Of the two
+  that run the bundled model, one now scores it against the hand-made boxes, the other checks the example's 3D plan.
+  Without one piece per spot, 3 tests fail: 2 new ones, and the one on the example, which now allows fewer wrong boxes.
+  Before that change, `eval_detector.py` gave v1, v2 and v3 the same scores here as on the Jetson. The example was
+  uploaded with v1, with v3 and with v3 and one piece per spot, and looked at from above in the viewer.
 
 ## 2026-12-30 — One object of another program no longer fails a drawing, and walls that aren't drawn as lines are walls
 
@@ -426,6 +481,26 @@ This is about uploads without an AI key, where the names of a drawing's blocks t
 - How it works: `_plain`, `_amount`, `_factor` and `_direction_sign` in `services/interpreter.py`; `untilAnswered` in `api/client.ts`.
 - Tested: 588 backend tests (46 new ones; 3 skipped as below), ruff, 113 unit tests, ESLint, type check and build, and
   `npm run e2e:setbacks`, where the tunnel is busy now, too. 580,000 random sentences don't crash the chat. Not tried with a real AI key.
+
+## 2026-12-30 — The README describes the app as it is now, and says what is not live yet
+
+- **New section "Where to see it":** the live site still shows the first version, from November 8, and the released PICO app the
+  one from December 21. The README says what is missing in each. The steps for the judges no longer use the `demo` login, which
+  the live site refuses, and say that drawing a plan needs app 1.3.
+- **New section "In the viewer":** the keys and fingers, room names and sizes, your height, materials, surroundings and sound.
+  Most of it stood under "PICO headsets", or nowhere.
+- **New pictures at the top:** a cabin that goes from its drawing to a walk through it, a house from above and the list of room
+  sizes. The recordings there were from November and 86 MB together; these are 3 MB. The old files are still in `examples/`.
+- **Corrected:** the building model's version is 1, two edit operations were missing, a DWG's DXF is kept on the server, units
+  and scale can only be changed through the API, and the door model's license isn't confirmed yet.
+- **In PICO app 1.2 nobody can choose a file to upload,** so the judges' steps say to upload in a browser and then log in to the
+  app, and in PICO Browser for the walk. That was found in the app's code, not tried on a headset. Version 1.3 has the fix.
+- **With today's fixes in it:** number keys answer story mode's questions in a headset without a controller, the chat asks back when
+  a request isn't clear, a room's tag gives it its name, phone photos are turned the right way, layers are understood in seven
+  languages, round walls are walls, pages that a busy tunnel refuses load again, and there is `npm run e2e:setbacks`.
+- Tested: every link and heading that the README points to exists, and the diagram draws. The site was built, and the new
+  pictures were taken from it, those of the sample house and office as they are read now. Only documentation changed, so the
+  other tests were not run here; they run on the pull request.
 
 ## 2026-12-30 — A bug hunt: chat edits, uploads, lost logins and changes, and the headset
 

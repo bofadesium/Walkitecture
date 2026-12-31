@@ -1,7 +1,7 @@
 """Score furniture detectors on hand-labeled plan pictures, the way an upload runs them.
 
     uv run python scripts/eval_detector.py ../detector/eval/floor-plan-darkmode.json \
-        --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx [--draw OUT_DIR] [--json OUT]
+        --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v3.onnx [--draw OUT_DIR] [--json OUT]
 
 Each picture is read as an upload is (raster_plan.parse_image), and each model sees it as on the server
 (furniture_detector.detect_in_plan: clean and straight, at the size that the model knows furniture in, in
@@ -20,20 +20,11 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 import cv2  # noqa: E402
 
-from app.config import Settings  # noqa: E402
+from app.config import BUNDLED_DETECTOR_MODEL, Settings  # noqa: E402
 from app.schemas.parse import ParseOptions  # noqa: E402
-from app.services import detector_eval, furniture_detector, plan_image, raster_plan  # noqa: E402
+from app.services import detector_eval, plan_image, raster_plan  # noqa: E402
 
 GREEN, RED, ORANGE = (60, 170, 60), (40, 40, 220), (0, 150, 255)  # BGR
-
-
-def furniture_in(gray, plan, settings: Settings) -> list[furniture_detector.Detection]:
-    """What an upload finds, as boxes in the picture's pixels."""
-    boxes = []
-    for kind, x0, y0, x1, y1, sure in furniture_detector.detect_in_plan(gray, plan.building, plan.stats, settings):
-        xs, ys = zip(*raster_plan.in_picture(plan.stats, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), strict=True)
-        boxes.append((kind, min(xs), min(ys), max(xs), max(ys), sure))
-    return boxes
 
 
 def draw(gray, score: detector_eval.Score, out: Path) -> None:
@@ -53,7 +44,7 @@ def draw(gray, score: detector_eval.Score, out: Path) -> None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("labels", type=Path, nargs="+", help="label files such as detector/eval/*.json")
-    p.add_argument("--model", type=Path, nargs="+", default=[ROOT / "detector" / "models" / "furniture-v1.onnx"])
+    p.add_argument("--model", type=Path, nargs="+", default=[BUNDLED_DETECTOR_MODEL], help="default: the bundled model")
     p.add_argument("--min-score", type=float, help="default: the server's DETECTOR_MIN_SCORE")
     p.add_argument("--draw", type=Path, help="folder for the pictures with their boxes")
     p.add_argument("--json", type=Path, help="write the scores here")
@@ -69,7 +60,7 @@ def main() -> int:
         if args.min_score is not None:
             settings.detector_min_score = args.min_score
         for image, objects, gray, plan in pictures:
-            score = detector_eval.score(furniture_in(gray, plan, settings), objects)
+            score = detector_eval.score(detector_eval.furniture_in(gray, plan, settings), objects)
             print(f"\n{model.name} on {image}\n{score.table()}")
             results.append({"model": model.name, "image": image, **score.summary()})
             if args.draw:

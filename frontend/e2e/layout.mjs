@@ -178,13 +178,21 @@ async function doubleDoor() {
     const { id, position: [x, , z], rotationY: yaw, leaf, secondLeaf } = window.__viewer.spec.openings.filter((o) => o.secondLeaf).sort((a, b) => b.width - a.width)[0];
     return { x, z, yaw, leaves: [leaf, secondLeaf].map(({ rotationY, swing }, i) => ({ name: `${id}${i ? ":second" : ""}:pivot`, shut: rotationY, swing })) };
   });
-  /** Puts the walker 1.3 m in front of the door, `aside` of its middle (m). */
+  /** Puts the walker 1.3 m in front of the door, `aside` of its middle (m), and waits until they stand still there. */
   const stand = (aside = 0) =>
     page.evaluate(({ x, z, yaw }, aside) => {
-      const { walker } = window.__viewer.cameras;
+      const { scene, cameras: { walker } } = window.__viewer;
       const [nx, nz] = [Math.sin(yaw), Math.cos(yaw)];
       [walker.position.x, walker.position.z] = [x - 1.3 * nx + aside * nz, z - 1.3 * nz - aside * nx];
       walker.rotation.set(0, yaw, 0);
+      return new Promise((rests) => {
+        let last;
+        const eachFrame = scene.onAfterRenderObservable.add(() => {
+          const now = `${walker.position}`;
+          if (now === last) rests(void scene.onAfterRenderObservable.remove(eachFrame));
+          last = now;
+        });
+      });
     }, door, aside);
   /** How far behind the door the walker is (m), once it is at least `least` or a while has gone by. */
   const behind = (least) =>

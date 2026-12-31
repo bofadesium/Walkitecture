@@ -243,15 +243,32 @@ def furnished(**more) -> np.ndarray:
 @pytest.mark.parametrize("ppm", [35, 60, 150])
 def test_the_detector_sees_every_plan_at_the_same_size(black_squares, ppm):
     """It only knows furniture that is as large as in the pictures that it learned from. In a picture with 40 pixels per
-    meter, it found 2 of 60 pieces, and 30 of them in a larger one."""
+    meter, the first model found 2 of 60 pieces, and 30 of them in a larger one."""
     result = read(furnished(ppm=ppm), ppm)
     [(kind, *box, _)] = furniture_detector.detect_in_plan(
         furnished(ppm=ppm), result.building, result.stats, Settings(_env_file=None)
     )
     assert kind == "bed" and box == pytest.approx([7.1, 1.4, 8.1, 2.4], abs=0.08)
     [seen] = black_squares
-    margin = 2 * plan_images.MARGIN
-    assert seen.shape == pytest.approx((90 * (7 + margin), 90 * (9 + margin)), abs=12)
+    margin, seen_at = 2 * plan_images.MARGIN, furniture_detector.SEEN_AT
+    assert seen.shape == pytest.approx((seen_at * (7 + margin), seen_at * (9 + margin)), abs=12)
+
+
+def test_what_is_seen_in_a_wall_is_no_furniture(monkeypatch):
+    """The third model takes a dark end of a wall beside a window for a shelf or a nightstand. It was pushed out of the
+    wall, and stood in the room or outside of the house."""
+    sheet = draw()
+    plan = read(sheet)
+    left, _, _, top = plan_images.crop_to(plan.building)
+    seen = {"bookshelf": (3.4, -0.15, 4.4, 0.15), "nightstand": (8.85, 1.2, 9.15, 1.6), "bed": (6.0, 0.05, 7.6, 2.1)}
+    boxes = [
+        (kind, *(furniture_detector.SEEN_AT * at for at in (x0 - left, top - y1, x1 - left, top - y0)), 0.9)
+        for kind, (x0, y0, x1, y1) in seen.items()
+    ]
+    monkeypatch.setattr(furniture_detector, "detect_furniture", lambda *_: boxes)
+    settings = Settings(_env_file=None)
+    [(kind, *box, _)] = furniture_detector.detect_in_plan(sheet.picture(), plan.building, plan.stats, settings)
+    assert kind == "bed" and box == pytest.approx(seen["bed"], abs=0.02)
 
 
 @pytest.mark.parametrize("dark", [False, True])

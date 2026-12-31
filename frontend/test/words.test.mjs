@@ -34,6 +34,9 @@ test("what furniture has to make room for has a name", () => {
     // A wall that was moved, and what that did to the furniture, are in one message.
     "Shifted wall wall_2 by +0.20 m. Moved bed furniture_1 0.10 m to clear wall_2. Moved chair furniture_2 0.10 m to clear bed furniture_1.":
       "Shifted wall by +0.20 m. Moved bed 0.10 m to clear a wall. Moved chair 0.10 m to clear a bed.",
+    // After an upload, there is a line for every piece.
+    "• Moved bed furniture_5 0.10 m to clear walkway door_4-door_6.\n• Moved nightstand furniture_6 0.00 m to clear bed furniture_5.\n• Added wall wall_27 (1.15 m).":
+      "• Moved bed 0.10 m to clear the way between two doors.\n• Moved nightstand 0.00 m to clear a bed.\n• Added wall (1.15 m).",
     // So it was written in the plans that are there already.
     "Moved chair furniture_10 0.30 m to clear furniture_11.": "Moved chair 0.30 m to clear other furniture.",
     "Moved chair furniture_10 0.30 m to clear furniture_11, furniture_12, wall_1.": "Moved chair 0.30 m to clear other furniture and a wall.",

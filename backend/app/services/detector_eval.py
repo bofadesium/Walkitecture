@@ -17,6 +17,12 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
+
+from app.config import Settings
+from app.services import furniture_detector, raster_plan
+from app.services.dxf_parser import ParseResult
+
 IOU = 0.5
 IGNORE_SHARE = 0.5
 
@@ -82,6 +88,15 @@ class Score:
                 for c in classes
             },
         }
+
+
+def furniture_in(gray: np.ndarray, plan: ParseResult, settings: Settings) -> list[tuple]:
+    """What an upload finds in the picture that `plan` was read from, as boxes in the picture's pixels."""
+    boxes = []
+    for kind, x0, y0, x1, y1, sure in furniture_detector.detect_in_plan(gray, plan.building, plan.stats, settings):
+        xs, ys = zip(*raster_plan.in_picture(plan.stats, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), strict=True)
+        boxes.append((kind, min(xs), min(ys), max(xs), max(ys), sure))
+    return boxes
 
 
 def load_labels(path: Path) -> tuple[str, list[Labeled]]:

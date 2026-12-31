@@ -90,6 +90,22 @@ python detector/shade_aug.py /path/to/dataset /path/to/shaded --share 0.2 --matc
 python detector/shade_aug.py /path/to/dataset /path/to/shaded-test --share 1 --match 'fpc_*' --splits test --seed 2
 ```
 
+### Whole houses, drawn the American way
+
+`synth_furniture.py --whole-house` draws houses instead of apartments, the way American presentation plans draw
+them: bathrooms (toilets, vanities with one or two basins, showers as a box with an X from corner to corner,
+bathtubs), kitchens with a stove and a sink in the counter and an island with bar stools, dining tables with 4 to 10
+chairs drawn as plain boxes, closets with a dashed rod and folding doors, and each room's name and size in feet
+written across whatever stands in its middle, such as the bed or the dining table. Every piece is labeled except
+counters and islands, which have no class. v3 finds few of these: on 40 such houses, 9% of the sinks, 5% of the
+showers, 18% of the stoves, 65% of the toilets and 63% of the tables (shaded: 7%, 0%, 12%, 54% and 67%). Round 4
+adds them, line-drawn and shaded:
+
+```bash
+python detector/synth_furniture.py /path/to/houses --count 2500 --whole-house --seed 4
+python detector/shade_aug.py /path/to/houses /path/to/houses-shaded --share 0.8 --seed 4
+```
+
 ### Mixing datasets
 
 `mix_dataset.py` lists the images of several dataset folders for one training run, a share of each, without
@@ -99,6 +115,9 @@ drawings, about one generated plan per real one, and the shaded copies:
 
 ```bash
 python detector/mix_dataset.py /path/to/round3 '/path/to/dataset:1:fpc_*' '/path/to/dataset:0.5:synth*' /path/to/shaded
+# round 4: the same, and the houses
+python detector/mix_dataset.py /path/to/round4 '/path/to/dataset:1:fpc_*' '/path/to/dataset:0.5:synth*' /path/to/shaded \
+  /path/to/houses /path/to/houses-shaded
 ```
 
 ## 2. Train on the Jetson Orin Nano
@@ -131,15 +150,16 @@ round's score. To stop after the current round: `touch detector/runs/furniture/S
 `examples/floor-plan-darkmode.png`. `eval_detector.py` runs models as an upload does and counts per class what they
 found, missed and got wrong. A box counts when it overlaps an object of its class by IoU 0.5 or more.
 
-An upload is made clean and straight first, and then shown at 90 pixels per meter, however large the picture is
-(`SEEN_AT` in `backend/app/services/furniture_detector.py`). That is where furniture-v1 finds the most in the four real
-drawings that we have: 32 of 60 pieces, but 12 at 50 pixels per meter and 2 at 40. A model that learned from pictures
-of another size may need another number there.
+An upload is made clean and straight first, and then shown at 80 pixels per meter, however large the picture is
+(`SEEN_AT` in `backend/app/services/furniture_detector.py`). That suits furniture-v3 best: at 90 it finds 85 instead of
+77 of 180 pieces in pictures of the four real drawings that we have, but in the example it gets 7 boxes wrong instead of
+2. At 40, the models find next to nothing. A new model may need another number there.
 
 ```bash
 cd backend
 uv run python scripts/eval_detector.py ../detector/eval/floor-plan-darkmode.json \
-  --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx --draw /tmp/eval
+  --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx \
+  ../detector/models/furniture-v3.onnx --draw /tmp/eval
 ```
 
 `--draw` writes each picture with its boxes: green found, red wrong, orange missed. To compare models on a dataset

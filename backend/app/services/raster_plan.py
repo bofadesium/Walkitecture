@@ -15,8 +15,10 @@ Classic image processing, no trained model, so it works on any plan picture toda
 * Openings - gaps between wall pieces (raster_gaps.py). A quarter-circle swing in the gap means a door (two
              half-width swings: a double door); a line across the gap inside the wall means a window; an
              empty gap of door size is a doorway; a small one is closed; a very wide one stays open (open
-             plan). Then the rooms on both sides of a gap tell a sliding door from a window, and a window
-             that is drawn as an empty gap from a doorway (raster_rooms.py).
+             plan). A door that fills a hallway and the slanted windows of a bay have no gap of their own:
+             raster_posts.py and raster_bays.py make one. Then the rooms on both sides of a gap tell a
+             sliding door from a window, and a window that is drawn as an empty gap from a doorway
+             (raster_rooms.py).
 * Scale    - from the door widths (most doors are 0.7 to 0.9 m wide), else from the doorways and the wall
              thickness, or given by the user.
 * Rooms    - the enclosed spaces between the walls (with every opening closed), named "Room N" (no text
@@ -54,8 +56,10 @@ from app.services.dxf_parser import (
     _snap_endpoints,
 )
 from app.services.geometry import MIN_WALL_LENGTH, validate_building
+from app.services.raster_bays import cut_at_bays, with_bays
 from app.services.raster_gaps import Gap, Neighbors, classify, join, lines_of, mend, no_small_doors
 from app.services.raster_outlines import THICKEST, VERY_THICK, outlined_walls
+from app.services.raster_posts import lengthen, posts
 from app.services.raster_rooms import is_no_plan, looks_right, plan_area, settle_by_rooms
 from app.services.raster_strays import beside_plan, frame, islands, leaves_of, lining, loose
 from app.services.raster_walls import Piece, Widths, covered, drawn, line_width, wall_mask, wall_pieces, wall_widths
@@ -65,6 +69,7 @@ logger = logging.getLogger(__name__)
 DECODE_TIMEOUT_S = 60.0  # the biggest allowed picture takes a few seconds
 DOOR_WIDTH = 0.8  # m: a typical door, used to find the scale from the door swings
 DOOR_WIDTHS = ((0.62, 0.05), (0.72, 0.25), (0.8, 0.35), (0.9, 0.3), (1.0, 0.05))  # m, and how common each is
+LIKE_A_DOOR = (0.55, 1.4)  # m: anything narrower or wider doesn't help to find the scale
 WALL_THICKNESS = 0.15  # m: a typical interior wall, the scale fallback
 PLAUSIBLE_EXTENT = (4.0, 200.0)  # m across the walls
 DOORWAY = (0.55, 2.6)  # m: an empty gap this wide is a doorway; narrower is closed, wider stays open
@@ -73,6 +78,7 @@ WINDOW = (0.3, 5.0)  # m
 MIN_ROOM_AREA = 1.0  # m²
 GRAY = (90, 216)  # neither black nor white
 FAINT = 45  # darker than the paper beside it: a thin line, which is no more than gray in a small picture
+FAINTER = 22  # the rest of such a line: a blurry one isn't as dark everywhere
 SHADE = 12  # how much the shade of an evenly gray area may differ
 WALLS = (0.025, 0.25)  # of the picture's area: a shade of gray that walls may be drawn in
 THIN = 1 / 150  # of the picture's longer side: where all strokes are that thin, they are no walls
@@ -85,6 +91,7 @@ HATCHES = 1 / 550, 1 / 370, 1 / 245, 1 / 165, 1 / 110  # of the picture's longer
 MOST_PIECES = 3000  # pieces of wall: a floor with 400 rooms has 700
 CHECKED = 250  # gaps: enough to see whether there are any doors in them
 MANY = 800  # pieces of wall: where there are more, the lines of a hatch aren't closed yet
+CERTAIN = 5  # what looks_right says of walls that nothing else was joined with. More than that is no better
 LETTER = 1 / 40  # of the picture's longer side: a letter is smaller
 REST = 0.01  # of the ink: so little of it may be left over where nothing but walls is drawn
 SKETCH = 1000  # px: the longer side of the copy that tells how much a picture is turned
@@ -161,19 +168,19 @@ def _normalize(gray: np.ndarray) -> tuple[np.ndarray, bool]:
 
 
 class _Ink(NamedTuple):
-    """What is drawn in a picture, as masks."""
+    """A picture, and what is drawn in it, as masks."""
 
+    image: np.ndarray
     all: np.ndarray  # lines and dark areas: door swings and glass are looked for there
     strong: np.ndarray  # the darkest ones, where there are two kinds, such as black walls and dark gray furniture
     light: np.ndarray | None = None  # and with gray areas, if there are any: walls may be drawn like that
     edge: float = 0.0  # how thick the line around the gray areas is, if there is one
 
 
-def _ink(image: np.ndarray) -> _Ink:
-    """The ink of a picture."""
+def _ink(image: np.ndarray, zoom: float) -> _Ink:
+    """The ink of a picture. `zoom`: how much it was enlarged."""
     otsu, _ = cv2.threshold(image, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    ink, light, edge = image < min(max(otsu, 70), 190), None, 0.0
-    ink |= cv2.morphologyEx(image, cv2.MORPH_BLACKHAT, np.ones((5, 5), np.uint8)) > FAINT
+    ink, light, edge = _with_lines(image, image < min(max(otsu, 70), 190), zoom), None, 0.0
     # Only areas count: thin lines and the edges of a blurred picture are lighter than the ink they are drawn with.
     square = np.ones((3, 3), np.uint8)
     even = cv2.dilate(image, square) - cv2.erode(image, square) < 40
@@ -188,12 +195,31 @@ def _ink(image: np.ndarray) -> _Ink:
         edge = line_width(ink) if ink[around].mean() > 0.5 else 0.0
     values = image[ink & even]
     if values.size < 100:
-        return _Ink(ink, ink, light, edge)
+        return _Ink(image, ink, ink, light, edge)
     split, _ = cv2.threshold(values.reshape(1, -1), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     dark, bright = values[values < split], values[values >= split]
     # Two clear levels: the dark one a real share of the ink, well apart from the lighter one.
     two = dark.size >= 0.25 * values.size and bright.size >= 0.1 * values.size
-    return _Ink(ink, image < split if two and np.median(bright) - np.median(dark) >= 40 else ink, light, edge)
+    strong = image < split if two and np.median(bright) - np.median(dark) >= 40 else ink
+    return _Ink(image, ink, strong, light, edge)
+
+
+def _with_lines(image: np.ndarray, dark: np.ndarray, zoom: float) -> np.ndarray:
+    """The dark parts of a picture, and its thin lines, which may be no more than gray: they are darker than what is on
+    both sides of them. The narrow space between two lines isn't, even where they are blurred."""
+    h, w = image.shape
+    darker = np.zeros_like(image)
+    for far in {2, round(2 * zoom)}:
+        aside = max(1, round(0.7 * far))
+        around = cv2.copyMakeBorder(image, far, far, far, far, cv2.BORDER_REPLICATE)
+        for dx, dy in ((far, 0), (0, far), (aside, aside), (aside, -aside)):
+            one, other = (around[far + y : far + y + h, far + x : far + x + w] for x, y in ((dx, dy), (-dx, -dy)))
+            darker = cv2.max(darker, cv2.subtract(cv2.min(one, other), image))
+    count, labels = cv2.connectedComponents((dark | (darker > FAINTER)).astype(np.uint8), connectivity=8)
+    clear = np.zeros(count, bool)
+    clear[labels[dark | (darker > FAINT)]] = True
+    clear[0] = False
+    return clear[labels]
 
 
 def _skew_degrees(ink: np.ndarray) -> float:
@@ -282,25 +308,44 @@ def _scale(pieces: list[Piece], gaps: list[Gap], given: float | None) -> tuple[f
     xs = [v for piece in pieces for v in (piece.a[0], piece.b[0])]
     ys = [v for piece in pieces for v in (piece.a[1], piece.b[1])]
     extent = max(max(xs) - min(xs), max(ys) - min(ys))
-    doors = [gap.door for gap in gaps if gap.kind == "door" and len(gap.leaves) == 1]
-    leaves = [gap.leaf for gap in gaps if gap.kind == "door" for _ in gap.leaves]  # with those of double doors
+    lo, hi = extent / PLAUSIBLE_EXTENT[1], extent / PLAUSIBLE_EXTENT[0]
+    lengths = np.array([piece.length for piece in pieces])
+    thick = np.array([piece.t for piece in pieces])
+    order = np.argsort(thick)
+    cumulative = np.cumsum(lengths[order])
+    thin = float(thick[order][np.searchsorted(cumulative, 0.3 * cumulative[-1])])
+    drawn = [gap for gap in gaps if gap.kind == "door" and gap.leaves]
+    about = _about(drawn, thin, np.geomspace(lo, hi, 600))
+    drawn = [gap for gap in drawn if LIKE_A_DOOR[0] <= gap.leaf / about <= LIKE_A_DOOR[1]]
+    doors = [gap.door for gap in drawn if len(gap.leaves) == 1]
+    leaves = [gap.leaf for gap in drawn for _ in gap.leaves]  # with those of double doors
     if len(doors) >= 2 or (doors and len(pieces) < 12):
         ppm, source = _by_doors(doors, float(np.median(doors)) / DOOR_WIDTH, 0.08), "doors"
     elif len(leaves) >= 2:
         ppm, source = _by_doors(leaves, float(np.median(leaves)) / DOOR_WIDTH, 0.12), "doors"
+    elif doors:
+        ppm, source = _by_doors(doors, about, 0.08), "doors"
     else:
-        lengths = np.array([piece.length for piece in pieces])
-        thick = np.array([piece.t for piece in pieces])
-        order = np.argsort(thick)
-        cumulative = np.cumsum(lengths[order])
-        ppm, source = float(thick[order][np.searchsorted(cumulative, 0.3 * cumulative[-1])]) / WALL_THICKNESS, "walls"
+        ppm, source = thin / WALL_THICKNESS, "walls"
         doorways = [gap.width for gap in gaps if gap.kind in ("door", "doorway") and 0.4 < gap.width / ppm < 1.8]
         if len(doorways) >= 2:
             ppm, source = _by_doors(doorways, ppm, 0.3), "doorways"
-    lo, hi = extent / PLAUSIBLE_EXTENT[1], extent / PLAUSIBLE_EXTENT[0]
     if not lo <= ppm <= hi:
         ppm, source = min(max(ppm, lo), hi), f"{source}, clamped"
     return float(ppm), source
+
+
+def _about(doors: list[Gap], thin: float, ppm: np.ndarray) -> float:
+    """The likeliest of some scales, roughly. Not everything that looks like a door is one: in tiles and in words, there
+    are many small quarter circles. But a true door hangs in a wall that is longer than the door is wide, and where the
+    others would be doors, the walls would be much too thick. `thin`: how thick inner walls are."""
+    likely = -((np.log(thin / ppm / WALL_THICKNESS) / 0.4) ** 2) / 2
+    for gap in doors:
+        true = 0.9 if len(gap.leaves) == 1 else 0.7
+        if max(gap.piece.length, gap.partner.length if gap.in_line else 0) < gap.width:
+            true = 0.4
+        likely += np.log(true * np.exp(-((np.log(gap.leaf / ppm / DOOR_WIDTH) / 0.17) ** 2) / 2) + 1 - true)
+    return float(ppm[np.argmax(likely)])
 
 
 def _by_doors(doors: list[float], guess: float, spread: float) -> float:
@@ -401,11 +446,11 @@ def parse_image(
     zoom = _zoom(image.shape)
     if zoom > 1:
         image = cv2.resize(image, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
-    ink = _ink(image)
+    ink = _ink(image, zoom)
     view = _straight_view(image, ink.all)
     if view is not None:
         image = view.of(image)
-        ink = _ink(image)
+        ink = _ink(image, zoom)
         if view.tilted:
             warnings.append(f"The photo was taken from the side ({view.tilted:.0f}°) and straightened.")
         else:
@@ -413,7 +458,7 @@ def parse_image(
     found = _find_walls(ink)
     if found is None:
         raise ParseError(NO_WALLS)
-    pieces, gaps, widths, hollow, area, *_ = _closer(image, found, MAX_ZOOM / zoom)
+    pieces, gaps, widths, hollow, area, *_ = _closer(image, found, zoom)
     if len(pieces) < 3:
         raise ParseError("Fewer than 3 walls found in the picture. Is it a floor plan?")
     ppm, scale_source = _scale(pieces, gaps, pixels_per_meter * zoom if pixels_per_meter else None)
@@ -541,14 +586,14 @@ def _find_walls(ink: _Ink) -> _Found | None:
     """The walls of the plan. They are thick strokes, gray areas, two lines each, or have a pattern in them: whatever
     makes the most of a plan."""
     widths = wall_widths(ink.strong, everything=ink.all)
-    ways = [lambda: _filled(ink.all | ink.strong, ink.strong, widths)]
+    ways = [lambda: _filled(ink.image, ink.all | ink.strong, ink.strong, widths)]
     if ink.light is not None:
-        ways.append(lambda: _filled(ink.light, ink.light, wall_widths(ink.light), ink.edge))
+        ways.append(lambda: _filled(ink.image, ink.all | ink.light, ink.light, wall_widths(ink.light), ink.edge))
     ways += [
-        lambda: _outlined(ink.all),
-        lambda: _filled(ink.all | ink.strong, ink.strong, wall_widths(ink.strong, lines=2)),
-        lambda: _hatched(ink.all),
-        lambda: _nothing_but_walls(ink.strong),
+        lambda: _outlined(ink.image, ink.all),
+        lambda: _filled(ink.image, ink.all | ink.strong, ink.strong, wall_widths(ink.strong, lines=2)),
+        lambda: _hatched(ink.image, ink.all),
+        lambda: _nothing_but_walls(ink.image, ink.strong),
     ]
     if widths is None or (not widths.lines and widths.usual < max(ink.all.shape) * THIN):  # there are only lines
         ways.append(ways.pop(0))
@@ -566,10 +611,10 @@ def _find_walls(ink: _Ink) -> _Found | None:
     return best
 
 
-def _closer(image: np.ndarray, found: _Found, most: float) -> _Found:
+def _closer(image: np.ndarray, found: _Found, enlarged: float) -> _Found:
     """The walls as they look when there is only the plan in the picture. What is small in it, and what is close to each
-    other, is measured by its size, and a page may be much larger than the plan on it. `most`: how much larger a part
-    of the picture may be made."""
+    other, is measured by its size, and a page may be much larger than the plan on it. `enlarged`: how much the picture
+    was enlarged already."""
     corners = np.concatenate([piece.corners() for piece in found.pieces])
     low, high = corners.min(axis=0), corners.max(axis=0)
     margin = MARGIN * float(max(high - low))
@@ -578,10 +623,10 @@ def _closer(image: np.ndarray, found: _Found, most: float) -> _Found:
     part = image[y0:y1, x0:x1]
     if max(part.shape) > MOST * max(image.shape):
         return found
-    zoom = min(_zoom(part.shape), most)
+    zoom = min(_zoom(part.shape), MAX_ZOOM / enlarged)
     if zoom > 1:
         part = cv2.resize(part, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
-    closer = _find_walls(_ink(part))
+    closer = _find_walls(_ink(part, enlarged * zoom))
     if closer is None or closer.likely < ABOUT * found.likely * zoom**2:
         return found
 
@@ -601,11 +646,11 @@ def _erased(ink: _Ink, pieces: list[Piece]) -> _Ink:
     paper = np.ones(ink.all.shape, np.uint8)
     for piece in pieces:
         cv2.fillConvexPoly(paper, np.round(piece.corners(pad=2, extend=piece.t / 2 + 2)).astype(np.int32), 0)
-    masks = [None if mask is None else mask & paper.astype(bool) for mask in ink[:3]]
-    return _Ink(*masks, line_width(masks[0]) if ink.edge else 0.0)
+    masks = [None if mask is None else mask & paper.astype(bool) for mask in (ink.all, ink.strong, ink.light)]
+    return _Ink(ink.image, *masks, line_width(masks[0]) if ink.edge else 0.0)
 
 
-def _filled(ink: np.ndarray, strong: np.ndarray, widths: Widths | None, edge: float = 0.0) -> _Found | None:
+def _filled(image, ink: np.ndarray, strong: np.ndarray, widths: Widths | None, edge: float = 0.0) -> _Found | None:
     """Walls that are thick strokes. `edge`: how thick the lines around them are. A wall ends in the middle of them."""
     if widths is None or widths.length < max(ink.shape) / 4:
         return None
@@ -614,26 +659,30 @@ def _filled(ink: np.ndarray, strong: np.ndarray, widths: Widths | None, edge: fl
         walls = cv2.erode(walls.astype(np.uint8), np.ones((2 * half + 1, 2 * half + 1), np.uint8)).astype(bool)
         least, usual, most = (max(width - 2 * half, 1.0) for width in (widths.least, widths.usual, widths.most))
         widths = widths._replace(least=least, usual=usual, most=most)
-    return _pieces_and_gaps(ink, walls, widths)
+    return _pieces_and_gaps(image, ink, walls, widths)
 
 
-def _nothing_but_walls(ink: np.ndarray) -> _Found | None:
+def _nothing_but_walls(image: np.ndarray, ink: np.ndarray) -> _Found | None:
     """Walls that are thick and thin strokes, with no lines in the picture: nothing else is drawn, not even a letter."""
-    found = _filled(ink, ink, wall_widths(ink, lines=0))
+    found = _filled(image, ink, ink, wall_widths(ink, lines=0))
     if found is None:
         return None
     rest = np.count_nonzero(ink & ~drawn(found.pieces, ink.shape, pad=3))
     return found if rest <= REST * np.count_nonzero(ink) else None
 
 
-def _outlined(ink: np.ndarray) -> _Found | None:
+def _outlined(image: np.ndarray, ink: np.ndarray) -> _Found | None:
     """Walls that are two lines each."""
-    best = None
+    best, line = None, line_width(ink)
     for thickest in (THICKEST, VERY_THICK):
-        outlined = outlined_walls(ink, line_width(ink), thickest)
+        outlined = outlined_walls(ink, line, thickest)
+        if outlined is not None:
+            lines = lines_of(image, ink, np.zeros_like(ink), outlined.widths, hollow=True)
+            if (cut := cut_at_bays(ink, lines, outlined.widths)) is not None:
+                outlined = outlined_walls(cut, line, thickest)
         if outlined is None or outlined.widths.length < max(ink.shape) / 4:
             continue
-        found = _pieces_and_gaps(ink, *outlined, connected=True, hollow=True)
+        found = _pieces_and_gaps(image, ink, *outlined, connected=True, hollow=True)
         if found is not None and (best is None or found.likely > best.likely):
             best = found
         if best is not None and best.is_plan:
@@ -641,12 +690,11 @@ def _outlined(ink: np.ndarray) -> _Found | None:
     return best
 
 
-def _hatched(ink: np.ndarray) -> _Found | None:
+def _hatched(image: np.ndarray, ink: np.ndarray) -> _Found | None:
     """Walls with a pattern of lines in them. The gaps between these lines are closed, as few of the others as
     possible."""
     long_side = max(ink.shape)
-    joined = cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8))
-    _, labels, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
     letters = np.maximum(stats[:, 2], stats[:, 3]) < long_side * LETTER
     lines = (ink & ~letters[labels]).astype(np.uint8)
     best, likely = None, -1.0
@@ -656,30 +704,39 @@ def _hatched(ink: np.ndarray) -> _Found | None:
         widths = wall_widths(closed)
         if widths is None or widths.length < long_side / 4:
             continue
-        walls = wall_mask(closed, widths)
-        found = _pieces_and_gaps(ink, walls, widths, connected=True, most=MANY)
-        if found is None:
-            continue
-        # Straight pieces cover whole walls. Of a pattern that is only closed in some places, much is left over.
-        score = found.area * covered(walls, found.pieces) ** 4
-        if score > likely:
-            best, likely = found, score
-        elif best.area >= PLAN * _drawn_area(ink):
+        better = False
+        # In furniture and on a floor, there are lines that are close to each other, too. Two of them are no wall.
+        for least in (widths.least, size + 2 * widths.line):
+            if least < widths.least:
+                continue
+            walls = wall_mask(closed, widths._replace(least=least))
+            found = _pieces_and_gaps(image, ink, walls, widths._replace(least=least), connected=True, most=MANY)
+            if found is None:
+                continue
+            # Straight pieces cover whole walls. Of a pattern that is only closed in some places, much is left over.
+            looks = min(looks_right(found.gaps), CERTAIN)
+            score = found.area * looks * covered(walls, found.pieces) ** 4
+            if score > likely:
+                best, likely, better = found, score, True
+            if looks == CERTAIN:
+                break
+        if best is not None and not better and best.area >= PLAN * _drawn_area(ink):
             break
     return best
 
 
-def _pieces_and_gaps(ink, mask, widths, *, connected=False, hollow=False, most=MOST_PIECES) -> _Found | None:
+def _pieces_and_gaps(image, ink, mask, widths, *, connected=False, hollow=False, most=MOST_PIECES) -> _Found | None:
     """The walls in a mask, and what is in the gaps between them. `connected`: whatever has nothing to do with the other
     walls is no wall. `hollow`: only the outlines of the walls are drawn. `most`: the number of pieces, at most."""
     pieces = wall_pieces(mask, widths, most)
     if not 0 < len(pieces) <= most:
         return None
-    pieces = mend(pieces, mask, widths.line)
+    lines = lines_of(image, ink, mask, widths, hollow)
+    pieces = with_bays(mend(pieces, mask, widths.line), lines, widths)
     furniture = {id(piece) for piece in lining(pieces)}
     walls = Neighbors([piece for piece in pieces if id(piece) not in furniture])
-    lines = lines_of(ink, mask, widths, hollow)
     known: dict[tuple, Gap] = {}  # most gaps stay the same when a wrong piece is gone
+    longer = complete = False
     while walls.pieces:
         gaps = walls.gaps(max(ink.shape) / 2)
         for k, gap in enumerate(gaps):
@@ -695,6 +752,16 @@ def _pieces_and_gaps(ink, mask, widths, *, connected=False, hollow=False, most=M
         wrong = leaves_of(gaps, walls.pieces) or loose(walls, gaps, max(ink.shape) / 12) or lining(walls.pieces, gaps)
         if not wrong:
             wrong = islands(walls, gaps) if connected else beside_plan(walls, gaps)
+        if not wrong and not longer:
+            longer = True
+            if lengthen(gaps, lines):
+                walls.add([])
+                continue
+        if not wrong and not complete:
+            complete = True
+            if more := posts(gaps, walls, lines):
+                walls.add(more)
+                continue
         if not wrong:
             area, rooms = plan_area(walls.pieces, gaps, ink.shape)
             return _Found(walls.pieces, gaps, widths, hollow, area, rooms, frame(walls, gaps, ink.shape))
@@ -710,15 +777,14 @@ def _drawn_area(ink: np.ndarray) -> float:
     if len(stats) < 2:
         return 0.0
     first, last = stats[1:, :2], stats[1:, :2] + stats[1:, 2:4]
-    around = np.argmax(np.prod(last - first, axis=1))
-    others = np.arange(len(first)) != around
-    box, inner = (
-        np.concatenate((first[which].min(axis=0, initial=2 * SKETCH), last[which].max(axis=0, initial=0)))
-        for which in (others | True, others)
-    )
-    whole, inside = (float(np.prod(corners[2:] - corners[:2])) for corners in (box, inner))
-    if np.all(inner[:2] > box[:2]) and np.all(inner[2:] < box[2:]) and inside >= FRAMED * whole:
-        whole = inside
+    box = first.min(axis=0), last.max(axis=0)
+    whole = float(np.prod(box[1] - box[0]))
+    others = np.arange(len(first)) != np.argmax(np.prod(last - first, axis=1))
+    if others.any():
+        inner = first[others].min(axis=0), last[others].max(axis=0)
+        inside = float(np.prod(inner[1] - inner[0]))
+        if np.all(inner[0] > box[0]) and np.all(inner[1] < box[1]) and inside >= FRAMED * whole:
+            whole = inside
     return whole / small**2
 
 

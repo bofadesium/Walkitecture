@@ -245,34 +245,45 @@ drawing. In pixels until the scale is known:
 1. **The page** (`raster_page.py`). The file is decoded in the sandbox (D16), as shades of gray. Ink is what is narrower,
    the dark or the light, so blueprints and dark mode are inverted. A table around the paper or the black edges of a scan
    are what touches the edge of the picture and is darker than the paper, unless many lines go on from there. They become
-   white, and shadows are evened out. Most lines of a plan have one of two directions: that tells how a page is turned (up
-   to 20°), and from where a photo was taken. Below 1600 px, the picture is enlarged, up to three times. Ink is what is
-   much darker than the paper, and also a thin line that is no more than gray, as in a small picture.
+   white, as does a dark bar with writing along an edge, and shadows are evened out. Most lines of a plan have one of two
+   directions: that tells how a page is turned (up to 20°), and from where a photo was taken. Below 1600 px, the picture
+   is enlarged, up to three times. Ink is what is much darker than the paper, and also a thin line that is no more than
+   gray, as in a small picture. Such a line is followed to where it is hardly gray any more (`_with_lines`).
 2. **Walls** (`raster_walls.py`) are thick strokes, gray areas, two lines each (`raster_outlines.py`), or areas with a
    pattern of lines in them. `_find_walls` tries these one after the other, and what gives the most of a plan counts: the
    area of the rooms (`plan_area`), and how many of the gaps between the walls make sense (`looks_right`). How thick
    walls are is read from the ink: strokes are grouped by their thickness, and there may be several kinds, such as outer
    walls and partitions. Of two lines each, walls are what goes around corners and is equally thick everywhere, and what
-   goes on from there. The search ends early only with walls that are right for sure (`_Found.is_plan`). Then once more
-   with only the plan in the picture (`_closer`), because a page may be much larger.
+   goes on from there. To find walls with a pattern, the gaps between its lines are closed, wider and wider ones, until
+   the plan gets no better (`_hatched`). That also joins the lines of tiles or furniture that are close to each other,
+   but two such lines are thinner than a wall. The search ends early only with walls that are right for sure
+   (`_Found.is_plan`). Then once more with only the plan in the picture (`_closer`), because a page may be much larger.
 3. **What is no wall** (`raster_strays.py`): the leaves of open doors, the back of a bed along a wall, a sofa, a frame
    around the page with its title block, a logo.
 4. **Gaps** (`raster_gaps.py`). From every end of a wall it goes straight ahead to the next one. A quarter circle around
    a hinge at either side, with or without the leaf, is a door that opens that way, and two that meet in the middle are a
-   double door; a line across the gap, inside the wall, is glass; where there is nothing, it is a doorway.
+   double door; if the leaf isn't drawn wide open, the circle ends where the leaf does. A line across the gap, inside the
+   wall, is glass, and so is a gray box; where there is nothing, it is a doorway. The joints of a tile floor look like
+   both, but there are more of them beside the wall, equally far apart (`_in_pattern`), or beside the circle
+   (`_is_a_line`). Some gaps don't go from one wall to the next: a door may fill a hallway from side to side, or have a
+   window beside it. There a short post is put in (`raster_posts.py`), which also makes a wall longer that is only gray
+   for a while, below a watermark. And the slanted sides of a bay window are found by the two faces of the wall, which
+   lead from one side to the next (`raster_bays.py`).
 5. **Rooms** (`raster_rooms.py`) tell what a gap itself doesn't: a window leads outside, and there is a way into every
    room. So a line across a gap between two rooms is a sliding door if there is no other way in; an empty gap in an outer
    wall is a window, if doors are drawn with their swing, and otherwise all but one are, the way into the building; and
    lines along the inner side of the wall only are the back of a sofa.
 6. **Scale.** At the right one, most doors are 0.7, 0.8 or 0.9 m wide (`_by_doors`): 2 to 3 % off on average, more in a
-   small flat with few doors. Without doors, walls are 0.15 m thick. It can also be given.
+   small flat with few doors. `_about` tells before that what is a door: tiles and words have many small quarter circles,
+   but not in a wall that is longer than the door is wide, and if they were doors, the walls would be half a meter thick.
+   Without doors, walls are 0.15 m thick. It can also be given.
 7. **Furniture.** The detector finds much less in a picture with twice or half as many pixels per meter as the ones it
    learned from. So it comes last, when the scale is known, and sees the plan clean, straight, without its surroundings,
    and at 90 pixels per meter (`detect_in_plan`).
 
 `is_no_plan` refuses pages of text and photos, where the pieces are short, enclose nothing and end anywhere. Rooms have
 no names, unless the AI review reads them in the picture. Round walls are not found, nor are slanted ones of two lines
-each.
+each, unless they are the windows of a bay.
 
 ## 5. Canonical building model
 
@@ -517,6 +528,7 @@ backend/app/
     raster_page.py        the page in it: dark on white and straight, without the table it lies on
     raster_walls.py, raster_outlines.py  its walls: thick strokes and areas, two lines each
     raster_gaps.py, raster_rooms.py      what is in the gaps between them, and what the rooms tell about that
+    raster_posts.py, raster_bays.py      gaps that no wall ends at: doors across a hallway, the sides of a bay window
     raster_strays.py      what looks like a wall and is none
     furniture_detector.py furniture in a picture, by the trained model in detector/
     furniture_catalog.py, furniture_placement.py, furniture_llm.py, glb_bounds.py

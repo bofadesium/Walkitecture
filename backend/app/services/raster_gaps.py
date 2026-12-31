@@ -20,16 +20,28 @@ PARALLEL = 0.05  # sine of the angle between two walls that go in the same direc
 CLOSE = 2.0  # px: pieces that are no further apart touch
 WHOLE = (0.8, 1.08)  # the leaf of a door, compared to the gap: frames make it narrower
 HALF = (0.4, 0.56)  # each leaf of a double door
-SEEN = {WHOLE: 0.6, HALF: 0.75}  # share of the quarter circle outside of the wall, at least
+PART = (0.3, 0.85)  # the leaf of a door that has something else beside it
+SEEN = {WHOLE: 0.6, HALF: 0.75, PART: 0.6}  # share of the quarter circle outside of the wall, at least
 FRAME = 0.95  # of the gap: where the leaf of a door is narrower, its frame is drawn
 SWING = 0.8  # share of a quarter circle that is drawn
 WEAK_SWING = 0.55  # enough with a leaf
 LEAF = 0.85  # share of an open leaf that is drawn
+AJAR = 0.4  # of its length: how far a leaf reaches out of the wall, at least, that isn't drawn wide open
+EMPTY = 0.25  # share of ink between such a leaf and the wall, at most
+FREE = 0.5  # and beside the quarter circle of a door
+AROUND = 0.3  # of its length: how far around that circle are the others that it has to differ from
+CLEARLY = 0.4  # so much more is drawn of it than of those, if a part is missing
+AWAY = math.radians(30)  # there isn't a wall any more beside that circle, as at its beginning
 SURE_SWING = 0.85  # needed where there is a line, too, such as a threshold
 WHOLE_SWING = 0.95  # needed where all lines of a window are drawn, too
 NARROW = 0.5  # compared to most doors: anything narrower is no door
 GLASS = 0.92  # share of a line along the gap that is drawn
+PAPER = (3, 6, 10)  # px from a wall: how bright the paper is there. Right beside it may be the line of a sofa
+SHADED = (0.85, 20)  # share of the way where a gap is this much darker than what is on both sides of the wall
 CROOKED = 0.2, (-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)  # so much of it, and the slopes that are tried then
+JOINTS = 0.6  # share that shows of the lines beside it, if it is one of many in the pattern of a floor
+TILES = 12  # times as far as the wall is thick: where these are looked for
+EVENLY = 2  # px: how much their distances differ
 
 
 @dataclass
@@ -94,6 +106,7 @@ class Gap:
 class Lines(NamedTuple):
     """The ink of a picture, for what is drawn in the gaps."""
 
+    image: np.ndarray  # how bright it is
     walls: np.ndarray
     thin: np.ndarray  # lines, and not walls or other filled shapes; a pixel wider than drawn on each side
     all: np.ndarray  # as wide as drawn
@@ -101,13 +114,13 @@ class Lines(NamedTuple):
     hollow: bool  # the walls are two lines each
 
 
-def lines_of(ink: np.ndarray, walls: np.ndarray, widths: Widths, hollow: bool) -> Lines:
+def lines_of(image: np.ndarray, ink: np.ndarray, walls: np.ndarray, widths: Widths, hollow: bool) -> Lines:
     """The ink apart from the walls."""
     k = max(3, math.ceil(widths.least), math.ceil(widths.line) + 1)
     filled = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
     filled = cv2.dilate(filled | walls.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     thin = cv2.dilate((ink & ~filled).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-    return Lines(walls, thin, ink, widths.line, hollow)
+    return Lines(image, walls, thin, ink, widths.line, hollow)
 
 
 # --- Finding them --------------------------------------------------------------------------------
@@ -189,7 +202,8 @@ class Pieces:
             half = self.t / 2 / np.abs(sine)
             over = np.maximum(-where, where - self.length)  # how far past its end that is
             touching = (np.abs(along) <= half + CLOSE) & (over <= t / 2 + CLOSE)
-            crossing = np.where(touching, 0.0, np.where((along > 0) & (over <= 1), along - half, np.inf))
+            reached = (along > 0) & (over <= max(1.0, 0.5 * t))
+            crossing = np.where(touching, 0.0, np.where(reached, along - half, np.inf))
         return np.where(in_line, straight, crossing), in_line
 
 
@@ -217,12 +231,18 @@ class Neighbors:
         if not self.pieces:
             return
         everything = Pieces(self.pieces)
+        posts, bays = (np.array([getattr(piece, kind) for piece in self.pieces]) for kind in ("post", "bay"))
         for piece, at_b in ends:
             end, d = _end(piece, at_b)
             distance, in_line = everything.ahead(end, d, piece.t)
+            distance[posts & ~in_line] = np.inf
             distance[piece.id] = np.inf
-            k = int(np.argmin(distance + 1e-6 * in_line))
             touching = [self.pieces[i] for i in np.flatnonzero(distance <= CLOSE)]
+            if piece.bay and at_b:  # what leads on from here is the window, up to its other end
+                distance[~(bays & in_line)] = np.inf
+            else:  # from the front of a bay, its sides lead back
+                distance[bays & ~in_line & (dot(d, everything.d.T) < 0)] = np.inf
+            k = int(np.argmin(distance + 1e-6 * in_line))
             nearest = self.pieces[k] if np.isfinite(distance[k]) else None
             self._ahead[id(piece), at_b] = Ahead(touching, nearest, float(distance[k]), bool(in_line[k]))
 
@@ -241,6 +261,11 @@ class Neighbors:
                 touching = [other for other in ahead.touching if id(other) not in gone]
                 self._ahead[id(piece), at_b] = ahead._replace(touching=touching)
         self._look([end for end in ends if id(self.ahead(*end).nearest) in gone])
+
+    def add(self, more: list[Piece] = ()) -> None:
+        """Puts in more pieces of wall. The others may be longer than before."""
+        self.pieces = [*self.pieces, *more]
+        self._look([(piece, at_b) for piece in self.pieces for at_b in (True, False)])
 
     def gaps(self, widest: float) -> list[Gap]:
         """The gap at every end of a piece that doesn't end at another wall."""
@@ -279,26 +304,28 @@ def classify(gap: Gap, lines: Lines) -> None:
     d = np.array(((gap.q[0] - gap.p[0]) / g, (gap.q[1] - gap.p[1]) / g))
     n = gap.right
     jambs = (np.array(gap.p), d), (np.array(gap.q), -d)
-    single = max((_swing(lines, *jamb, n * side, g, t, WHOLE) for jamb in jambs for side in (1, -1)), key=_Swing.drawn)
+    single = max((swing(lines, *jamb, n * side, g, t, WHOLE) for jamb in jambs for side in (1, -1)), key=Swing.drawn)
     halves = max(
-        ([_swing(lines, *jamb, n * side, g, t, HALF) for jamb in jambs] for side in (1, -1)),
+        ([swing(lines, *jamb, n * side, g, t, HALF) for jamb in jambs] for side in (1, -1)),
         key=lambda pair: min(half.drawn() for half in pair),
     )
     double = min(half.drawn() for half in halves)
-    glass, slope = _glass(lines, gap.p, d, g, t)
+    glass, gap.lines = lines_along(gap, lines)
     gap.details = {"swing": single.arc, "leaf": single.leaf, "double": double, "glass": glass}
     leaves = [single] if single.drawn() >= double else halves
     is_door = max(single.drawn(), double) >= 1
     if glass >= GLASS:
-        gap.lines = _lines_along(lines, gap.p, d, g, t, slope)
         gap.box = lines.hollow and gap.lines == (True, False, True)
         # The lines of a bed beside a window may look like a swing. A door with a line on its threshold has a good one.
         arc, leaf = (min(values) for values in zip(*(leaf[:2] for leaf in leaves), strict=True))
-        is_door &= arc >= SURE_SWING if not all(gap.lines) else arc >= WHOLE_SWING and leaf >= LEAF
+        is_door &= leaf >= LEAF and arc >= (WHOLE_SWING if all(gap.lines) else SURE_SWING)
+        is_door &= not any(leaf.ajar for leaf in leaves)
     if is_door:
         gap.kind, gap.leaves = "door", [leaf.line for leaf in leaves]
     elif glass >= GLASS:
         gap.kind = "solid" if gap.box else "window"
+    elif gap.in_line and _shaded(lines, gap.p, d, g, t):
+        gap.kind = "window"
     else:
         gap.kind = "doorway" if gap.in_line else "open"
 
@@ -315,19 +342,20 @@ def no_small_doors(gaps: list[Gap], thick: float) -> None:
             gap.kind, gap.leaves = "open", []
 
 
-class _Swing(NamedTuple):
+class Swing(NamedTuple):
     """How much of an open door is drawn: the shares of its quarter circle and of its leaf."""
 
     arc: float = 0.0
     leaf: float = 0.0
     line: tuple = ()  # the leaf, from the hinge to its other end
+    ajar: bool = False  # it isn't drawn wide open
 
     def drawn(self) -> float:
         """At least 1 for a door."""
         return max(self.arc / SWING, min(self.arc / WEAK_SWING, self.leaf / LEAF)) * (1.0 if self.leaf >= LEAF else 0.9)
 
 
-def _swing(lines: Lines, jamb, toward, away, g: float, t: float, radii: tuple[float, float]) -> _Swing:
+def swing(lines: Lines, jamb, toward, away, g: float, t: float, radii: tuple[float, float]) -> Swing:
     """The best quarter circle around a hinge at this jamb, from the other jamb to the open leaf that points away from
     the wall. The hinge is near either face of the wall, or in between. What is inside the wall doesn't count: there may
     be the lines of a window."""
@@ -335,32 +363,73 @@ def _swing(lines: Lines, jamb, toward, away, g: float, t: float, radii: tuple[fl
     angles = np.radians(np.linspace(8, 82, int(np.clip(g, 16, 60))))
     turn = np.cos(angles)[:, None] * toward + np.sin(angles)[:, None] * away  # (angles, 2)
     inset = np.array((0.0, 0.03, 0.06)) * g
-    best = _Swing()
+    best = Swing()
     for off in np.linspace(t / 2, -t / 2, 5 if t >= 16 else 3):
         out = off + radius[:, None] * np.sin(angles) > t / 2 + 2  # (radii, angles)
         if out[-1].mean() < SEEN[radii]:
             continue
         hinges = jamb + inset[:, None] * toward + away * off  # (insets, 2)
         points = hinges[:, None, None] + radius[None, :, None, None] * turn  # (insets, radii, angles, 2)
-        share = (_on(lines.thin, points) & out).sum(axis=2) / np.maximum(out.sum(axis=1), 1)
+        seen = on(lines.thin, points) & out
+        share = seen.sum(axis=2) / np.maximum(out.sum(axis=1), 1)
         i, r = np.unravel_index(int(np.argmax(share)), share.shape)
-        if share[i, r] < WEAK_SWING:
-            continue
-        r = int(np.median(np.flatnonzero(share[i] >= share[i, r] - 0.02)))  # the line is a few pixels thick
-        hinge, length = hinges[i], float(radius[r])
-        leaf = _leaf(lines, hinge, away, toward, length)
-        found = _Swing(float(share[i, r]), leaf, (tuple(hinge), tuple(hinge + away * length)))
-        if found.drawn() > best.drawn():
-            best = found
+        if share[i, r] >= WEAK_SWING:
+            r = int(np.median(np.flatnonzero(share[i] >= share[i, r] - 0.02)))  # the line is a few pixels thick
+            hinge, length = hinges[i], float(radius[r])
+            leaf = float(_leaf(lines, hinge, away, toward, length))
+            found = Swing(float(share[i, r]), leaf, (tuple(hinge), tuple(hinge + away * length)))
+            free = turn[out[r] & (angles >= AWAY)]
+            if found.drawn() > best.drawn() and _is_a_line(lines, hinge, length, free, found.arc):
+                best = found
+        if best.leaf < LEAF:
+            far = off + radius[:, None] * np.sin(angles) - t / 2 >= AJAR * radius[:, None]
+            best = max(best, _ajar(lines, hinges, radius, turn, seen, out, far), key=Swing.drawn)
     return best
 
 
-def _leaf(lines: Lines, hinge: np.ndarray, n: np.ndarray, u: np.ndarray, length: float) -> float:
-    """How much of an open leaf is drawn: a line from the hinge, straight away from the wall."""
-    along = np.linspace(0.15, 0.95, max(8, int(length / 2))) * length
+def _is_a_line(lines: Lines, hinge: np.ndarray, length: float, turn: np.ndarray, share: float) -> bool:
+    """Whether a quarter circle is a line, with nothing on both sides of it. In a pattern or in a gray area, any circle
+    seems to be drawn. `share`: how much of this one is."""
+    beside = lines.width / 2 + 4
+    if any(on(lines.all, hinge + (length + side) * turn).mean() > FREE for side in (-beside, beside)):
+        return False
+    if share >= SWING:
+        return True
+    others = np.arange(-AROUND * length, AROUND * length, 2)
+    others = others[np.abs(others) >= beside]
+    return not len(others) or share - on(lines.thin, hinge + (length + others)[:, None, None] * turn).mean() >= CLEARLY
+
+
+def _ajar(lines: Lines, hinges, radius, turn, seen, out, far) -> Swing:
+    """The best swing of a door that isn't drawn wide open. The circle ends where the leaf does, so both have to be
+    there. `seen`: which points of the circles are drawn, `out`: which ones are outside of the wall, `far`: which ones
+    are far enough from it for the end of a leaf."""
+    score = np.where(far, np.cumsum(np.where(seen, 1, -2) * out, axis=2), 0)  # (insets, radii, angles)
+    best = Swing()
+    for hinge, drawn, scores in zip(hinges, seen, score, strict=True):
+        r, end = np.unravel_index(int(np.argmax(scores)), scores.shape)
+        share = drawn[r, : end + 1].sum() / max(int(out[r, : end + 1].sum()), 1)
+        if scores[r, end] <= 0 or share < SWING:
+            continue
+        length = float(radius[r])
+        inside = hinge + (np.arange(0.4, 0.86, 0.05) * length)[:, None, None] * turn[end // 4 : end * 3 // 4 + 1]
+        if on(lines.all, inside).mean() > EMPTY:
+            continue
+        about = turn[max(end - 4, 0) : end + 5]
+        leaves = _leaf(lines, hinge, about, about[:, ::-1] * (-1, 1), length)
+        k = int(np.argmax(leaves))
+        if leaves[k] > max(best.leaf, LEAF):
+            best = Swing(float(share), float(leaves[k]), (tuple(hinge), tuple(hinge + about[k] * length)), True)
+    return best
+
+
+def _leaf(lines: Lines, hinge: np.ndarray, n: np.ndarray, u: np.ndarray, length: float) -> np.ndarray:
+    """How much of an open leaf is drawn: a line from the hinge in direction n. `u` is at a right angle to that. There
+    may be many of both."""
+    along = np.linspace(0.15, 0.95, int(np.clip(length / 2, 8, 40))) * length
     beside = np.arange(-0.08 * length - 1, 0.08 * length + 1.01)
-    points = hinge + along[:, None, None] * n + beside[None, :, None] * u
-    return float(_on(lines.all, points).mean(axis=0).max())
+    points = hinge + along[:, None, None] * n[..., None, None, :] + beside[None, :, None] * u[..., None, None, :]
+    return on(lines.all, points).mean(axis=-2).max(axis=-1)
 
 
 def _glass(lines: Lines, p, d, g: float, t: float) -> tuple[float, float]:
@@ -373,14 +442,56 @@ def _glass(lines: Lines, p, d, g: float, t: float) -> tuple[float, float]:
     return best
 
 
-def _lines_along(lines: Lines, p, d, g: float, t: float, slope: float) -> tuple[bool, bool, bool]:
-    """Whether there is a line from one end of the gap to the other along the right side of the wall, one between its
-    sides, and one along its left side."""
+def _in_pattern(lines: Lines, p, d, g: float, t: float, slope: float) -> bool:
+    """Whether the line along a gap is one of many in the pattern of a floor, such as a joint between tiles. They go on
+    at equal distances on both sides of the wall, with nothing in between."""
+    beside = np.arange(-TILES * t, TILES * t + 0.01, 0.5)
+    drawn = _along(lines, p, d, g, beside, slope)
+    free = int(lines.width + 6)  # so far beside a joint, there is much less: half pixels
+    around = np.pad(drawn, free, constant_values=1.0)
+    joints = (drawn >= JOINTS) & (np.maximum(around[: -2 * free], around[2 * free :]) <= drawn / 2)
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], joints, [0]))))
+    middles = (beside[edges[::2]] + beside[edges[1::2] - 1]) / 2
+    if len(middles) < 4:
+        return False
+    best = beside[np.argmax(np.where(np.abs(beside) <= t / 2 + 1, drawn, -1.0))]
+    first = last = int(np.argmin(np.abs(middles - best)))
+    apart = np.diff(middles)
+    if abs(middles[first] - best) > lines.width / 2 + EVENLY or not 0 < first < len(apart):
+        return False
+    if abs(apart[first] - apart[first - 1]) > EVENLY:
+        return False
+    equal = np.abs(apart - (apart[first] + apart[first - 1]) / 2) <= EVENLY
+    while first > 0 and equal[first - 1]:
+        first -= 1
+    while last < len(apart) and equal[last]:
+        last += 1
+    outside = [int(np.count_nonzero(side * middles[first : last + 1] > t / 2 + 2)) for side in (1, -1)]
+    return min(outside) >= 1 and sum(outside) >= 3
+
+
+def lines_along(gap: Gap, lines: Lines) -> tuple[float, tuple[bool, bool, bool]]:
+    """How much is drawn of the best line from one end of a gap to the other. And if that is enough: whether there is
+    one along the right side of the wall, one between its sides, and one along its left side."""
+    p, g, t = gap.p, gap.width, gap.thick
+    d = np.array(((gap.q[0] - p[0]) / g, (gap.q[1] - p[1]) / g))
+    glass, slope = _glass(lines, p, d, g, t)
+    if glass < GLASS or _in_pattern(lines, p, d, g, t, slope):
+        return glass if glass < GLASS else 0.0, (False, False, False)
     line = lines.width / 2 + 1 + abs(slope) * g / 2
     sides = [_along(lines, p, d, g, np.arange(-line, line + 0.01, 0.5) + side * t / 2, slope).max() for side in (1, -1)]
     inside = np.arange(line - t / 2 + 0.5, t / 2 - line - 0.49, 0.5)
     middle = inside.size > 0 and _along(lines, p, d, g, inside, slope).max() >= GLASS
-    return bool(sides[0] >= GLASS), bool(middle), bool(sides[1] >= GLASS)
+    return glass, (bool(sides[0] >= GLASS), bool(middle), bool(sides[1] >= GLASS))
+
+
+def _shaded(lines: Lines, p, d, g: float, t: float) -> bool:
+    """Whether a gap is filled with gray. Its lines may be hardly darker than that."""
+    n = np.array((-d[1], d[0]))
+    along = np.array(p) + np.linspace(0.04, 0.96, max(8, int(g)))[:, None, None] * g * np.array(d)
+    inside = brightness(lines.image, along + np.linspace(-0.25, 0.25, 5)[None, :, None] * t * n).max(axis=1)
+    paper = paper_beside(lines, along, t * n).min(axis=1)
+    return bool((inside <= paper - SHADED[1]).mean() >= SHADED[0])
 
 
 def _along(lines: Lines, p, d, g: float, beside: np.ndarray, slope: float = 0.0) -> np.ndarray:
@@ -389,7 +500,7 @@ def _along(lines: Lines, p, d, g: float, beside: np.ndarray, slope: float = 0.0)
     along = np.linspace(0.04, 0.96, max(8, int(g))) * g
     off = beside[None, :] + slope * (along[:, None] - g / 2)
     points = np.array(p) + along[:, None, None] * np.array(d) + off[..., None] * n
-    return _on(lines.all, points).mean(axis=0)
+    return on(lines.all, points).mean(axis=0)
 
 
 def join(pieces: list[Piece], gaps: list[Gap]) -> tuple[list[Piece], list[tuple[str, tuple, tuple]]]:
@@ -439,13 +550,27 @@ def join(pieces: list[Piece], gaps: list[Gap]) -> tuple[list[Piece], list[tuple[
 # --- Points and shares ---------------------------------------------------------------------------
 
 
-def _on(mask: np.ndarray, points: np.ndarray) -> np.ndarray:
+def on(mask: np.ndarray, points: np.ndarray) -> np.ndarray:
     """Whether the mask is set at each of the points (x, y in the last axis). Outside of the picture it isn't."""
     x, y = np.floor(points[..., 0]).astype(int), np.floor(points[..., 1]).astype(int)
     inside = (x >= 0) & (y >= 0) & (x < mask.shape[1]) & (y < mask.shape[0])
     out = np.zeros(x.shape, bool)
     out[inside] = mask[y[inside], x[inside]]
     return out
+
+
+def brightness(image: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """How bright the picture is at each of the points (x, y in the last axis)."""
+    x, y = (np.clip(points[..., k].astype(int), 0, image.shape[1 - k] - 1) for k in (0, 1))
+    return image[y, x].astype(float)
+
+
+def paper_beside(lines: Lines, along: np.ndarray, across: np.ndarray) -> np.ndarray:
+    """How bright the paper is on both sides of a wall, at each place along its middle. `across`: from one face of the
+    wall to the other."""
+    beside = np.array([across / 2 + across / math.hypot(*across) * k for k in PAPER])
+    sides = (brightness(lines.image, along + side * beside).max(axis=1) for side in (1, -1))
+    return np.stack(list(sides), axis=1)
 
 
 def _share(mask: np.ndarray, p, q, width: float) -> float:
@@ -457,7 +582,7 @@ def _share(mask: np.ndarray, p, q, width: float) -> float:
     n = np.array((-d[1], d[0]))
     along = np.arange(0.5, length, max(1.0, length / 200))
     beside = np.linspace(-width / 2, width / 2, max(3, int(width / 2)))
-    return float(_on(mask, np.array(p) + along[:, None, None] * d + beside[None, :, None] * n).mean())
+    return float(on(mask, np.array(p) + along[:, None, None] * d + beside[None, :, None] * n).mean())
 
 
 def cross(a, b) -> float:

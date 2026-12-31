@@ -149,8 +149,12 @@ def _strips(
             k = int(labels[middle if level else middle[::-1]])
             strip = Strip(level, float(y0 + y1 - t) / 2, float(y0 + y1 + t) / 2, float(x0), float(x1))
             inside = part[round(strip.lo) + 1 : round(strip.hi) - 1, int(x0) + 1 : int(x1) - 1]
-            if inside.size == 0 or inside.mean() >= FULL:  # not a triangle
-                out.setdefault(k, []).append(strip)
+            if inside.size and inside.mean() < FULL:  # a triangle, or an end is slanted
+                whole = np.flatnonzero(inside.mean(axis=0) >= FULL)
+                if len(whole) < HALF * inside.shape[1] or inside[:, whole[0] : whole[-1] + 1].mean() < FULL:
+                    continue
+                strip = strip._replace(s0=float(x0 + whole[0]), s1=float(x0 + whole[-1] + 3))
+            out.setdefault(k, []).append(strip)
     return {k: strips for k, strips in out.items() if sum(s.length * s.t for s in strips) >= COVERED * size[k]}
 
 
@@ -299,8 +303,8 @@ class _Plan:
         one of them is a window, unless another wall ends there: a wall has no line across it otherwise."""
         boxes: set[int] = set()
         left = {k: strip for k, strip in left.items() if not self.lies_along_a_wall(k, [strip])}
-        crossing = [strip for strips in areas.values() for strip in strips if strip.as_thick(kinds)]
-        crossing = [strip for strip in crossing if strip.length >= LONG * strip.t]
+        crossing = [strip for k, strips in areas.items() if k in self.walls or k in left for strip in strips]
+        crossing = [strip for strip in crossing if strip.as_thick(kinds) and strip.length >= LONG * strip.t]
         while left:
             walls = {}
             for k, strip in left.items():

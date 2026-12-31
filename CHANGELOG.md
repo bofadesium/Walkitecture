@@ -2,6 +2,31 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — The floor plans of estate agents, with bay windows and half-open doors
+
+- **Bay windows are there.** Their slanted sides are often drawn as lines only. In a picture, they left a hole in the outer wall, and the
+  living room behind it was no room.
+- **Doors that are drawn half open are doors,** and so are those that fill a hallway from wall to wall. Both were doorways or nothing.
+- **An entrance with a small window beside it has both.**
+- **Thin gray lines count up to their ends.** In small pictures, the lines of windows and doors fade away in places, and many of these
+  were left out.
+- **A wall goes on below a watermark.** It ended there, or had a window.
+- **The joints of a tile floor are no doors.** One in line with a wall that ends in the room looked like a sliding door.
+- **Hatched walls are found beside a tile floor, too,** as architects draw them. Tiles, words and the lines of furniture became walls.
+- **Small marks that look like doors no longer make a building several times too large.** In tiles and words, there can be more of
+  them than doors. With only one door in the plan, its size is closer to the truth, too.
+- **A black bar with writing** along the edge of the picture is no outer wall.
+- How it works: `raster_posts.py` and `raster_bays.py` (new), `_ajar` and `_in_pattern` in `raster_gaps.py`, `_with_lines`, `_hatched`
+  and `_about` in `raster_plan.py`, `_bars` in `raster_page.py`. ARCHITECTURE.md §4.6 says more.
+- Tested: 1,527 server tests, 49 of them new, 35 of which fail without the change; ruff, 147 unit tests, ESLint, type check and build.
+  Eight real pictures of plans from open-source packages were compared with what is drawn in them: all 53 doors, all 56 windows and
+  59 of 79 rooms are found, before 34, 33 and 35. Most of the missing rooms are closets. The pictures aren't in this repository. Of
+  984 made-up plans in 41 ways of drawing, 936 come out as drawn, before 924, and of 240 with tiles 215, before 165. In the four real
+  CAD drawings as pictures, 162 of 266 doors and 134 of 210 windows are found, before 141 and 103. 200 damaged plans and 170 other
+  pictures don't crash it. In a browser: the smoke test with an uploaded picture, and the layout, finishes and outdoors tests. Doors
+  drawn with dashed lines and windows in hatched walls are still missed now and then, and tiles of 10 cm beside hatched walls
+  become walls.
+
 ## 2026-12-31 — Photos, blueprints and scans of floor plans
 
 - **A photo of a plan is read wherever the paper lies:** on a dark, black or patterned table, taken from the side, with a cup beside

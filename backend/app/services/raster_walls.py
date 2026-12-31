@@ -46,11 +46,21 @@ class Piece:
     b: tuple[float, float]
     t: float
     id: int = 0
+    post: bool = False  # it is only there because a door ends at it (raster_posts.py): no other wall does
+    bay: bool = False  # it is an end of a window in a bay (raster_bays.py), which begins at b
 
     @property
     def length(self) -> float:
         """Length of the middle line in pixels."""
         return math.dist(self.a, self.b)
+
+    def lengthen(self, near: tuple[float, float], by: float) -> None:
+        """Makes it longer, at the end that is closer to `near`."""
+        (dx, dy), (ax, ay), (bx, by_) = self.d, self.a, self.b
+        if math.dist(self.a, near) < math.dist(self.b, near):
+            self.a = (ax - dx * by, ay - dy * by)
+        else:
+            self.b = (bx + dx * by, by_ + dy * by)
 
     @property
     def d(self) -> tuple[float, float]:

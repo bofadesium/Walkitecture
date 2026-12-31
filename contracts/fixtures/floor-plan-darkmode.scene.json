@@ -266,7 +266,7 @@
    {
     "id": "wall_12",
     "start": [
-     3.4952,
+     3.4921,
      4.3738
     ],
     "end": [
@@ -279,7 +279,7 @@
      {
       "id": "door_5",
       "type": "door",
-      "offset": 0.4958,
+      "offset": 0.4989,
       "width": 0.9413,
       "height": 2.1336,
       "sillHeight": 0.0,
@@ -292,7 +292,7 @@
      {
       "id": "door_6",
       "type": "door",
-      "offset": 2.1022,
+      "offset": 2.1053,
       "width": 0.7781,
       "height": 2.1336,
       "sillHeight": 0.0,
@@ -305,17 +305,20 @@
      {
       "id": "door_7",
       "type": "door",
-      "offset": 4.8381,
+      "offset": 4.8412,
       "width": 0.9413,
       "height": 2.1336,
       "sillHeight": 0.0,
-      "swing": null,
-      "leaves": null
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 2
      },
      {
       "id": "door_8",
       "type": "door",
-      "offset": 6.2187,
+      "offset": 6.2218,
       "width": 0.7279,
       "height": 2.1336,
       "sillHeight": 0.0,
@@ -372,7 +375,7 @@
      3.627
     ],
     "end": [
-     9.5507,
+     9.557,
      3.627
     ],
     "thickness": 0.113,
@@ -385,8 +388,11 @@
       "width": 0.9287,
       "height": 2.1336,
       "sillHeight": 0.0,
-      "swing": null,
-      "leaves": null
+      "swing": {
+       "atStart": true,
+       "side": -1
+      },
+      "leaves": 2
      }
     ]
    },
@@ -407,14 +413,14 @@
    {
     "id": "wall_16",
     "start": [
-     3.4952,
+     3.4921,
      5.9363
     ],
     "end": [
-     3.4952,
+     3.4921,
      4.3738
     ],
-    "thickness": 0.1632,
+    "thickness": 0.1694,
     "height": 3.048,
     "openings": []
    },
@@ -592,14 +598,14 @@
    {
     "id": "wall_23",
     "start": [
-     9.5507,
+     9.557,
      4.3738
     ],
     "end": [
-     9.5507,
+     9.557,
      3.627
     ],
-    "thickness": 0.1318,
+    "thickness": 0.1381,
     "height": 3.048,
     "openings": []
    },
@@ -958,11 +964,11 @@
     "name": "Room 11",
     "polygon": [
      [
-      9.6386,
+      9.6511,
       4.2859
      ],
      [
-      9.6386,
+      9.6511,
       3.558
      ],
      [
@@ -983,7 +989,7 @@
      ]
     ],
     "labelPosition": [
-     10.3414,
+     10.3539,
      3.2944
     ]
    },
@@ -1731,12 +1737,12 @@
     "wallId": "wall_12",
     "openingId": null,
     "position": [
-     3.7023,
+     3.6992,
      1.524,
      4.3738
     ],
     "size": [
-     0.5774,
+     0.5836,
      3.048,
      0.1326
     ],
@@ -2003,12 +2009,12 @@
     "wallId": "wall_14",
     "openingId": null,
     "position": [
-     8.6863,
+     8.691,
      1.524,
      3.627
     ],
     "size": [
-     1.8606,
+     1.87,
      3.048,
      0.113
     ],
@@ -2037,14 +2043,14 @@
     "wallId": "wall_16",
     "openingId": null,
     "position": [
-     3.4952,
+     3.4921,
      1.524,
      5.1219
     ],
     "size": [
      1.6288,
      3.048,
-     0.1632
+     0.1694
     ],
     "rotationY": 1.570796
    },
@@ -2564,14 +2570,14 @@
     "wallId": "wall_23",
     "openingId": null,
     "position": [
-     9.5507,
+     9.557,
      1.524,
      3.9722
     ],
     "size": [
      0.8033,
      3.048,
-     0.1318
+     0.1381
     ],
     "rotationY": 1.570796
    },
@@ -3140,6 +3146,32 @@
     "leaf": {
      "url": "/furniture/door_by_wesley_thompson.glb",
      "hinge": [
+      8.3333,
+      0.0,
+      4.3738
+     ],
+     "rotationY": 0.0,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.3482,
+      1.2179,
+      0.001
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.5061,
+      1.1113,
+      0.5061
+     ],
+     "size": [
+      0.4707,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
       9.2746,
       0.0,
       4.3738
@@ -3147,23 +3179,22 @@
      "rotationY": 3.1416,
      "swing": 1.5359,
      "modelPosition": [
-      0.6964,
+      0.3482,
       1.2179,
-      0.002
+      0.001
      ],
      "modelRotationY": 1.5708,
      "scaling": [
-      1.0122,
+      0.5061,
       1.1113,
-      1.0122
+      0.5061
      ],
      "size": [
-      0.9413,
+      0.4707,
       2.1336,
       0.045
      ]
-    },
-    "secondLeaf": null
+    }
    },
    {
     "id": "door_8",
@@ -3311,23 +3342,48 @@
      "rotationY": 0.0,
      "swing": 1.5359,
      "modelPosition": [
-      0.687,
+      0.3435,
       1.2179,
-      0.002
+      0.001
      ],
      "modelRotationY": 1.5708,
      "scaling": [
-      0.9986,
+      0.4993,
       1.1113,
-      0.9986
+      0.4993
      ],
      "size": [
-      0.9287,
+      0.4643,
       2.1336,
       0.045
      ]
     },
-    "secondLeaf": null
+    "secondLeaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      7.756,
+      0.0,
+      3.627
+     ],
+     "rotationY": 3.1416,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.3435,
+      1.2179,
+      0.001
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.4993,
+      1.1113,
+      0.4993
+     ],
+     "size": [
+      0.4643,
+      2.1336,
+      0.045
+     ]
+    }
    },
    {
     "id": "window_6",
@@ -3670,7 +3726,7 @@
     "id": "room_11",
     "name": "Room 11",
     "position": [
-     10.3414,
+     10.3539,
      1.709,
      3.2944
     ]
@@ -3774,8 +3830,8 @@
    "furnitureCount": 0,
    "unresolvedFurnitureBlocks": [],
    "gaps": {
-    "door": 12,
-    "doorway": 4,
+    "door": 14,
+    "doorway": 2,
     "window": 9,
     "solid": 2,
     "open": 1

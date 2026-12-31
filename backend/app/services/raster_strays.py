@@ -45,7 +45,7 @@ def leaves_of(gaps: list[Gap], pieces: list[Piece]) -> list[Piece]:
         found |= np.all([np.abs(cross(d, p)) <= 0.12 * length for p in ends], axis=0) & np.all(
             [np.abs(dot(d, p) / length - 0.515) <= 0.635 for p in ends], axis=0
         )
-    return [piece for piece, is_leaf in zip(pieces, found, strict=True) if is_leaf]
+    return [piece for piece, is_leaf in zip(pieces, found, strict=True) if is_leaf and not piece.post]
 
 
 def loose(walls: Neighbors, gaps: list[Gap], shortest: float) -> list[Piece]:

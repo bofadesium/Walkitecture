@@ -71,15 +71,23 @@ class Paper:
 
 
 def draw(
-    walls="solid", windows="lines", doors="swing", around=AROUND, things=True, openings=OPENINGS, leaf=1.0, **paper
+    walls="solid",
+    windows="lines",
+    doors="swing",
+    around=AROUND,
+    things=True,
+    openings=OPENINGS,
+    leaf=1.0,
+    extra=(),
+    **paper,
 ):
     """The flat. `walls`: solid, gray (with or without a line around), outlined, hatched. `windows`: lines, a box, one
     line or nothing. `doors`: with their swing, only with their leaf, or nothing. `leaf`: how wide a door is in its
-    gap."""
+    gap. `extra`: more walls."""
     sheet = Paper(9, 7, around, **paper)
     solid = np.zeros_like(sheet.pixels)
     on_solid = lambda x0, y0, x1, y1, ink: cv2.rectangle(solid, sheet.at(x0, y1), sheet.at(x1, y0), ink, -1)  # noqa: E731
-    for x0, y0, x1, y1, t in WALLS:
+    for x0, y0, x1, y1, t in [*WALLS, *extra]:
         on_solid(min(x0, x1) - t / 2, min(y0, y1) - t / 2, max(x0, x1) + t / 2, max(y0, y1) + t / 2, 255)
     for _, x, y, width, _ in openings:
         across, along, half = opening(x, y, width)

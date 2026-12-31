@@ -7,6 +7,7 @@ table that somebody took a photo of, from the side and in bad light.
             dark table around white paper, and a plan may be cut out right at its black walls.
 * Around  - what touches the edge of the picture and is darker than the paper, or has a pattern all over, is a table or
             the edge of a scan. Unless many lines go on from there: then it is a part of the plan, or in the shade.
+            A dark bar with writing from one edge to the other isn't a part of the plan, either.
 * Light   - the shadow in a photo is evened out.
 * Tilt    - lines that are parallel on the paper run together in a photo taken from the side. Most of the lines of a
             plan have one of two directions, and there is only one way to hold the camera that makes them so.
@@ -31,6 +32,8 @@ LIGHT = 0.77  # of the paper's brightness: a table that is darker isn't a gray p
 PATTERN = 0.3  # of a stone or a cloth is as dark as ink, at least. Of a plan, it is less
 SHEET = 0.1  # of the picture: the sheet of paper is larger
 DRAWN = 4  # lines that go on from what is dark at the edge of the picture: it belongs to the plan
+BAR = 0.6  # of a row of pixels is dark, at least, in a bar along the edge of the picture that something is written in
+BARS = (0.015, 0.4)  # of the picture's longer side: how wide such a bar is
 OPEN = 5  # % of the outer walls, at least: doors and windows
 SKETCH = 1000  # px: the longer side of the copy that shows the lines
 WIDE = 1 / 40  # of the longer side: the lines of a pattern are closer to each other
@@ -73,7 +76,7 @@ def _small(image: np.ndarray, long_side: int) -> np.ndarray:
 def on_white_paper(image: np.ndarray) -> np.ndarray:
     """The picture on white paper, with nothing around it: no table, no black edges of a scan, no shadow of a photo."""
     sketch = _small(image, SMALL)
-    around = _around(sketch, _lightest(sketch)) or _around(sketch, _usual(sketch), pattern=True)
+    around = _around(sketch, _lightest(sketch)) or _around(sketch, _usual(sketch), pattern=True) or _bars(sketch)
     if around is not None:
         image = _with(image, *around)
     paper = np.maximum(_paper(image), 1)
@@ -128,6 +131,25 @@ def _around(sketch: np.ndarray, light: np.ndarray, pattern: bool = False) -> tup
         return None  # the plan may be on a gray part of the page, beside a white one
     blurred = _wider(~page, 6) & (light < paper * math.sqrt(DARKER))
     return _wider(~page, 2) | blurred, paper
+
+
+def _bars(sketch: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """Dark bars along the edges of the picture, such as one with the name of a website, and how bright the paper is. No
+    line goes on from there. From a wall that a plan is cut out at, others do, at its two ends at least."""
+    light = _lightest(sketch)
+    paper, _ = _paper_level(light)
+    if paper is None:
+        return None
+    everywhere, found = sketch < DARKER * paper, np.zeros(sketch.shape, bool)
+    ink = everywhere | (sketch < DARKER * light)
+    for turns in range(4):
+        dark, lines, bar = (np.rot90(values, turns) for values in (everywhere, ink, found))  # views
+        deep = int(np.argmin(np.append(dark.mean(axis=1) >= BAR, False)))
+        if BARS[0] * max(sketch.shape) <= deep <= BARS[1] * len(dark):
+            here = np.arange(len(dark))[:, None].repeat(dark.shape[1], 1) < deep
+            if _lines_from(here, ~here, lines) == 0:
+                bar[:deep] = True
+    return (_wider(found, 2), paper) if found.any() else None
 
 
 def _paper_level(light: np.ndarray) -> tuple[np.ndarray | None, float]:

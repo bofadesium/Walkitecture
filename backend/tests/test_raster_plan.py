@@ -309,8 +309,9 @@ def test_dark_mode_example_picture():
     assert stats["extent"] == pytest.approx([10.97, 15.95], rel=0.06)
     assert stats["doorCount"] >= 8 and stats["windowCount"] >= 9
     assert len(result.building.rooms) >= 8
-    # Eight doors have a swing. The others are sliding or folding ones, and a wide opening.
-    assert sum(o.swing is not None for w in result.building.walls for o in w.openings) == 8
+    # Ten doors have a swing, and two of them two leaves, half open. The others are sliding or folding ones, and a wide
+    # opening.
+    assert sorted(o.leaves for w in result.building.walls for o in w.openings if o.swing) == [1] * 8 + [2] * 2
     # The great room + kitchen + dining (open plan, 15 + 11.5 ft by 17.5 ft... ~ 50 m²) is the biggest room.
     assert max(room_areas(result)) == pytest.approx(52, rel=0.15)
 

@@ -704,19 +704,24 @@ class Room:
     centre: tuple[float, float] | None = None  # the middle of a free-standing table, for the room's name
 
 
-def split_rooms(rng: random.Random, rect, min_side: float, depth=0) -> list[tuple[float, float, float, float]]:
+def split_rooms(
+    rng: random.Random, rect, min_side: float, depth=0, max_side: float | None = None
+) -> list[tuple[float, float, float, float]]:
+    """Rooms, by cutting `rect` in two again and again. With `max_side`, as in a house, no room stays longer than
+    that where it can be cut."""
     x0, y0, x1, y1 = rect
     w, h = x1 - x0, y1 - y0
-    if depth > 4 or (w < 2 * min_side and h < 2 * min_side) or (depth >= 2 and rng.random() < 0.3):
+    too_long = max_side is not None and max(w, h) > max_side and max(w, h) >= 2 * min_side
+    if not too_long and (depth > 4 or (w < 2 * min_side and h < 2 * min_side) or (depth >= 2 and rng.random() < 0.3)):
         return [rect]
     if w >= h and w >= 2 * min_side or h < 2 * min_side:
         cut = rng.uniform(x0 + min_side, x1 - min_side)
-        return split_rooms(rng, (x0, y0, cut, y1), min_side, depth + 1) + split_rooms(
-            rng, (cut, y0, x1, y1), min_side, depth + 1
+        return split_rooms(rng, (x0, y0, cut, y1), min_side, depth + 1, max_side) + split_rooms(
+            rng, (cut, y0, x1, y1), min_side, depth + 1, max_side
         )
     cut = rng.uniform(y0 + min_side, y1 - min_side)
-    return split_rooms(rng, (x0, y0, x1, cut), min_side, depth + 1) + split_rooms(
-        rng, (x0, cut, x1, y1), min_side, depth + 1
+    return split_rooms(rng, (x0, y0, x1, cut), min_side, depth + 1, max_side) + split_rooms(
+        rng, (x0, cut, x1, y1), min_side, depth + 1, max_side
     )
 
 
@@ -734,17 +739,44 @@ ROOM_NAMES = {"bedroom": ["BEDROOM", "BED", "MASTER BED", "DORMITORIO", "BR"], "
 HOUSE_FURNITURE = {
     "bedroom": ["bedgroup", "closet", "dresser", "deskgroup", "bookshelf", "nightstand"],
     "office": ["deskgroup", "bookshelf", "bookshelf", "dresser"],
-    "kitchen": ["counter", "island", "fridge"],
-    "living": ["bookshelf", "dresser", "table", "deskgroup"],
+    "kitchen": ["counter", "island", "fridge", "diningset"],  # an eat-in kitchen
+    "living": ["bookshelf", "dresser", "table", "deskgroup", "diningset"],  # a great room
     "bath": ["toilet", "vanity", "wet"],
     "dining": ["diningset", "dresser", "bookshelf"],
 }
-HOUSE_ROOMS = [  # (up to this many m², how often each kind of room comes)
-    (7, {"bath": 5, "office": 1}),
-    (16, {"bedroom": 3, "bath": 2, "kitchen": 2, "office": 1, "dining": 1}),
-    (math.inf, {"living": 3, "dining": 3, "kitchen": 2, "bedroom": 2}),
-]
 FREE_STANDING = {"diningset", "island"}
+BOLD = (24, 32, 1000)  # a room name's stroke is its size over one of these: bold, semibold or regular
+
+
+def house_kinds(rng: random.Random, areas: list[float]) -> list[str]:
+    """What each room of a house is, from the rooms' areas in m²: one living room and one kitchen among the
+    largest, a bathroom for about every five rooms among the smallest, a dining room in most houses, a family room
+    in some large ones, and bedrooms and offices for the rest."""
+    n, kinds = len(areas), [""] * len(areas)
+    if n <= 2:  # a part of a house, drawn large
+        kinds = rng.sample(["living", "bedroom", "kitchen", "dining", "bath"], n)
+        return ["bedroom" if kind == "bath" and area > 16 else kind for kind, area in zip(kinds, areas, strict=True)]
+
+    def give(kind: str, rooms: list[int]) -> None:
+        free = [i for i in rooms if not kinds[i]]
+        if free:
+            kinds[rng.choice(free)] = kind
+
+    largest = sorted(range(n), key=lambda i: -areas[i])
+    give("living", largest[:2])
+    if n >= 2:
+        give("kitchen", [i for i in largest if not kinds[i]][:3])
+    for _ in range(max(1, round(n / 5)) if n >= 3 else 0):
+        give("bath", [i for i in largest[::-1] if not kinds[i]][:1])
+    if n >= 6 and rng.random() < 0.75:
+        give("dining", [i for i in largest if not kinds[i] and areas[i] >= 8][:3])
+    if n >= 10 and rng.random() < 0.4:
+        give("living", [i for i in largest if not kinds[i]][:2])
+    for i, area in enumerate(areas):
+        if not kinds[i]:
+            kinds[i] = rng.choices(["office", "bath"], [3, 1])[0] if area <= 7 else rng.choices(
+                ["bedroom", "office"], [4, 1])[0]  # fmt: skip
+    return kinds
 
 
 def feet(metres: float) -> str:
@@ -782,18 +814,15 @@ def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symb
     bx0, by0 = margin + rng.uniform(0, pen.m(1)), margin + rng.uniform(0, pen.m(1))
     bx1, by1 = size[0] - margin - rng.uniform(0, pen.m(1)), size[1] - margin - rng.uniform(0, pen.m(1))
     min_side = pen.m(rng.uniform(2.2, 3.4) if whole_house else rng.uniform(2.6, 3.6))
-    rects = split_rooms(rng, (bx0, by0, bx1, by1), min_side)
+    max_side = pen.m(rng.uniform(6, 8)) if whole_house else None  # a house has rooms, no halls
+    rects = split_rooms(rng, (bx0, by0, bx1, by1), min_side, max_side=max_side)
     wall = max(2, pen.m(rng.uniform(0.1, 0.25)))
     filled = rng.random() < 0.5
-    rooms = []
-    for x0, y0, x1, y1 in rects:
-        if whole_house:
-            area = (x1 - x0) * (y1 - y0) / pen.ppm**2
-            kinds = next(k for most, k in HOUSE_ROOMS if area <= most)
-            kind = rng.choices(list(kinds), weights=list(kinds.values()))[0]
-        else:
-            kind = rng.choices(list(ROOM_FURNITURE), weights=[4, 2, 2, 2])[0]
-        rooms.append(Room(x0, y0, x1, y1, kind))
+    if whole_house:
+        kinds = house_kinds(rng, [(x1 - x0) * (y1 - y0) / pen.ppm**2 for x0, y0, x1, y1 in rects])
+    else:
+        kinds = [rng.choices(list(ROOM_FURNITURE), weights=[4, 2, 2, 2])[0] for _ in rects]
+    rooms = [Room(*rect, kind) for rect, kind in zip(rects, kinds, strict=True)]
     # Walls: every room outline, filled or as two lines.
     for rm in rooms:
         if filled:
@@ -909,27 +938,50 @@ def write_room_name(rng, page: Page, rm: Room, pen: Pen) -> None:
     w, h = (rm.x1 - rm.x0) / pen.ppm, (rm.y1 - rm.y0) / pen.ppm
     size = rng.choice([f"{feet(w)} x {feet(h)}", f"{feet(h)} x {feet(w)}", f"{w:.1f} x {h:.1f}"])
     font = _font(pen.m(rng.uniform(0.22, 0.4)))
-    bold = max(0, round(font.size / rng.choice([10, 14, 100])))
+    bold = round(font.size / rng.choice(BOLD))
     cx, cy = rm.centre if rm.centre and rng.random() < 0.7 else ((rm.x0 + rm.x1) / 2, (rm.y0 + rm.y1) / 2)
     lines = [name, size] if rng.random() < 0.7 else [name]
     gap = font.size * 1.15
     y = cy - gap * (len(lines) - 1) / 2
     for text in lines:
-        d.text((cx, y), text, fill=0, font=font, anchor="mm", stroke_width=bold, stroke_fill=0)
+        bold_text(d, (cx, y), text, font, bold)
         y += gap
+
+
+def bold_text(d, centre: tuple[float, float], text: str, font, stroke: int) -> None:
+    """`text` centred on `centre`, its lines `stroke` px thicker and its letters that much further apart, as a bold
+    font draws them: Pillow's own font has no bold."""
+    advance = [font.getlength(c) + 2 * stroke for c in text]
+    x = centre[0] - (sum(advance) - 2 * stroke) / 2
+    for c, step in zip(text, advance, strict=True):
+        d.text((x + stroke, centre[1]), c, fill=0, font=font, anchor="lm", stroke_width=stroke, stroke_fill=0)
+        x += step
 
 
 def place_counter(rng, page: Page, rm: Room, pen: Pen, symbols: Symbols, svg_share: float) -> None:
     """A kitchen counter run along one wall (not labeled: Walkitecture's 'kitchen' class is the stove), with a fridge
-    at one end when it fits."""
-    side = rng.choice(["top", "bottom", "left", "right"])
+    at one end when it fits. A house's kitchen has its counter along a long wall, or another one where a door is in
+    the way."""
+    sides = ["top", "bottom", "left", "right"]
+    if not pen.house:
+        _counter(rng, page, rm, pen, symbols, svg_share, rng.choice(sides))
+        return
+    rng.shuffle(sides)
+    sides.sort(key=lambda side: -((rm.x1 - rm.x0) if side in ("top", "bottom") else (rm.y1 - rm.y0)))
+    for side in sides:
+        if _counter(rng, page, rm, pen, symbols, svg_share, side):
+            return
+
+
+def _counter(rng, page: Page, rm: Room, pen: Pen, symbols: Symbols, svg_share: float, side: str) -> bool:
+    """One try of `place_counter`, along `side`: whether it was placed."""
     length = (rm.x1 - rm.x0) if side in ("top", "bottom") else (rm.y1 - rm.y0)
     depth = pen.m(0.6)
-    run = length * rng.uniform(0.5, 0.9)
+    run = length * (rng.uniform(0.7, 0.95) if pen.house else rng.uniform(0.5, 0.9))
     fridge = orient(make_piece("fridge", pen, symbols, svg_share), "top", rng.random() < 0.5)
     counter_len = run - fridge.image.width
     if counter_len < pen.m(0.8):
-        return
+        return False
     img, d = _canvas(run, max(depth, fridge.image.height), 0)
     d.rectangle((0, 0, counter_len, depth), outline=0, width=pen.lw)
     if not pen.house and rng.random() < 0.6:  # a sink bowl would be a labeled sink: keep it plain, maybe with joints
@@ -947,16 +999,19 @@ def place_counter(rng, page: Page, rm: Room, pen: Pen, symbols: Symbols, svg_sha
         c0 = fridge.image.width if fx == 0 else 0
         sw, kw = pen.m(rng.uniform(0.6, 0.9)), pen.m(rng.uniform(0.5, 0.95))
         room = counter_len - sw - kw - pen.m(0.2)
-        if room > 0:
+        if room < 0 and counter_len - sw - pen.m(0.1) > 0:  # too short for both: the stove alone
+            kw, room = 0, counter_len - sw - pen.m(0.1)
+        if room >= 0:
             a = c0 + pen.m(0.05) + rng.uniform(0, room / 2)
             b = a + sw + pen.m(0.1) + rng.uniform(0, room / 2)
-            (sx, kx) = (a, b) if rng.random() < 0.5 else (b - sw + kw, a)  # either order
+            (sx, kx) = (a, b) if rng.random() < 0.5 or not kw else (b - sw + kw, a)  # either order
             if rng.random() < 0.5:  # a range, as deep as the counter
                 boxes.append(("kitchen", draw_stove(d, pen, sx, 0, sw, depth)))
             else:  # a cooktop
                 boxes.append(("kitchen", draw_stove(d, pen, sx, depth * 0.1, sw, depth * 0.8)))
-            bowls = 2 if kw > pen.m(0.7) and rng.random() < 0.7 else 1
-            boxes.append(("sink", draw_basin(d, pen, kx, depth * 0.15, kw, depth * 0.65, bowls)))
+            if kw:
+                bowls = 2 if kw > pen.m(0.7) and rng.random() < 0.7 else 1
+                boxes.append(("sink", draw_basin(d, pen, kx, depth * 0.15, kw, depth * 0.65, bowls)))
     piece = orient(Piece(img, boxes), side, False)
     pw, ph = piece.image.size
     if side in ("top", "bottom"):
@@ -965,8 +1020,10 @@ def place_counter(rng, page: Page, rm: Room, pen: Pen, symbols: Symbols, svg_sha
     else:
         y = rng.uniform(rm.y0, rm.y1 - ph)
         x = rm.x0 if side == "left" else rm.x1 - pw
-    if page.free((x, y, x + pw, y + ph), pen.m(0.05)):
-        page.place(piece, x, y)
+    if not page.free((x, y, x + pw, y + ph), pen.m(0.05)):
+        return False
+    page.place(piece, x, y)
+    return True
 
 
 def draw_dimensions(rng, d, pen: Pen, x0, y0, x1, y1) -> None:

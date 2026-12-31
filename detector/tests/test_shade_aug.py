@@ -82,6 +82,42 @@ def test_the_parts_of_a_piece_are_found():
     assert inside.mean() > 0.8
 
 
+def test_a_bed_drawn_open_at_its_foot_is_filled_whole_not_just_its_pillows():
+    img = np.full((200, 160), 255, np.uint8)
+    cv2.line(img, (20, 20), (139, 20), 0, 2)  # head
+    cv2.line(img, (20, 20), (20, 179), 0, 2)
+    cv2.line(img, (139, 20), (139, 179), 0, 2)
+    cv2.rectangle(img, (30, 28), (75, 60), 0, 1)  # pillows
+    cv2.rectangle(img, (84, 28), (129, 60), 0, 1)
+    inside = sa.enclosed_by(img[20:180, 20:140] < 128)
+    assert inside.mean() > 0.8
+
+
+def _two_rooms() -> tuple[np.ndarray, list]:
+    """Two rooms with a doorway between them, and a bed against the wall that parts them."""
+    img = np.full((600, 800), 255, np.uint8)
+    cv2.rectangle(img, (60, 60), (740, 540), 0, 6)
+    cv2.line(img, (400, 60), (400, 540), 0, 6)
+    img[460:510, 396:405] = 255  # the doorway
+    bed = (300, 200, 397, 360)
+    cv2.rectangle(img, bed[:2], (bed[2] - 1, bed[3] - 1), 0, 2)
+    chairs = [(120, 420, 160, 460), (560, 120, 600, 160)]
+    for x0, y0, x1, y1 in chairs:
+        cv2.rectangle(img, (x0, y0), (x1 - 1, y1 - 1), 0, 2)
+    return img, [("bed", bed)] + [("chair", c) for c in chairs]
+
+
+def test_a_rug_ends_at_the_walls_of_its_room():
+    img, labels = _two_rooms()
+    rugs = 0
+    for seed in range(40):
+        out = sa.shade(img, labels, random.Random(seed)).astype(float)
+        far_a, far_b = np.median(out[200:360, 100:200]), np.median(out[200:360, 600:700])
+        rugs += np.median(out[210:350, 285:296]) < far_a - 12  # beside the bed: a rug
+        assert abs(np.median(out[210:350, 406:416]) - far_b) < 10, seed  # behind the wall: none
+    assert rugs >= 3
+
+
 def test_same_seed_same_picture():
     img, labels = _plan()
     a = sa.shade(img, labels, random.Random("x"))

@@ -103,6 +103,49 @@ def test_sizes_in_feet_as_american_plans_write_them():
     assert sf.feet(3.05) == "10"
 
 
+def test_a_house_has_one_kitchen_a_living_room_and_bathrooms():
+    rng = random.Random(8)
+    for _ in range(400):
+        areas = [rng.uniform(4, 49) for _ in range(rng.randint(3, 26))]
+        kinds = sf.house_kinds(rng, areas)
+        n = Counter(kinds)
+        assert n["kitchen"] == 1 and n["dining"] <= 1 and n["living"] in ((1, 2) if len(areas) >= 10 else (1,))
+        assert n["bath"] >= max(1, round(len(areas) / 5))
+        largest = sorted(areas, reverse=True)[:2]
+        assert any(areas[i] in largest for i, k in enumerate(kinds) if k == "living")
+
+
+def test_rooms_of_a_house_are_no_longer_than_its_longest_room_may_be():
+    rng = random.Random(2)
+    for _ in range(200):
+        min_side, max_side = rng.uniform(20, 34), rng.uniform(60, 80)
+        rooms = sf.split_rooms(rng, (0, 0, rng.uniform(100, 1000), rng.uniform(100, 1000)), min_side, max_side=max_side)
+        assert all(max(x1 - x0, y1 - y0) <= max(max_side, 2 * min_side) for x0, y0, x1, y1 in rooms)
+        assert all(min(x1 - x0, y1 - y0) >= min_side - 1e-9 for x0, y0, x1, y1 in rooms)
+
+
+def test_a_house_kitchen_has_its_stove():
+    stoves = 0
+    for seed in range(30):
+        rng = random.Random(seed)
+        pen = sf.Pen(rng, 60.0)
+        pen.house = True
+        page = sf.Page(Image.new("L", (400, 400), 255))
+        kitchen = sf.Room(50, 50, 50 + pen.m(3.4), 50 + pen.m(2.8), "kitchen")
+        sf.place_counter(rng, page, kitchen, pen, sf.Symbols(None), 0)
+        stoves += any(c == "kitchen" for c, _ in page.labels)
+    assert stoves >= 27
+
+
+def test_bold_room_names_keep_their_letters_apart():
+    font = sf._font(40)
+    img = Image.new("L", (400, 80), 255)
+    sf.bold_text(ImageDraw.Draw(img), (200, 40), "COCINA", font, round(40 / min(sf.BOLD)))
+    letters = Image.eval(img, lambda v: 255 if v < 128 else 0)
+    columns = np.asarray(letters).max(axis=0) > 0
+    assert np.count_nonzero(np.diff(columns.astype(int)) == 1) == 6  # six letters, each its own run of ink
+
+
 def test_room_names_are_written_in_letters_the_font_has():
     """Pillow's own font has no Ñ or Ó: it draws a box in their place, which no real plan has."""
     font = sf._font(40)

@@ -2,6 +2,31 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Generated houses are planned as a whole, and their shaded copies look more like real ones
+
+This is about the pictures the furniture detector trains on. Nothing changes in the app.
+
+- **A generated house has the rooms a house has.** Each room's kind was picked by its size alone: of 150 houses, 77
+  had no bathroom and 55 had two kitchens or more, and 40 had a room of over 60 m², up to 252 m², with little in it.
+  Now a house of three rooms or more has one kitchen and one living room among its largest rooms, a bathroom for
+  about every five rooms, a dining room in most, and bedrooms and offices for the rest. No room is longer than 6 to
+  8 m, so the largest of 1,564 rooms has 45 m². 150 houses now hold 330 toilets instead of 142, and 139 showers
+  instead of 68.
+- **A kitchen has its stove.** Its counter goes along a long wall, or another one where a door is in the way, and
+  holds at least the stove when the sink doesn't fit too. 150 houses have 139 stoves, where they had 84. Kitchens
+  and great rooms may have a dining table.
+- **Room names in bold keep their letters apart.** They were drawn so bold that the letters ran together.
+- **In shaded copies, beds and other pieces are grey all over.** When only a part of a piece's outline was closed,
+  such as the pillows of a bed drawn without its foot, only that part was filled.
+- **Rugs and floors end at the walls.** A rug under a bed that stands against a wall went on in the next room, and
+  a room could have two floors, which met in its middle. Walls, and doors drawn with their swing, part them now.
+- Without `--whole-house`, `synth_furniture.py` draws exactly what it drew before: 30 plans came out byte for byte
+  the same.
+- How it works: `house_kinds`, `split_rooms` (its `max_side`), `place_counter` and `bold_text` in
+  `synth_furniture.py`; `enclosed_by` and `_rug` in `shade_aug.py`.
+- Tested: 69 detector tests, 6 of them new, which all fail without the change. Looked at 5 houses and their shaded
+  copies.
+
 ## 2026-12-31 — A generated bathroom called "BAÑO" is written without a box in its name
 
 - **The font of the generated plans has no "Ñ"**, so it drew a box in "BAÑO", which no real plan has. The name is "BANO"

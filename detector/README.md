@@ -81,7 +81,9 @@ learned from line drawings miss most of it: on `examples/floor-plan-darkmode.png
 39 pieces of furniture, and none of its beds, sofas, chairs and tables. `shade_aug.py` makes shaded copies of
 labeled line drawings, so their boxes stay right: what the lines of each piece enclose is filled with grey (its
 parts in other greys), its lines turn light, dark or disappear, floors get planks or tiles, some beds, sofas and
-tables a rug. It picks plans with beds, sofas, chairs or tables first.
+tables a rug. A piece whose outline is open, such as a bed drawn without its foot, is filled whole. Rugs and the
+floors of rooms end at the walls, and at doors drawn with their swing. It picks plans with beds, sofas, chairs or
+tables first.
 
 ```bash
 python detector/shade_aug.py /path/to/dataset /path/to/shaded --share 0.4 --match 'fpc_*'
@@ -97,14 +99,19 @@ them: bathrooms (toilets, vanities with one or two basins, showers as a box with
 bathtubs), kitchens with a stove and a sink in the counter and an island with bar stools, dining tables with 4 to 10
 chairs drawn as plain boxes, closets with a dashed rod and folding doors, and each room's name and size in feet
 written across whatever stands in its middle, such as the bed or the dining table. Every piece is labeled except
-counters and islands, which have no class. v3 finds few of these: on 40 such houses, 9% of the sinks, 5% of the
-showers, 18% of the stoves, 65% of the toilets and 63% of the tables (shaded: 7%, 0%, 12%, 54% and 67%). Round 4
-adds them, line-drawn and shaded:
+counters and islands, which have no class. A house has one kitchen with its stove, one living room (a family room
+too in some large ones), a bathroom for about every five rooms, a dining room in most, and bedrooms and offices for
+the rest, and no room is longer than 6 to 8 m. A page that holds only one or two rooms shows part of a house. v3
+finds few of these: on 40 such houses, 9% of the sinks, 5% of the showers, 18% of the stoves, 65% of the toilets
+and 63% of the tables (shaded: 7%, 0%, 12%, 54% and 67%). Round 4 adds 1,500 of them, line-drawn and shaded:
 
 ```bash
-python detector/synth_furniture.py /path/to/houses --count 2500 --whole-house --seed 4
+python detector/synth_furniture.py /path/to/houses --count 1500 --whole-house --seed 4
 python detector/shade_aug.py /path/to/houses /path/to/houses-shaded --share 0.8 --seed 4
 ```
+
+Round 4's houses were drawn before their rooms were planned as a whole: half of them had no bathroom, some had
+several kitchens or a room of 250 m², and fewer than half of their kitchens had a stove.
 
 ### Mixing datasets
 

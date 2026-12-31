@@ -46,6 +46,7 @@ from app.services.dxf_parser import (
     _r,
     _snap_endpoints,
 )
+from app.services.furniture_catalog import FRIDGE_MIN
 from app.services.furniture_placement import FurnitureCandidate, place_furniture
 from app.services.geometry import MIN_WALL_LENGTH, validate_building
 
@@ -739,6 +740,8 @@ def parse_image(
                 continue
             corners = [(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)]
             points = [to_plan(tuple(matrix @ np.array([cx, cy, 1.0]))) for cx, cy in corners]
+            if category == "fridge" and min(math.dist(*points[:2]), math.dist(*points[1:3])) < FRIDGE_MIN:
+                category = "sink"
             candidates.append(
                 FurnitureCandidate(
                     block=f"detected {category}", layer="image", category=category, matched_by="detector", points=points

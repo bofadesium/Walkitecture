@@ -284,6 +284,9 @@ FILE_CABINET_MAX = 0.75  # m: an unnamed cabinet no wider than this is a filing 
 COFFEE_TABLE_DEPTH = 0.6  # m: a table this shallow and 0.8-1.4 m long is a coffee table
 ARMCHAIR_MAX = 1.3  # m: a "sofa" no longer than this is an armchair
 KITCHEN_BAR_DEPTH = 0.45  # m: shallower kitchen units are bar counters
+# m: a detected "fridge" with a side shorter than this is a basin. Fridges are 0.6 m or more each way; on
+# examples/floor-plan-darkmode.png, v4 took a vanity's two basins (0.46 x 0.37 and 0.54 x 0.37 m) for fridges.
+FRIDGE_MIN = 0.5
 
 DOOR_PATTERN = re.compile(r"door|\bdr\b|tür|porte|puerta", re.IGNORECASE)
 WINDOW_PATTERN = re.compile(r"window|\bwin\b|wndw|glaz|fenster|fenetre|ventana", re.IGNORECASE)

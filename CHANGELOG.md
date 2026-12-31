@@ -2,9 +2,30 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
-## 2026-12-31 — A fourth furniture detector, trained on generated houses too
+## 2026-12-31 — More furniture is found in plans drawn to sell a house, and a piece cut by the detector's tiles is one piece
 
-- `detector/models/furniture-v4.onnx` (new) is v3 trained for one more round on the round 4 pictures, which add 1,500 generated houses drawn the way American presentation plans are and 1,200 shaded copies of them. Nothing changes in the app yet.
+- **The new detector, v4, finds 28 of the 39 pieces of furniture in `examples/floor-plan-darkmode.png`, where v3
+  found 18,** with 1 wrong box instead of 3: 10 of its 14 chairs (v3: 4), among them 5 dining chairs, all 3 beds,
+  both tables, a shower and a sink. Its 3D plan has 34 pieces instead of 21: the dining table with its chairs, the
+  bed of the middle bedroom, where a table stood, and two washbasins in the primary bath, where a fridge stood. It
+  still misses the closets, the cooktop, the kitchen's double sink, both double vanities, 3 of the 4 bar stools and
+  the primary bath's shower, and it takes the washer and dryer for a shower.
+- **On plain line drawings it is a little behind:** 0.865 mAP50 on the 1,538 real test drawings, against 0.873 for
+  v3 and 0.886 for v1. Sofas lost most (0.834 against 0.864 mAP50-95): none of the generated houses it learned from
+  had one. Those of the next round do.
+- **v4** (`detector/models/furniture-v4.onnx`) is v3 trained for one more round of 20 epochs on 9,809 pictures,
+  among them 1,500 generated houses drawn the way American presentation plans are and 1,200 shaded copies of them.
+  It is the default of the backend and the Docker image now. `DETECTOR_MODEL_PATH` still picks another one.
+- **A piece of furniture that the edge of a tile cuts in two is one piece.** The detector looks at a picture in
+  overlapping squares of 1,024 pixels. A bed across the edge of one square was found whole in the other one and as
+  its lower half in this one, and the plan got two beds there. On 120 large generated plans, this takes away 1,301
+  of v4's 3,065 wrong boxes and finds 8 more pieces; for v3, 1,227 of 4,817 wrong boxes, and 2 pieces fewer.
+- **A "fridge" with a side shorter than 50 cm is a sink.** v4 took the primary bath's two basins for fridges.
+- How it works: `join_cut` in `furniture_detector.py`, `FRIDGE_MIN` in `furniture_catalog.py`; the scores are in
+  `detector/models/README.md`.
+- Tested: 1,070 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff. 6 tests are new and 2 now
+  ask for what v4 does; all 8 fail without these changes. `eval_detector.py` gives v4 the same scores here as on the
+  Jetson. The example was uploaded with v3 and with v4 and looked at from above in the viewer.
 
 ## 2026-12-31 — Generated houses have sofas, and bathrooms with a sink, a toilet and a shower or tub
 

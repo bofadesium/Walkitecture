@@ -42,6 +42,68 @@ def test_boxes_from_overlapping_tiles_are_merged_into_image_coordinates():
     assert np.allclose((x0, y0, x1, y1), (900, 500, 1000, 600))
 
 
+def _sees_dark_parts(x):
+    """A fake model that finds every dark rectangle of a tile, as much of it as the tile shows: a "bed", with a
+    better score where the tile cuts it (as v4 did on the dark-mode example)."""
+    import cv2
+
+    dark = (x[0, 0] < 0.5).astype(np.uint8)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(dark)
+    found = []
+    for x0, y0, w, h, _ in stats[1:n]:
+        cut = x0 == 0 or y0 == 0 or x0 + w == fd.TILE or y0 + h == fd.TILE
+        found.append((x0 + w / 2, y0 + h / 2, w, h, 0, 0.97 if cut else 0.96))
+    return _raw(found)
+
+
+@pytest.mark.parametrize("top", [360, 380])
+def test_a_piece_that_a_tile_cuts_is_one_piece(top):
+    """The picture is 1464 px high, so its tiles start at y = 0 and y = 440. The upper one sees the bed whole, the
+    lower one its lower part, more surely. Without join_cut, a bed from 360 to 500 became two beds (the part
+    overlaps the whole by IoU 0.43), and one from 380 to 500 only its lower half (IoU 0.5, and the part scores
+    better). The other bed, which no tile cuts, stays as it is."""
+    gray = np.full((1464, 600), 255, dtype=np.uint8)
+    gray[top:500, 100:250] = 0
+    gray[900:1050, 300:400] = 0
+    found = sorted(fd.detect_in_tiles(gray, _sees_dark_parts, 0.3), key=lambda f: f[2])
+    assert [f[0] for f in found] == ["bed", "bed"], found
+    assert np.allclose(found[0][1:5], (100, top, 250, 500)) and abs(found[0][5] - 0.97) < 1e-6
+    assert np.allclose(found[1][1:5], (300, 900, 400, 1050))
+
+
+def test_a_piece_larger_than_the_overlap_is_one_piece_too():
+    """Tiles 0 and 832 overlap by 192 px. A piece from 700 to 1200 is cut by both, at 1024 and at 832."""
+    gray = np.full((1856, 500), 255, dtype=np.uint8)
+    gray[700:1200, 100:300] = 0
+    found = fd.detect_in_tiles(gray, _sees_dark_parts, 0.3)
+    assert len(found) == 1 and np.allclose(found[0][1:5], (100, 700, 300, 1200)), found
+
+
+def test_only_edges_inside_the_picture_cut():
+    corner, bottom, right = [0, 0, 50, 50, 0.9, 0], [500, 980, 560, 1024, 0.9, 0], [1000, 100, 1024, 200, 0.9, 0]
+    rows = np.array([corner, bottom, right], dtype=np.float32)
+    assert fd.cut_by_edges(rows, 0, 0, 2000, 1500).tolist() == [0, 1, 1]
+    top, foot, right = [10, 440, 60, 500, 0.9, 0], [100, 1400, 150, 1464, 0.9, 0], [1000, 600, 1024, 700, 0.9, 0]
+    rows = np.array([top, foot, right], dtype=np.float32)
+    assert fd.cut_by_edges(rows, 0, 440, 2000, 1464).tolist() == [1, 0, 1]  # the foot is the picture's own edge
+
+
+def test_cut_parts_join_only_pieces_of_their_class_from_another_tile():
+    #          x0   y0   x1   y1  score class cut tile
+    whole = [100, 380, 250, 500, 0.90, 0, 0, 0]
+    part = [100, 440, 250, 500, 0.95, 0, 1, 1]  # the lower tile's part of that bed: joins it
+    sofa = [100, 440, 250, 500, 0.80, 2, 1, 1]  # the same part taken for a sofa: another class, stays
+    vanity = [400, 600, 500, 650, 0.90, 9, 0, 0]
+    basin = [400, 600, 440, 650, 0.80, 9, 1, 0]  # cut, but inside a box of its own tile: stays
+    kept = fd.join_cut(np.array([whole, part, sofa, vanity, basin], dtype=np.float32))
+    assert sorted(tuple(float(v) for v in r[[5, 0, 1, 2, 3]]) + (round(float(r[4]), 2),) for r in kept) == [
+        (0, 100, 380, 250, 500, 0.95),
+        (2, 100, 440, 250, 500, 0.8),
+        (9, 400, 600, 440, 650, 0.8),
+        (9, 400, 600, 500, 650, 0.9),
+    ]
+
+
 def test_low_scores_are_dropped_and_boxes_clipped_to_the_image():
     gray = np.full((300, 400), 255, dtype=np.uint8)
     found = fd.detect_in_tiles(gray, lambda x: _raw([(390, 100, 40, 40, 6, 0.8), (50, 50, 20, 20, 1, 0.1)]), 0.3)
@@ -89,10 +151,16 @@ def test_the_bundled_model_is_the_default():
 @pytest.mark.skipif(not (BUNDLED_DETECTOR_MODEL.is_file() and EXAMPLE.is_file()), reason="needs detector/models/")
 def test_the_bundled_model_finds_the_grey_furniture_of_the_dark_mode_example():
     """The example draws its furniture as grey shapes, as plans made to sell a house do. Of its 39 hand-labeled
-    pieces, v1 finds 6 and v2 4, none of them beds, sofas, chairs or tables; v3 finds 18 with 3 wrong boxes.
-    It also called the great room's sofa a bed, and a table a bed, in the same spot: one_per_object keeps one."""
+    pieces, v1 finds 6 and v2 4, none of them beds, sofas, chairs or tables; v3 finds 18 with 3 wrong boxes, and v4
+    28 with 1 wrong box, the washer and dryer taken for a shower. v3 also called the great room's sofa a bed, and a
+    table a bed, in the same spot: one_per_object keeps one. v4 saw the primary bed whole in the upper tile and its
+    lower half in the lower one: join_cut makes it one bed."""
     _image, objects = detector_eval.load_labels(LABELS)
     settings = Settings(_env_file=None, detector_model_path=str(BUNDLED_DETECTOR_MODEL))
-    score = detector_eval.score(fd.detect_furniture(load_plan_image(EXAMPLE.read_bytes()), settings), objects)
-    assert sum(score.right.values()) >= 15 and score.precision >= 0.8, score.table()
-    assert score.right["toilet"] == 3 and score.right["sofa"] == 2 and score.right["nightstand"] >= 4, score.table()
+    found = fd.detect_furniture(load_plan_image(EXAMPLE.read_bytes()), settings)
+    score = detector_eval.score(found, objects)
+    assert sum(score.right.values()) >= 25 and score.precision >= 0.9, score.table()
+    assert score.right["toilet"] == 3 and score.right["sofa"] == 2 and score.right["nightstand"] >= 5, score.table()
+    assert score.right["bed"] == 3 and score.right["chair"] >= 8 and score.right["table"] == 2, score.table()
+    beds = [f[1:5] for f in found if f[0] == "bed"]
+    assert len(beds) == 3 and all(detector_eval.iou(a, b) == 0 for i, a in enumerate(beds) for b in beds[i + 1 :])

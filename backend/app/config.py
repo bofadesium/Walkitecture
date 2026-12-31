@@ -12,7 +12,7 @@ FOOT = 0.3048  # meters
 DEFAULT_SEED_PASSWORD = "walkitecture-demo"  # docker-compose dev default; refused in production
 # The trained furniture detector in the repo (detector/models/README.md). The Docker image has its own copy
 # and sets DETECTOR_MODEL_PATH to it.
-BUNDLED_DETECTOR_MODEL = Path(__file__).resolve().parents[2] / "detector" / "models" / "furniture-v3.onnx"
+BUNDLED_DETECTOR_MODEL = Path(__file__).resolve().parents[2] / "detector" / "models" / "furniture-v4.onnx"
 
 
 def _word(*words: str) -> list[str]:
@@ -73,9 +73,10 @@ class Settings(BaseSettings):
     decoder_memory_mb: int = 1536
 
     # --- Furniture detector (detector/README.md) for image and PDF plans ----------------
-    # The trained model (.onnx), the bundled v3 model by default: it reads shaded plans as well as line drawings,
+    # The trained model (.onnx), the bundled v4 model by default: it reads shaded plans as well as line drawings,
     # and finds desks, dressers, nightstands, bookshelves and fridges too. furniture-v1.onnx scores a little higher
-    # on plain line drawings. Empty or a missing file -> image plans get no detected furniture.
+    # on plain line drawings (detector/models/README.md). Empty or a missing file -> image plans get no detected
+    # furniture.
     detector_model_path: str | None = str(BUNDLED_DETECTOR_MODEL)
     detector_min_score: float = 0.35
 

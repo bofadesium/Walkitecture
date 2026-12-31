@@ -2,6 +2,19 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — A walk starts where there is something to see, and a finger on a door's button can walk
+
+- **A walk through your own plan starts where one sees most of a room,** its furniture and its windows. It started in the middle of
+  a room, where half of it is behind one's back, and often there was only a bare wall to see. This goes for plans that are there
+  already, for creative mode and in a headset, too. The sample office and story mode keep the views that were chosen for them.
+- **On a phone, a finger that starts on "Open the door" can walk.** Whenever a door is near, that button is in the middle of the
+  screen, and a drag that began on it did nothing. A tap still opens the door.
+- How it works: `viewer/firstView.ts` (new), `letWalk` in `viewer/ViewerPage.tsx`.
+- Tested: 138 unit tests, 16 of them new, ESLint, type check and build. In 60 made-up flats, one sees 4.4 m far at the start (the
+  median), before 2.5 m, and can walk out of every spot. In a browser: every test without a backend, the headset test in a
+  740 × 300 window, and the smoke test with a backend, a database and an uploaded picture. The layout test has a new check for the
+  button, which fails without the change. Not tried on a real phone or headset.
+
 ## 2026-12-31 — Floor plans in pictures and PDFs are read the way they are drawn
 
 - **A plan uploaded as a picture, a photo or a PDF keeps its walls, doors and windows.** In most plans, the walls between the rooms are

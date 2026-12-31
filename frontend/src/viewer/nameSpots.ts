@@ -181,7 +181,7 @@ export const reachOf = (room: RoomSize) => (room.openTo.length ? NEAR_NAME : Inf
 const nearer = (a: RoomSize, b: RoomSize, [x, z]: Point) => Math.hypot(a.spot[0] - x, a.spot[1] - z) < Math.hypot(b.spot[0] - x, b.spot[1] - z);
 
 /** The floor a piece of furniture stands on. */
-function standsOn({ footprintCenter: [x, , z], footprint: [length, thickness], facing }: Spec["furniture"][number]): Strip {
+export function standsOn({ footprintCenter: [x, , z], footprint: [length, thickness], facing }: Spec["furniture"][number]): Strip {
   return { x, z, length, thickness, angle: Math.atan2(facing[1], facing[0]) - Math.PI / 2 };
 }
 

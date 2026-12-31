@@ -3649,6 +3649,7 @@
    "unresolvedFurnitureBlocks": [],
    "gaps": {
     "door": 11,
+    "doorway": 5,
     "window": 9,
     "solid": 2,
     "open": 1

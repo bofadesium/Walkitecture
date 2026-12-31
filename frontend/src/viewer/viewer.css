@@ -114,6 +114,7 @@
   min-height: 44px;
   border-color: var(--ink);
   pointer-events: auto;
+  touch-action: none; /* a finger that begins here can walk */
 }
 
 /* Touch screens: how to move, until the first drag. */

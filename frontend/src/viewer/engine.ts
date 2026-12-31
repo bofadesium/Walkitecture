@@ -18,6 +18,7 @@ import {
 import { cutAt, MODEL_WALLS } from "./cut";
 import type { Divider } from "./dividers";
 import { type Finishes, loadFinishes, saveFinishes } from "./finishes";
+import { firstView } from "./firstView";
 import { Footprint } from "./footprint";
 import { Cameras, type Rect, type ViewMode } from "./cameras";
 import { boxObjectId, createBox, MAP_END, SCENERY } from "./load/boxes";
@@ -284,7 +285,8 @@ export class Viewer {
       walker.rotation.copyFrom(saved.rotation);
     } else {
       this.cameras.fit(spec);
-      if (startView) this.cameras.startAt(startView);
+      const view = startView ?? firstView(spec);
+      if (view) this.cameras.startAt(view);
       else this.faceOpenSpace();
     }
     this.syncMode();

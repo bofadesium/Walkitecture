@@ -241,8 +241,7 @@ async function phoneEditor(width, height) {
   await shot(`layout-phone-${width}`);
 
   const pose = () => page.evaluate(() => ({ ...window.__viewer.cameras.walker.position, yaw: window.__viewer.cameras.walker.rotation.y }));
-  const drag = async (dx, dy) => {
-    const [x, y] = [width / 2, height * 0.6];
+  const drag = async (dx, dy, [x, y] = [width / 2, height * 0.6]) => {
     await page.touchscreen.touchStart(x, y);
     for (let i = 1; i <= 5; i++) {
       await page.touchscreen.touchMove(x + (dx * i) / 5, y + (dy * i) / 5);
@@ -262,6 +261,26 @@ async function phoneEditor(width, height) {
   const turned = (await pose()).yaw - walked.yaw;
   check(turned > 0.2, `${at}: dragging right turned ${turned.toFixed(2)} rad`);
   check(!(await page.$(".touch-hint")), `${at}: touch instructions still showing after dragging`);
+
+  // In front of a door: a tap on its button opens it, and a finger that only begins on the button walks
+  await page.evaluate(() => {
+    const { cameras, spec } = window.__viewer;
+    const { position: [x, , z], rotationY: yaw } = spec.openings.find(({ type, id }) => type === "door" && id !== "door_1");
+    [cameras.walker.position.x, cameras.walker.position.z] = [x - 2 * Math.sin(yaw), z - 2 * Math.cos(yaw)];
+    cameras.walker.rotation.set(0, yaw, 0);
+  });
+  const doorSays = (text) => page.waitForFunction((t) => document.querySelector(".door-button")?.innerText === t, { timeout: 10000 }, text).then(() => true, () => false);
+  check(await doorSays("Open the door"), `${at}: no button for the door 2 m ahead`);
+  const button = await page.$eval(".door-button", (e) => {
+    const { left, top, width, height } = e.getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
+  });
+  await page.touchscreen.tap(...button);
+  check(await doorSays("Close the door"), `${at}: a tap on its button did not open the door`);
+  const there = await pose();
+  await drag(0, -100, button);
+  const { _x, _z } = await pose();
+  check(Math.hypot(_x - there._x, _z - there._z) > 0.1, `${at}: a finger that began on the door's button did not walk`);
 
   await click(page, "From above");
   await planIsClear(page, `${at} from above`);

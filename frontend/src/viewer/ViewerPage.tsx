@@ -224,6 +224,15 @@ export default function ViewerPage({
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_TOLERANCE_PX) setDragged(true);
   };
 
+  /** A finger that began on the button for the door, and walks on from there: from now on it is the canvas's. */
+  const letWalk = (event: React.PointerEvent) => {
+    const [start, canvas] = [downAt.current, canvasRef.current!];
+    if (!start?.touch || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= DRAG_TOLERANCE_PX) return;
+    const { pointerId, pointerType, isPrimary } = event;
+    canvas.setPointerCapture(pointerId);
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { pointerId, pointerType, isPrimary, clientX: start.x, clientY: start.y, buttons: 1, bubbles: true }));
+  };
+
   const pickAt = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const meta = viewerRef.current?.pick(event.clientX - rect.left, event.clientY - rect.top) ?? null;
@@ -286,7 +295,13 @@ export default function ViewerPage({
       <RoomNames key={loadKey} viewer={loaded} scene={scene} rooms={rooms} units={units} sizes={roomSizes} />
       {mode === "first-person" && locked && <div className="crosshair" aria-hidden />}
       {mode === "first-person" && door && touch && (
-        <button type="button" className="door-hint door-button" onClick={() => viewerRef.current?.toggleDoor()}>
+        <button
+          type="button"
+          className="door-hint door-button"
+          onPointerDown={onPointerDown}
+          onPointerMove={letWalk}
+          onClick={() => viewerRef.current?.toggleDoor()}
+        >
           {door.open ? "Close" : "Open"} the door
         </button>
       )}

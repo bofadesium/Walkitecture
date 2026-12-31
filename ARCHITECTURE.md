@@ -329,7 +329,7 @@ meters, **y up; plan x → x, plan y → z**.
 | Door `leaf` | `{url, hinge, rotationY, swing, modelPosition, modelRotationY, scaling, size}`: the door GLB on a pivot at the hinge; `rotationY + swing` = open (88°). `services/doors.py` tries both jambs × both sides and keeps the swing that sweeps through no furniture or other wall; ties go to the hinge nearer a corner. An open leaf must never cut the 0.9 m walking path between two doors of the room it opens into (so it never stands across a hallway or in front of another doorway): that comes before everything else, and a door that would block whichever way it opens gets no leaf. Doors whose swings can meet choose together so no two leaves sweep the same floor; when no combination works, the narrower door gets no leaf (an open doorway) |
 | `furniture[]` | `{id, category, model, url, position, rotationY, scaling, footprintCenter, footprint, facing}`; `url` is `/furniture/<file>`, served from `frontend/public/furniture/` |
 | `rooms[]` | Label positions |
-| `camera` | First-person spawn point at eye height (6 ft walker: 1.709 m), `bodyHeight`, plus a target. The roomiest room label (≥ 0.5 m clear); without one, the roomiest spot on a 0.5 m grid over the rooms' floor, never inside a wall or furniture |
+| `camera` | First-person spawn point at eye height (6 ft walker: 1.709 m), `bodyHeight`, plus a target. The roomiest room label (≥ 0.5 m clear); without one, the roomiest spot on a 0.5 m grid over the rooms' floor, never inside a wall or furniture. The viewer starts a walk where there is more to see (§7, "Loading") |
 | `materials` | Color + alpha per mesh `kind` |
 | `bounds` · `mapBounds` | Building extents · the walkable map (building + `MAP_MARGIN`) |
 
@@ -386,7 +386,8 @@ frontend/
       roomWords.ts          room names in English, from Spanish, Catalan, Italian, French, Portuguese and German
       cut.ts                low walls for the model on the table
       engine.ts             Viewer: load(spec, {keepCamera}), applyUpdate(spec, affectedIds), pick, select,
-                            cameraForward; HighlightLayer selection; spawn faces the longest clear sightline
+                            cameraForward; HighlightLayer selection
+      firstView.ts          where a walk starts: the spot from which one sees most
       registry.ts           objectId (wallId / furniture id / room id) → nodes, for partial rebuilds
       load/boxes.ts         spec.meshes → boxes; collisions on wall/header/sill/glass/floor/ground/boundary
                             (ground and boundary walls invisible, no sky box)
@@ -430,7 +431,10 @@ frontend/
 ```
 
 Behaviour:
-- **Loading:** a fresh load spawns at `spec.camera` facing the most open direction. Edits, undo, and AI fixes call
+- **Loading:** a walk starts where one sees farthest, and most of the furniture and the windows (`firstView.ts`). Spots every
+  0.5 m are compared, in all directions, wherever one can walk to from `spec.camera`: that is the middle of a room, where a
+  wall is often all there is to see. A page can also name a view of its own (`startView`, `START_VIEWS` for the public sample).
+  Where walls don't close a room in, it is `spec.camera`, facing the most open direction. Edits, undo, and AI fixes call
   `applyUpdate` / `load(…, {keepCamera: true})`, so the walkthrough continues from the same spot.
 - **`applyUpdate`:** disposes and recreates only the meshes of walls / furniture in `affectedIds` (an affected opening
   rebuilds its wall); `"building"` (e.g. ceiling height) rebuilds everything but keeps the camera.

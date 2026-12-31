@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Viewer } from "../viewer/engine";
 import type { Point } from "../viewer/roomSizes";
 import type { SceneResponse } from "../viewer/types";
-import { isTyping } from "../viewer/typing";
+import { isTyping, keyOf } from "../viewer/typing";
 import { type Destination, lengthOf, Walkways } from "./paths";
 import { sceneOf } from "./plans/build";
 import { loadSample, type SampleName } from "./plans/samples";
@@ -114,17 +114,18 @@ export function useMouse(viewer: Viewer | null, touch: boolean): { take(): void;
   return useMemo(() => ({ take, free }), [take, free]);
 }
 
-/** Calls `on[code]` for keys pressed anywhere but in a text field. */
+/** Calls `on[key]` for keys (`keyOf`) pressed anywhere but in a text field. */
 export function useKeys(on: Record<string, (() => void) | undefined | false>): void {
   const latest = useRef(on);
   useEffect(() => void (latest.current = on));
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
-      const act = latest.current[event.code];
+      const key = keyOf(event);
+      const act = latest.current[key];
       if (!act) return;
       // Enter and Space already press the button that has the focus.
-      if ((event.code === "Enter" || event.code === "Space") && (event.target as Element | null)?.closest?.("button, a, input")) return;
+      if ((key === "Enter" || key === "Space") && (event.target as Element | null)?.closest?.("button, a, input")) return;
       event.preventDefault();
       act();
     };

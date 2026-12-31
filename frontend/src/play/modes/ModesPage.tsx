@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import SiteHeader from "../../brand/SiteHeader";
+import { usePageTitle } from "../../pageTitle";
 import CareerBlock from "../career/CareerBlock";
 import PaySchedule from "../career/PaySchedule";
 import { type Mode, PAGES } from "../pages";
@@ -8,6 +9,7 @@ import Modes from "./Modes";
 
 /** `/play`: the hall between the three modes. Whoever leaves one of them comes out of its door (`state.from`). */
 export default function ModesPage() {
+  usePageTitle("Play");
   const { state } = useLocation() as { state: { from?: string } | null };
   const from = state?.from && state.from in PAGES ? (state.from as Mode) : undefined;
   // The 3D view that all three share is large: it loads while they look around.

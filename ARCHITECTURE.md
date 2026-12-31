@@ -798,11 +798,12 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 - **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
   fence on all four sides, grass in the yard but not in the house or on paths, clear doors, how much there is to draw,
   how the grass follows the device's speed, and that the fence and trees stop the walker. No backend needed.
-- **Layout test:** `npm run e2e:layout -- <baseUrl>` opens the viewer, the plans and the front page on a desktop and on phones:
-  nothing covers the plan, buttons are large enough for a finger, and dragging walks, turns and moves the line on the front
-  page. No backend needed.
+- **Layout test:** `npm run e2e:layout -- <baseUrl>` opens the viewer, the plans and the front page on a desktop and on phones,
+  upright and on their side: nothing covers the plan, buttons are large enough for a finger, dragging walks, turns and moves the
+  line on the front page, and going back to the list of plans finds the same place. No backend needed.
 - **Setbacks test:** `npm run e2e:setbacks -- <baseUrl>` answers for the server, badly: a login, the page of a plan that is
-  being built and the list of plans get over an outage, a slider goes back when a change isn't possible, a change made right
-  before leaving is kept, and two tabs share one career. No backend needed.
+  being built and the list of plans get over an outage, nobody is called back by an upload that they left, a slider goes back
+  when a change isn't possible, a change made right before leaving is kept, Undo shows what another tab has changed, and two
+  tabs share one career. No backend needed.
 - **Headset test:** `npm run e2e:xr -- <baseUrl>` walks a plan in an emulated headset, in VR and mixed reality, with controllers
   and with the keyboard alone, and checks the card, the vignette, the doors and the model on the table. No backend needed.

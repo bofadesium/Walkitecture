@@ -45,6 +45,7 @@ test("a plan is called what its file is called", () => {
   assert.equal(planName("my house.v2.dwg"), "my house.v2");
   assert.equal(planName("scan.JPEG"), "scan");
   assert.equal(planName("no-ending"), "no-ending");
+  assert.equal(planName(".png"), ".png");
   assert.deepEqual(["a.dwg", "a.dxf", "a.pdf", "a.webp"].map(planKind), ["CAD drawing", "CAD drawing", "PDF", "Picture"]);
 });
 

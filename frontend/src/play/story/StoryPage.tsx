@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
+import { usePageTitle } from "../../pageTitle";
 import type { Viewer } from "../../viewer/engine";
 import type { Point } from "../../viewer/roomSizes";
 import { inUnits, useUnits } from "../../viewer/units";
@@ -39,6 +40,7 @@ export default function StoryPage() {
 }
 
 function JobPage({ job }: { job: Job }) {
+  usePageTitle(job.title);
   const { scene, error } = useSample(job.plan);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [go, setGo] = useState(0);

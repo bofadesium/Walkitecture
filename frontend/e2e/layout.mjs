@@ -9,7 +9,8 @@
 // is opened, touch instructions show until the first drag, a drag walks and turns, and a tap selects; room sizes show in the
 // rooms and in the list, and switch between meters and feet; Log in shows at every phone width; the line between the drawing
 // and the 3D picture on the front page follows the mouse, a finger and the keys, but not a finger that scrolls the page; the
-// list of plans shows their drawings, and what became of an upload.
+// list of plans shows their drawings and what became of an upload, and keeps the place for whoever goes back to it; every page
+// has a title.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { openDrawer } from "./panel.mjs";
@@ -45,6 +46,8 @@ const ANSWERS = {
   "/api/plans/p1/scene": { ...fixture("demo-apartment"), planId: "p1" },
 };
 ANSWERS["/api/plans/p2"] = ANSWERS["/api/plans"][1];
+ANSWERS["/api/plans/office"] = { ...plan, id: "office" };
+ANSWERS["/api/plans/office/scene"] = { ...fixture("call-center-offices"), planId: "office" };
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
@@ -373,6 +376,20 @@ async function phoneEditor(width, height) {
   await close();
 }
 
+/** The sizes of many rooms on a phone: the button at the bottom doesn't lie over the end of the list. */
+async function manyRooms() {
+  const { page, shot, close } = await open("/plans/office", 360, 640, { phone: true, signedIn: true });
+  await openDrawer(page, "Sizes");
+  const covered = await page.evaluate(() => {
+    const panel = document.querySelector(".hud");
+    panel.scrollTop = panel.scrollHeight;
+    return panel.querySelector(".room-sizes").getBoundingClientRect().bottom - document.querySelector(".sheet-open").getBoundingClientRect().top;
+  });
+  await shot("layout-phone-sizes");
+  check(covered <= 0, `on a phone, "Edit this plan" covers the last ${Math.round(covered)} px of "Sizes"`);
+  await close();
+}
+
 async function landing() {
   for (const width of [320, 360, 390, 420]) {
     const { page, shot, close } = await open("/", width, 800, { phone: true, flat: true });
@@ -389,6 +406,27 @@ async function landing() {
     await close();
   }
   log("Log in shows and fits at 320, 360, 390 and 420 px");
+}
+
+/** What the browser's tab says. A page has another title than the one before it, also when no page is loaded for it. */
+async function titles() {
+  const { page, close } = await open("/", 1280, 800, { signedIn: true, flat: true });
+  const said = async (path, title) => {
+    if (path) await page.evaluate((path) => [...document.querySelectorAll("a")].find((a) => a.getAttribute("href") === path).click(), path);
+    await page.waitForFunction((title) => document.title === title, { timeout: 30_000 }, title).catch(async () => {
+      check(false, `the title of ${path ?? "the front page"} is "${await page.title()}", not "${title}"`);
+    });
+  };
+  await said(null, "Walkitecture");
+  await page.waitForSelector('a[href="/plans"]');
+  await said("/plans", "Your plans – Walkitecture");
+  await page.waitForSelector('a[href="/plans/p1"]');
+  await said("/plans/p1", "demo-apartment – Walkitecture");
+  await said("/plans", "Your plans – Walkitecture");
+  await said("/play", "Play – Walkitecture");
+  await said("/play/creative", "Creative mode – Walkitecture");
+  log("every page has a title of its own");
+  await close();
 }
 
 /** The front page's cabin: the line between its drawing and its 3D picture. */
@@ -463,19 +501,29 @@ async function plans() {
     check(go === "Walk through it" && remove === "Delete", `plans at ${width}: a click on the drawing meets "${go}", one on Delete "${remove}"`);
     await close();
   }
-  const { page, shot, close } = await open("/plans/p2", 390, 800, { phone: true, signedIn: true, flat: true });
+  const { page, shot, close } = await open("/plans", 390, 800, { phone: true, signedIn: true, flat: true });
+  await page.waitForSelector('.plan a[href="/plans/p2"]');
+  const place = () => page.evaluate(() => Math.round(scrollY));
+  await page.evaluate(() => document.querySelector('.plan a[href="/plans/p2"]').scrollIntoView({ block: "end" }));
+  const at = await place();
+  await page.evaluate(() => document.querySelector('.plan a[href="/plans/p2"]').click());
   await page.waitForSelector(".stages .active", { timeout: 30000 });
   const [before, active] = [await page.$$eval(".stages .done", (steps) => steps.length), await page.$eval(".stages .active", (step) => step.textContent)];
   check(before === 1 && active.startsWith("Finding walls"), `an upload on its way: ${before} steps done, now "${active}"`);
   await shot("layout-processing");
-  log("the list of plans: drawings, uploads on their way and failed ones, at 1280 and 320 px");
+  await page.goBack();
+  await page.waitForSelector(".plan");
+  await sleep(500);
+  check(at > 100 && (await place()) === at, `going back to the list of plans ends ${await place()} px down in it, not ${at} px`);
+  log("the list of plans: drawings, uploads on their way and failed ones, at 1280 and 320 px; going back keeps the place");
   await close();
 }
 
 try {
-  await Promise.all([landing(), drawnAndBuilt(false), drawnAndBuilt(true), plans()]);
+  await Promise.all([landing(), drawnAndBuilt(false), drawnAndBuilt(true), plans(), titles()]);
   await Promise.all([sample(), desktopEditor(), phoneEditor(390, 844)]);
   await Promise.all([roomSizes(), phoneEditor(360, 640), doubleDoor()]);
+  await Promise.all([phoneEditor(667, 375), manyRooms()]); // the first one on its side
 } catch (error) {
   problems.push(`FAILED: ${error.message}`);
 } finally {

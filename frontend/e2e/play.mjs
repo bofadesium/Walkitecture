@@ -132,7 +132,7 @@ const waitFor = async (page, selector, wanted, what) => {
 };
 
 /** What doesn't fit a phone: a page that is wider, and buttons that are off the screen or too small for a finger. */
-const misfits = (page, when) =>
+const misfits = (page, when, phone = "a phone") =>
   page
     .evaluate(() => {
       const wide = document.documentElement.scrollWidth - innerWidth;
@@ -143,7 +143,7 @@ const misfits = (page, when) =>
       });
       return [...(wide > 0 ? [`${wide} px too wide`] : []), ...bad.map((button) => `"${button.textContent.trim()}"`)];
     })
-    .then((found) => check(!found.length, `on a phone, ${when}: ${found.join(", ")} doesn't fit`));
+    .then((found) => check(!found.length, `on ${phone}, ${when}: ${found.join(", ")} doesn't fit`));
 
 /** Plays a job by standing where it wants you and pressing what it asks. */
 async function playJob(page, moves) {
@@ -231,7 +231,7 @@ async function story() {
 }
 
 async function mistakes() {
-  await Promise.all([wrong(), storyOnPhone()]);
+  await Promise.all([wrong(), storyOnPhone("a phone", 360, 640), storyOnPhone("a phone on its side", 667, 330)]);
 }
 
 async function wrong() {
@@ -289,32 +289,33 @@ async function wrong() {
   await close();
 }
 
-async function storyOnPhone() {
-  log("story: on a phone");
-  const { page, shot, close } = await open("/play/story/monday-nine-oclock", { width: 360, height: 640, phone: true });
+async function storyOnPhone(phone, width, height) {
+  log(`story: on ${phone}`);
+  const name = `story-phone-${width}`;
+  const { page, shot, close } = await open("/play/story/monday-nine-oclock", { width, height, phone: true });
   try {
     await loaded(page);
-    await misfits(page, "a job to pick a level for");
-    await shot("story-phone-brief");
+    if (height > width) await misfits(page, "a job to pick a level for", phone); // on its side it scrolls
+    await shot(`${name}-brief`);
     await press(page, "Easy");
     await waitFor(page, ".play-now", "Count the seats", "goal");
-    await misfits(page, "walking");
-    await shot("story-phone-walk");
+    await misfits(page, "walking", phone);
+    await shot(`${name}-walk`);
     await press(page, "I counted them");
     await page.waitForSelector(".play-answers");
-    await misfits(page, "a question");
-    await shot("story-phone-question");
+    await misfits(page, "a question", phone);
+    await shot(`${name}-question`);
     await press(page, "Four");
     await waitFor(page, ".play-reply", "that's the receptionist's.−15 points", "reply");
-    await misfits(page, "the reply");
+    await misfits(page, "the reply", phone);
     await press(page, "Go on");
     await stand(page, [14.1, 8.9]);
     await page.waitForSelector(".ruler input", { timeout: 15000 });
-    await misfits(page, "the ruler");
-    await shot("story-phone-ruler");
+    await misfits(page, "the ruler", phone);
+    await shot(`${name}-ruler`);
   } catch (error) {
-    problems.push(`story on a phone: ${error.message}`);
-    await shot("story-phone-stuck");
+    problems.push(`story on ${phone}: ${error.message}`);
+    await shot(`${name}-stuck`);
   }
   await close();
 }
@@ -443,11 +444,13 @@ async function creative() {
     now = await plan(page, "plan.furniture.length === 0", "Delete doesn't remove the bed");
     await drag([5.5, 3], [5.5, 2.5], 3);
     now = await plan(page, "Math.abs(plan.walls[4].start[1] - 2.5) < 0.01 && Math.abs(plan.walls[5].start[1] - 2.5) < 0.01", "a moved wall doesn't take the one on it along");
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       await page.keyboard.down("Control");
       await press("z");
       await page.keyboard.up("Control");
     }
+    // On a German keyboard, Z lies where Y is on this one, and Ctrl + Y does it all again.
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyY", ctrlKey: true })));
     now = await plan(page, `plan.walls[4].start[1] === 3 && JSON.stringify(plan.furniture[0]?.facing) === ${JSON.stringify(facing)}`, "undo doesn't bring it all back");
     await page.reload({ waitUntil: "domcontentloaded" });
     await loaded(page);
@@ -675,6 +678,41 @@ async function fingers() {
   } catch (error) {
     problems.push(`creative with a finger: ${error.message}`);
     await shot("creative-phone-stuck");
+  }
+  await close();
+  await onItsSide();
+}
+
+/** Creative mode on a small phone that lies on its side: the template stands beside the plan. */
+async function onItsSide() {
+  const { page, shot, close } = await open("/play/creative?from=cabin", { width: 568, height: 320, phone: true });
+  try {
+    await loaded(page);
+    await page.waitForSelector(".cut");
+    await sleep(600);
+    await shot("creative-phone-side");
+    const [stage, template] = await page.evaluate(() => ["[data-stage]", ".stencil"].map((part) => document.querySelector(part).getBoundingClientRect().toJSON()));
+    check(stage.width > 250 && stage.height > 120 && stage.right <= template.left, `creative on its side: the plan has ${Math.round(stage.width)} × ${Math.round(stage.height)} px, up to ${Math.round(stage.right - template.left)} px of them behind the template`);
+    await page.touchscreen.touchStart(template.left + 60, 260); // on a symbol
+    for (let up = 30; up <= 150; up += 30) await page.touchscreen.touchMove(template.left + 60, 260 - up);
+    await page.touchscreen.touchEnd();
+    await sleep(300);
+    check(await page.evaluate(() => document.querySelector(".stencil-cuts").scrollTop > 50), "creative on its side: a finger doesn't scroll the template");
+    const before = await plan(page, "plan.furniture.length > 20", "the cabin isn't furnished");
+    await (await page.waitForSelector('::-p-xpath(//button[contains(@class,"cut")][contains(.,"Armchair")])')).tap();
+    await sleep(300);
+    await page.touchscreen.tap(...(await pixel(page, [2.9, 0.9], 0)));
+    await plan(page, `plan.furniture.length === ${before.furniture.length + 1}`, "a tap doesn't put it down on a phone on its side");
+    await press(page, "Materials");
+    const end = await page.evaluate(() => {
+      const panel = document.querySelector(".materials");
+      panel.scrollTop = panel.scrollHeight;
+      return innerHeight - Math.max(...[...panel.querySelectorAll("input, select")].map((one) => one.getBoundingClientRect().bottom));
+    });
+    check(end >= 0, `creative on its side: the last of the materials ends ${-end} px below the screen`);
+  } catch (error) {
+    problems.push(`creative on its side: ${error.message}`);
+    await shot("creative-phone-side-stuck");
   }
   await close();
 }

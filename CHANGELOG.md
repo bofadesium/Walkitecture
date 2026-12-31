@@ -2,6 +2,27 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Phones on their side, German keyboards, and an upload that calls nobody back
+
+- **A phone on its side shows the plan.** In creative mode the template lay over all of it, and with "Edit this plan" open, hardly
+  anything of one's own plan was left. Both stand beside the plan now. In story mode, "How long is the living room?" had its button
+  below the screen, so that a job couldn't be finished without turning the phone.
+- **The end of a long list of rooms can be read on a phone.** "Edit this plan" lay over it. And in creative and story mode, a finger
+  that begins on a line of text walks, moves the plan or takes the symbol behind it.
+- **Whoever leaves the page while an upload is on its way stays where they are.** They were pulled over to the new plan. The same
+  after a login.
+- **A file can be dropped anywhere on "Your plans".** Beside the box, the browser opened it instead of the site.
+- **Going back from a plan finds the same place in the list of plans,** not its top.
+- **Undo shows the plan as it is** when another tab has changed it, too. The 3D view went on showing walls that weren't there any more.
+- **On a German keyboard, Ctrl + Z undoes in creative mode.** It did everything again, because keys counted by their place on an
+  American one. On a French one, "A" walked to the left and got the template as well.
+- **Every page has its name on the browser's tab.** All of them were called "Walkitecture".
+- How it works: `ON_ITS_SIDE` in `viewer/useMediaQuery.ts` and the style sheets; `pageTitle.ts` (new), `keyOf` in `viewer/typing.ts`,
+  `PlanListPage.tsx`, and `applyResult` in `PlanPage.tsx`.
+- Tested: 151 unit tests, 3 of them new, ESLint, type check and build. In a browser: every test without a backend, with new cases for
+  all of this that fail without the change, the headset test in a 740 × 300 window, and the smoke test with a backend, a database
+  and an uploaded picture. Not tried on a real phone, or with a real German or French keyboard.
+
 ## 2026-12-31 — Large drawings in time, herringbone floors, and what the furniture made room for
 
 - **A large picture with many slanted lines is read in time.** Any two of them could be the sides of a bay window, and every

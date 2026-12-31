@@ -1,17 +1,18 @@
 """Tiling, decoding and merging of furniture detections (services/furniture_detector.py), with a fake model,
-and the bundled trained model on the dark-mode example picture."""
+and the bundled trained model on the dark-mode example picture and its hand-made boxes (detector/eval/)."""
 
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from app.config import BUNDLED_DETECTOR_MODEL, Settings
+from app.services import detector_eval
 from app.services import furniture_detector as fd
 from app.services.raster_plan import load_plan_image
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "floor-plan-darkmode.png"
+LABELS = Path(__file__).resolve().parents[2] / "detector" / "eval" / "floor-plan-darkmode.json"
 
 
 def _raw(boxes: list[tuple[float, float, float, float, int, float]], classes: int = 16) -> np.ndarray:
@@ -73,9 +74,11 @@ def test_the_bundled_model_is_the_default():
 
 
 @pytest.mark.skipif(not (BUNDLED_DETECTOR_MODEL.is_file() and EXAMPLE.is_file()), reason="needs detector/models/")
-def test_the_bundled_model_finds_the_bathrooms_of_the_dark_mode_example():
+def test_the_bundled_model_finds_the_grey_furniture_of_the_dark_mode_example():
+    """The example draws its furniture as grey shapes, as plans made to sell a house do. Of its 39 hand-labeled
+    pieces, v1 finds 6 and v2 4, none of them beds, sofas, chairs or tables; v3 finds 18 with 5 wrong boxes."""
+    _image, objects = detector_eval.load_labels(LABELS)
     settings = Settings(_env_file=None, detector_model_path=str(BUNDLED_DETECTOR_MODEL))
-    found = fd.detect_furniture(load_plan_image(EXAMPLE.read_bytes()), settings)
-    kinds = Counter(kind for kind, *_box in found)
-    assert kinds["toilet"] == 3 and kinds["shower"] == 1 and kinds["sink"] >= 1, kinds
-    assert len(found) <= 10, kinds  # 21 before dark plans were inverted, mostly on the room names
+    score = detector_eval.score(fd.detect_furniture(load_plan_image(EXAMPLE.read_bytes()), settings), objects)
+    assert sum(score.right.values()) >= 15 and score.precision >= 0.7, score.table()
+    assert score.right["toilet"] == 3 and score.right["sofa"] == 2 and score.right["nightstand"] >= 4, score.table()

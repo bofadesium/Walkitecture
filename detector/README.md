@@ -135,7 +135,8 @@ A box counts when it overlaps an object of its class by IoU 0.5 or more.
 ```bash
 cd backend
 uv run python scripts/eval_detector.py ../detector/eval/floor-plan-darkmode.json \
-  --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx --draw /tmp/eval
+  --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx \
+  ../detector/models/furniture-v3.onnx --draw /tmp/eval
 ```
 
 `--draw` writes each picture with its boxes: green found, red wrong, orange missed. To compare models on a dataset

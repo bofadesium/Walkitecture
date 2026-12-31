@@ -1,10 +1,11 @@
 """Find furniture in a floor plan image with the trained YOLO detector (detector/README.md), via ONNX Runtime.
 
-The model was trained on black-on-white line drawings in 1024 px tiles, so a plan of any size is cut into
-overlapping 1024 px tiles, each tile is detected separately, and the boxes are merged per class with
-non-maximum suppression. Output boxes are in the input image's pixels, ready for raster_plan.parse_image.
+The models were trained on black-on-white plans in 1024 px tiles (line drawings, and since v3 shaded plans
+too), so a plan of any size is cut into overlapping 1024 px tiles, each tile is detected separately, and the
+boxes are merged per class with non-maximum suppression. Output boxes are in the input image's pixels, ready
+for raster_plan.parse_image.
 
-The model is detector/models/furniture-v1.onnx unless DETECTOR_MODEL_PATH names another. Returns [] when it
+The model is detector/models/furniture-v3.onnx unless DETECTOR_MODEL_PATH names another. Returns [] when it
 is empty or the file is missing: image plans still build, only without detected furniture.
 """
 

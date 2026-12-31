@@ -1,7 +1,7 @@
 """Score furniture detectors on hand-labeled plan pictures, the way an upload runs them.
 
     uv run python scripts/eval_detector.py ../detector/eval/floor-plan-darkmode.json \
-        --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx [--draw OUT_DIR] [--json OUT]
+        --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v3.onnx [--draw OUT_DIR] [--json OUT]
 
 Each picture is read as an upload reads it (plan_image.load) and each model runs as on the server
 (furniture_detector.detect_furniture: 1024 px tiles, dark-mode plans inverted, the server's minimum score).
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 import cv2  # noqa: E402
 
-from app.config import Settings  # noqa: E402
+from app.config import BUNDLED_DETECTOR_MODEL, Settings  # noqa: E402
 from app.services import detector_eval, furniture_detector, plan_image  # noqa: E402
 
 GREEN, RED, ORANGE = (60, 170, 60), (40, 40, 220), (0, 150, 255)  # BGR
@@ -42,7 +42,7 @@ def draw(gray, score: detector_eval.Score, out: Path) -> None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("labels", type=Path, nargs="+", help="label files such as detector/eval/*.json")
-    p.add_argument("--model", type=Path, nargs="+", default=[ROOT / "detector" / "models" / "furniture-v1.onnx"])
+    p.add_argument("--model", type=Path, nargs="+", default=[BUNDLED_DETECTOR_MODEL], help="default: the bundled model")
     p.add_argument("--min-score", type=float, help="default: the server's DETECTOR_MIN_SCORE")
     p.add_argument("--draw", type=Path, help="folder for the pictures with their boxes")
     p.add_argument("--json", type=Path, help="write the scores here")

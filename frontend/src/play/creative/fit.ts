@@ -1,10 +1,12 @@
+import { zoneDepth } from "../../viewer/doorZones.ts";
 import { mainDirection } from "../../viewer/footprint.ts";
-import type { Point, Strip } from "../../viewer/roomSizes.ts";
+import { corners, type Point, type Strip } from "../../viewer/roomSizes.ts";
 import type { FurnitureSpec } from "../../viewer/types";
 import { footprint, lengthOfWall, type Opening, type Plan, type Wall, wallBox } from "../plans/build.ts";
 import { isSeat, isTable, pieceOf } from "../plans/catalogue.ts";
+import { crowds, doorZones } from "../plans/doors.ts";
 import { put } from "../plans/furnish.ts";
-import { add, distance, dot, left, overlap, sub, turn, unit } from "../plans/geometry.ts";
+import { add, distance, dot, left, openingBox, overlap, sub, turn, unit } from "../plans/geometry.ts";
 
 /*
  * Where a held thing goes for a spot someone points at: backs to walls, corners into corners, chairs to tables, doors
@@ -14,10 +16,12 @@ import { add, distance, dot, left, overlap, sub, turn, unit } from "../plans/geo
 /** Why something can't go where it is held. */
 export type Trouble = string | null;
 
+export const NEEDED = "The door needs this space.";
+
 const GAP = 0.02; // m between a piece's back and the wall
 /** m from a piece's back to a wall that draws it in, and from its side to a second wall or to its neighbor. */
 const PULL = { back: 0.55, side: 0.25, neighbor: 0.2 };
-const DOORWAY = 0.3; // m of floor on both sides of a door that stay free
+const ASIDE = 0.6; // m that a piece goes out of the way of a door by itself
 const TOUCH = 0.05; // m pieces may reach into each other
 const TUCK = 0.14; // m a chair goes under its table
 const TO_TABLE = 0.75; // m from a table that draws a chair up to it
@@ -81,7 +85,9 @@ export function fitFurniture(piece: FurnitureSpec, at: Point, { turned, open }: 
     }
   }
   item = clearOfWalls(item, plan.walls, backToWall && !table);
-  return { item, trouble: troubleWith(item, others, plan) };
+  const trouble = troubleWith(item, others, plan);
+  const aside = trouble === NEEDED && !table ? clearOfDoors(item, others, plan) : null;
+  return aside ? { item: aside, trouble: null } : { item, trouble };
 }
 
 /** How to hold a piece that already stands somewhere, so that it keeps the way it stands. */
@@ -125,6 +131,30 @@ function clearOfWalls(item: FurnitureSpec, walls: Wall[], drawn: boolean): Furni
     if (!moved) break;
   }
   return item;
+}
+
+/** Out of the clear floor of a door, by the shortest way that leads somewhere it can stand; null when that is too far. */
+function clearOfDoors(item: FurnitureSpec, others: FurnitureSpec[], plan: Plan): FurnitureSpec | null {
+  const at: Point = [item.footprintCenter[0], item.footprintCenter[2]];
+  const box = footprint(item);
+  const ways = doorZones(plan)
+    .filter((zone) => crowds(box, zone))
+    .flatMap(({ strip }) => {
+      const along: Point = [Math.cos(strip.angle), Math.sin(strip.angle)];
+      const from = sub(at, [strip.x, strip.z]);
+      return [[along, strip.length], [left(along), strip.thickness]].flatMap(([axis, size]) => {
+        const way = axis as Point;
+        const reach = (size as number) / 2 + reachAlong(item, way);
+        return [1, -1].map((side) => ({ way, by: side * reach - dot(from, way) }));
+      });
+    })
+    .filter(({ by }) => Math.abs(by) < ASIDE)
+    .sort((a, b) => Math.abs(a.by) - Math.abs(b.by));
+  for (const { way, by } of ways) {
+    const moved = put(item, add(at, way, by), item.facing as Point);
+    if (!troubleWith(moved, others, plan)) return moved;
+  }
+  return null;
 }
 
 /** Edge to edge with a neighbor along the same wall. */
@@ -177,13 +207,7 @@ function troubleWith(item: FurnitureSpec, others: FurnitureSpec[], plan: Plan): 
     return at < Math.min(...values) - YARD || at > Math.max(...values) + YARD;
   })) return "That's outside the fence.";
   if (plan.walls.some((wall) => overlap(box, wallBox(wall)) > TOUCH)) return "There's a wall in the way.";
-  for (const wall of plan.walls) {
-    for (const opening of wall.openings) {
-      if (opening.type !== "door") continue;
-      const zone = openingBox(wall, opening);
-      if (overlap(box, { ...zone, thickness: zone.thickness + 2 * DOORWAY }) > TOUCH) return "That would block the door.";
-    }
-  }
+  if (doorZones(plan).some((zone) => crowds(box, zone))) return NEEDED;
   const id = pieceOf(item)?.id;
   for (const other of others) {
     const otherId = pieceOf(other)?.id;
@@ -193,19 +217,12 @@ function troubleWith(item: FurnitureSpec, others: FurnitureSpec[], plan: Plan): 
   return null;
 }
 
-/** An opening from above, as deep as its wall. */
-export function openingBox(wall: Wall, opening: Opening): Strip {
-  const start = wall.start as Point;
-  const along = unit(sub(wall.end as Point, start));
-  const [x, z] = add(start, along, opening.offset + opening.width / 2);
-  return { x, z, length: opening.width, thickness: wall.thickness, angle: Math.atan2(along[1], along[0]) };
-}
-
 /* ---- Doors and windows ------------------------------------------------------------------------------ */
 
 const TO_WALL = 1.2; // m from a wall that a door or window jumps into it
 const JAMB = 0.06; // m of wall between an opening and what is next to it
 const TO_MIDDLE = 0.15; // m from the middle of the free wall that draws an opening to it
+const GRAZE = 0.04; // m that furniture may reach into the clear floor of a new door: a bit less than doors.ts lets pass
 
 export interface FittedOpening {
   wall: Wall;
@@ -213,7 +230,10 @@ export interface FittedOpening {
   trouble: Trouble;
 }
 
-/** Puts a door or a window into the wall nearest to a spot, clear of the others and of walls that meet it there. */
+/**
+ * Puts a door or a window into the wall nearest to a spot, clear of the others and of walls that meet it there. A door goes
+ * where there is also room to walk up to it.
+ */
 export function fitOpening(hole: Omit<Opening, "offset">, at: Point, plan: Plan): FittedOpening | null {
   const walls = plan.walls
     .map((wall) => {
@@ -226,7 +246,9 @@ export function fitOpening(hole: Omit<Opening, "offset">, at: Point, plan: Plan)
   if (!walls.length) return null;
   const { wall, s, length } = walls[0];
   const wanted = s - hole.width / 2;
-  const free = freeWall(wall, plan, hole.id).filter(([from, to]) => to - from >= hole.width - 1e-6);
+  const wideEnough = ([from, to]: [number, number]) => to - from >= hole.width - 1e-6;
+  const inFront = hole.type === "door" ? takenInFront(wall, zoneDepth(hole.width), plan) : [];
+  const free = freeWall(wall, plan, hole.id, inFront).filter(wideEnough);
   const places = free.map(([from, to]) => {
     const middle = (from + to - hole.width) / 2;
     return Math.abs(wanted - middle) < TO_MIDDLE ? middle : Math.max(from, Math.min(to - hole.width, wanted));
@@ -234,17 +256,41 @@ export function fitOpening(hole: Omit<Opening, "offset">, at: Point, plan: Plan)
   const offset = places.reduce<number | null>((best, place) => (best === null || Math.abs(place - wanted) < Math.abs(best - wanted) ? place : best), null);
   if (offset === null) {
     const middle = Math.max(0, Math.min(length - hole.width, wanted));
-    return { wall, opening: { ...hole, offset: middle }, trouble: `There's no room for it in this wall.` };
+    return { wall, opening: { ...hole, offset: middle }, trouble: inFront.length && freeWall(wall, plan, hole.id).some(wideEnough) ? "Something stands where people would walk up to it." : "There's no room for it in this wall." };
   }
   return { wall, opening: { ...hole, offset }, trouble: null };
 }
 
-/** The stretches of a wall (m from its start) with no opening and no other wall. */
-export function freeWall(wall: Wall, plan: Plan, except?: string): [number, number][] {
+/** The stretches of a wall (m from its start) that have furniture or another wall in front of them, less than `depth` m away. */
+function takenInFront(wall: Wall, depth: number, plan: Plan): [number, number][] {
+  const start = wall.start as Point;
+  const along = unit(sub(wall.end as Point, start));
+  const face = wall.thickness / 2;
+  const boxes = [...plan.furniture.map(footprint), ...plan.walls.filter((other) => other !== wall).map(wallBox)];
+  return boxes.flatMap((box) => {
+    const [a, b, c, d] = corners(box).map((corner): Point => [dot(sub(corner, start), along), dot(sub(corner, start), left(along))]);
+    return [1, -1].flatMap((side): [number, number][] => {
+      // The part of its outline that lies between the wall and `depth`.
+      const [from, to] = [face + GRAZE, face + depth - GRAZE];
+      const inside = [[a, b], [b, d], [d, c], [c, a]].flatMap(([p, q]) => {
+        const [y0, y1] = [p[1] * side, q[1] * side];
+        if (y0 === y1) return y0 > from && y0 < to ? [p[0], q[0]] : [];
+        const [t0, t1] = [(from - y0) / (y1 - y0), (to - y0) / (y1 - y0)].sort((one, other) => one - other);
+        const [begin, end] = [Math.max(0, t0), Math.min(1, t1)];
+        return begin < end ? [begin, end].map((t) => p[0] + (q[0] - p[0]) * t) : [];
+      });
+      const [least, most] = [Math.min(...inside) + GRAZE, Math.max(...inside) - GRAZE];
+      return least < most ? [[least, most]] : [];
+    });
+  });
+}
+
+/** The stretches of a wall (m from its start) with no opening and no other wall. `others`: more that aren't free. */
+export function freeWall(wall: Wall, plan: Plan, except?: string, others: [number, number][] = []): [number, number][] {
   const start = wall.start as Point;
   const length = lengthOfWall(wall);
   const along = unit(sub(wall.end as Point, start));
-  const taken: [number, number][] = [[-Infinity, JAMB], [length - JAMB, Infinity]];
+  const taken: [number, number][] = [[-Infinity, JAMB], [length - JAMB, Infinity], ...others];
   for (const { id, offset, width } of wall.openings) if (id !== except) taken.push([offset - JAMB, offset + width + JAMB]);
   for (const other of plan.walls) {
     if (other === wall || lengthOfWall(other) <= 0) continue;
@@ -369,7 +415,8 @@ function inTheWay(box: Strip, plan: Plan): Trouble {
   if (plan.walls.some((wall) => wall.openings.some((opening) => overlap(box, openingBox(wall, opening)) > 0.02))) {
     return "That would wall up a door or a window.";
   }
-  return plan.furniture.some((item) => overlap(box, footprint(item)) > TOUCH) ? "Some furniture is in the way." : null;
+  if (plan.furniture.some((item) => overlap(box, footprint(item)) > TOUCH)) return "Some furniture is in the way.";
+  return doorZones(plan).some((zone) => crowds(box, zone)) ? NEEDED : null;
 }
 
 /** How far a held wall has been moved (m, to its left): in steps, and onto the line of other walls. */

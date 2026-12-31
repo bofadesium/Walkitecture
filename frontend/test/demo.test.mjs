@@ -81,6 +81,22 @@ for (const [name, plan] of Object.entries(PLANS)) {
   });
 }
 
+test("the points of a route are evenly apart, also where a corner is too tight to be rounded", () => {
+  const { floor, ways } = prepared(PLANS["call-center-offices"]());
+  const spots = floor.rooms.map((room) => floor.clearing(room).spot);
+  let routes = 0;
+  for (const way of spots.map((spot) => ways.toward(spot))) {
+    for (const route of spots.map((spot) => way?.from(spot) ?? [])) {
+      for (const [i, [x, z]] of route.slice(1).entries()) {
+        const step = Math.hypot(x - route[i][0], z - route[i][1]);
+        assert.ok(step < 0.101, `a step of ${step.toFixed(3)} m at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+      routes += route.length > 1 ? 1 : 0;
+    }
+  }
+  assert.ok(routes > 50, `only ${routes} routes`);
+});
+
 test("a tour goes on from where someone stands, to the rooms they haven't seen", async () => {
   const { scene, floor, ways } = prepared(cabin(library));
   const all = await planTour(scene, floor, ways, { eye: EYE });

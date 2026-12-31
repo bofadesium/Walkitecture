@@ -28,7 +28,7 @@ class BoxMesh(CamelModel):
 
 
 class DoorLeafSpec(CamelModel):
-    """A hinged door leaf (single doors). The frontend puts a pivot node at `hinge` with `rotationY` (closed)
+    """A hinged door leaf. The frontend puts a pivot node at `hinge` with `rotationY` (closed)
     and adds `swing` to open it. In pivot space, x runs along the closed leaf from the hinge to the latch, y up."""
 
     url: str = Field(description="GLB of the leaf")
@@ -50,7 +50,10 @@ class OpeningSpec(CamelModel):
     height: float
     sill_height: float
     rotation_y: float
-    leaf: DoorLeafSpec | None = Field(default=None, description="Single doors: the interactive leaf")
+    leaf: DoorLeafSpec | None = Field(default=None, description="The interactive leaf of a door")
+    second_leaf: DoorLeafSpec | None = Field(
+        default=None, description="The other leaf of a double door: both open and close together"
+    )
 
 
 class FurnitureSpec(CamelModel):

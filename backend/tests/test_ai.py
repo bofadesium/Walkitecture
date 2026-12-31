@@ -1,15 +1,17 @@
 """LLM classification (§4.2), review operations and reviewer (§4.3), with a fake OpenAI client."""
 
 import io
+import math
 from types import SimpleNamespace
 
 import ezdxf
 import pytest
 
-from app.schemas.building import Building, FurnitureItem, Opening, Room, Wall
+from app.schemas.building import Building, DoorSwing, FurnitureItem, Opening, Room, Wall
 from app.schemas.edits import ReviewCommandAdapter
 from app.schemas.parse import ParseOptions
 from app.services import llm
+from app.services.babylon_scene import build_scene
 from app.services.drawing_reader import describe_drawing
 from app.services.dxf_parser import parse_dxf
 from app.services.edits import EditRejected, apply_edit
@@ -138,6 +140,25 @@ def test_merge_walls_keeps_openings_in_place():
     (window,) = merged.openings
     assert (window.offset, window.width) == (4.0, 1)  # was 1 m from b's start at x=6 -> x 4..5
     assert set(result.affected_ids) == {"a", "b", "window_1"}
+
+
+@pytest.mark.parametrize("side", [1, -1])
+@pytest.mark.parametrize("at_start", [True, False])
+def test_merge_walls_keeps_the_way_that_doors_open(at_start, side):
+    """The wall of this door runs the other way than the one that it becomes a part of."""
+    building = split_wall_building()
+    building.furniture = []
+    swing = DoorSwing(at_start=at_start, side=side)
+    building.find_wall("b").openings = [Opening(id="d", type="door", offset=1, width=0.9, height=2.1, swing=swing)]
+    merged = apply_edit(building, cmd(operation="merge_walls", parameters={"wallIds": ["a", "b"]})).building
+
+    def ends(leaf):
+        """The hinge, and which way the door is closed and open."""
+        turns = (leaf.rotation_y, leaf.rotation_y + leaf.swing)
+        return [leaf.hinge[0], leaf.hinge[2], *(f(turn) for turn in turns for f in (math.cos, math.sin))]
+
+    [before], [after] = (build_scene(b).openings for b in (building, merged))
+    assert ends(after.leaf) == pytest.approx(ends(before.leaf), abs=1e-3)
 
 
 def test_merge_rejects_walls_that_are_not_collinear():

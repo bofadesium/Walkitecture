@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 from app.config import BUNDLED_DETECTOR_MODEL, Settings
 from app.schemas.parse import ParseOptions
 from app.services import plan_image, raster_plan
+from app.services.babylon_scene import build_scene
 from app.services.dxf_parser import ParseError
 from app.services.plan_image import is_plan_image
 from app.services.raster_plan import load_plan_image, parse_image
@@ -164,6 +165,27 @@ def test_every_opening_is_on_the_right_wall():
         assert any(k == kind and math.dist(c, center) < 0.2 for k, c in found), (kind, center, found)
 
 
+@pytest.mark.parametrize("hollow", [False, True])
+@pytest.mark.parametrize("mirrored", [False, True])
+def test_doors_open_as_in_the_picture(mirrored, hollow):
+    img = draw_plan(hollow=hollow)
+    result = parse(png(img[:, ::-1] if mirrored else img), ppm=PPM)
+    leaves = [o.leaf for o in build_scene(result.building).openings if o.leaf]
+    found = []
+    for leaf in leaves:
+        turn = leaf.rotation_y + leaf.swing
+        found.append((leaf.hinge[0], leaf.hinge[2], math.cos(turn), -math.sin(turn)))
+    want = []
+    for index, lo, _hi, kind in OPENINGS:
+        if kind == "door":  # the hinge is where the opening begins, and it opens to the left of the wall
+            (x, y), (x0, y0, x1, y1, _) = _along(WALLS[index], lo), WALLS[index]
+            across = math.copysign(1, y0 - y1)
+            assert x0 == x1
+            want.append((SIZE[0] - x, y, -across, 0) if mirrored else (x, y, across, 0))
+    for one, other in zip(sorted(found), sorted(want), strict=True):
+        assert one == pytest.approx(other, abs=0.12)
+
+
 def test_scale_is_found_from_the_doors():
     result = parse(png(draw_plan()))
     assert result.stats["scaleSource"] == "doors"
@@ -297,6 +319,8 @@ def test_dark_mode_example_picture():
     assert stats["extent"] == pytest.approx([10.97, 15.95], rel=0.06)
     assert stats["doorCount"] >= 8 and stats["windowCount"] >= 9
     assert len(result.building.rooms) >= 8
+    # Eight doors have a swing. The others are sliding or folding ones, and a wide opening.
+    assert sum(o.swing is not None for w in result.building.walls for o in w.openings) == 8
     # The great room + kitchen + dining (open plan, 15 + 11.5 ft by 17.5 ft... ~ 50 m²) is the biggest room.
     assert max(room_areas(result)) == pytest.approx(52, rel=0.15)
 

@@ -107,6 +107,11 @@ def draw(
                     sheet.lines(point(s, -t / 2), point(s, t / 2))
         elif what == "sliding":
             sheet.lines(point(-width / 2, 0.02), point(width / 2, 0.02))
+        elif what == "double":
+            r, turn = width / 2, np.linspace(0, math.pi / 2, 40)
+            for end in (1, -1):
+                sheet.lines(point(-end * r, side * t / 2), point(-end * r, side * (t / 2 + r)), thick=0.04)
+                sheet.lines(*(point(end * r * (math.cos(a) - 1), side * (t / 2 + r * math.sin(a))) for a in turn))
         elif doors != "nothing":
             r, hinge = width * leaf, -width * leaf / 2
             if leaf < 1:  # a frame
@@ -176,7 +181,7 @@ def assert_as_drawn(result, openings=OPENINGS, near=0.1, thicker=0.04):
     for what, x, y, width, _ in openings:
         [one] = [o for o in left if math.dist(o[1:3], (x, y)) < 0.25]
         left.remove(one)
-        assert one[0] == ("door" if what == "sliding" else what), (what, x, y)
+        assert one[0] == ("window" if what == "window" else "door"), (what, x, y)
         assert one[3] == pytest.approx(width, abs=0.13), (what, x, y)
         assert math.dist(one[1:3], (x, y)) < near, (what, x, y, one)
     assert not left
@@ -347,6 +352,21 @@ def test_a_door_in_a_frame():
     assert_as_drawn(read(sheet))
     # Without a scale: a door that is said to be 80 cm wide is so between its leaf and its frame.
     assert read(sheet, None).stats["pixelsPerMeter"] == pytest.approx(PPM, rel=0.08)
+
+
+@pytest.mark.parametrize("walls", ["solid", "gray", "outlined"])
+def test_double_doors(walls):
+    """They have two leaves. Beside them, a much smaller door was none, and when a plan had no other doors, it came out
+    half as large, or one and a half times as large."""
+    openings = [("double", 0, 5, 1.6, -1), ("double", 5, 5.4, 1.6, 1), ("double", 5, 1.5, 1.6, -1), *OPENINGS[4:]]
+    small, wide = ("door", 2, 3, 0.7, -1), ("double", 2, 3, 1.6, -1)
+    result = read(draw(walls, openings=[*openings, small]))
+    assert_as_drawn(result, [*openings, small])
+    doors = [o for wall in result.building.walls for o in wall.openings if o.type == "door"]
+    assert sorted((o.leaves, round(o.width, 1)) for o in doors) == [(1, 0.7)] + [(2, 1.6)] * 3
+
+    result = read(draw(walls, openings=[*openings, wide]), None)
+    assert result.stats["pixelsPerMeter"] == pytest.approx(PPM, rel=0.08)
 
 
 def test_sliding_doors_between_rooms():

@@ -41,6 +41,7 @@ from app.config import Settings
 from app.schemas.building import Building, Point2, Room, Wall
 from app.schemas.parse import FURNITURE_CATEGORIES, ParseOptions
 from app.services import plan_image, sandbox
+from app.services.drawn_doors import hang_as_drawn
 from app.services.dxf_parser import (
     ParseError,
     ParseResult,
@@ -266,8 +267,11 @@ def _scale(pieces: list[Piece], gaps: list[Gap], given: float | None) -> tuple[f
     ys = [v for piece in pieces for v in (piece.a[1], piece.b[1])]
     extent = max(max(xs) - min(xs), max(ys) - min(ys))
     doors = [gap.door for gap in gaps if gap.kind == "door" and len(gap.leaves) == 1]
+    leaves = [gap.leaf for gap in gaps if gap.kind == "door" for _ in gap.leaves]  # with those of double doors
     if len(doors) >= 2 or (doors and len(pieces) < 12):
         ppm, source = _by_doors(doors, float(np.median(doors)) / DOOR_WIDTH, 0.08), "doors"
+    elif len(leaves) >= 2:
+        ppm, source = _by_doors(leaves, float(np.median(leaves)) / DOOR_WIDTH, 0.12), "doors"
     else:
         lengths = np.array([piece.length for piece in pieces])
         thick = np.array([piece.t for piece in pieces])
@@ -443,6 +447,8 @@ def parse_image(
         for i, c in enumerate(centerlines, start=1)
     ]
     _place_openings(walls, openings, options, settings, warnings)
+    drawn = [swing for gap in gaps if gap.kind == "door" for swing in gap.swings]
+    hang_as_drawn(walls, [tuple(to_plan(p) for p in swing) for swing in drawn])
     rooms = _rooms(walls, image.shape, to_px, to_plan, ppm)
 
     furniture, unresolved_boxes = [], 0

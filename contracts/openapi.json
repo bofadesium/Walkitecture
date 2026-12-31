@@ -2102,7 +2102,32 @@
           "size"
         ],
         "title": "DoorLeafSpec",
-        "description": "A hinged door leaf (single doors). The frontend puts a pivot node at `hinge` with `rotationY` (closed)\nand adds `swing` to open it. In pivot space, x runs along the closed leaf from the hinge to the latch, y up."
+        "description": "A hinged door leaf. The frontend puts a pivot node at `hinge` with `rotationY` (closed)\nand adds `swing` to open it. In pivot space, x runs along the closed leaf from the hinge to the latch, y up."
+      },
+      "DoorSwing": {
+        "properties": {
+          "atStart": {
+            "type": "boolean",
+            "title": "Atstart",
+            "description": "The hinge is on the side of the doorway where the wall starts. A double door has one on both."
+          },
+          "side": {
+            "type": "integer",
+            "enum": [
+              1,
+              -1
+            ],
+            "title": "Side",
+            "description": "It opens to the left of the wall (1) or to the right (-1)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "atStart",
+          "side"
+        ],
+        "title": "DoorSwing",
+        "description": "Which way a door opens, as one sees it who looks along its wall from the wall's start to its end."
       },
       "EditHistoryItem": {
         "properties": {
@@ -2969,6 +2994,34 @@
             "minimum": 0.0,
             "title": "Sillheight",
             "default": 0.0
+          },
+          "swing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoorSwing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which way a door is drawn to open. None if the drawing doesn't tell."
+          },
+          "leaves": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1,
+                  2
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaves",
+            "description": "How many leaves a door is drawn with: none in a mere doorway, two in a double door. None if the drawing doesn't tell."
           }
         },
         "type": "object",
@@ -3042,7 +3095,18 @@
                 "type": "null"
               }
             ],
-            "description": "Single doors: the interactive leaf"
+            "description": "The interactive leaf of a door"
+          },
+          "secondLeaf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoorLeafSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The other leaf of a double door: both open and close together"
           }
         },
         "type": "object",

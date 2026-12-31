@@ -9,11 +9,8 @@ import {
   type Scene,
   TransformNode,
 } from "@babylonjs/core";
-import type { components } from "../../api/types";
 import type { Registry } from "../registry";
-import type { MeshMeta } from "../types";
-
-type OpeningSpec = components["schemas"]["OpeningSpec"];
+import { type LeafSpec, leavesOf, type MeshMeta, type OpeningSpec } from "../types";
 
 /** Every door is oak, unlike the walls and the glass around it. LEAF is what the model calls the leaf; the rest is its handle. */
 const OAK = "#c08a54";
@@ -22,15 +19,13 @@ const LEAF = "mat20";
 const SWING_SECONDS = 0.45;
 
 interface DoorState {
-  pivot: TransformNode;
-  closed: number;
-  swing: number;
+  leaves: { pivot: TransformNode; closed: number; swing: number }[];
   open: boolean;
 }
 
 /**
- * Hinged door leaves (scene spec `openings[].leaf`): a pivot node on the hinge carries the GLB leaf and an
- * invisible collider, so the walker bumps into a closed door and walks through an open one.
+ * Hinged door leaves (scene spec `openings[].leaf` and `secondLeaf`): a pivot node on the hinge carries the GLB leaf
+ * and an invisible collider, so the walker bumps into a closed door and walks through an open one.
  * `toggle` swings a door open or shut; open doors stay open across edits (`load(…, {keepCamera})`).
  */
 export class Doors {
@@ -59,18 +54,25 @@ export class Doors {
     return pending;
   }
 
-  /** Builds one leaf; registered under its wall so rebuilding the wall rebuilds the door. */
+  /** Builds a door's leaves; registered under its wall so rebuilding the wall rebuilds the door. */
   async place(opening: OpeningSpec, registry: Registry): Promise<void> {
-    const leaf = opening.leaf;
-    if (!leaf) return;
+    const specs = leavesOf(opening);
+    if (!specs.length) return;
     const meta: MeshMeta = { objectId: opening.id, kind: "door", wallId: opening.wallId, openingId: opening.id };
-    const pivot = new TransformNode(`${opening.id}:pivot`, this.scene);
-    pivot.position.set(leaf.hinge[0], leaf.hinge[1], leaf.hinge[2]);
     const open = this.openIds.has(opening.id);
-    pivot.rotation.y = leaf.rotationY + (open ? leaf.swing : 0);
-    pivot.metadata = meta;
-    registry.add(opening.wallId, pivot);
-    this.doors.set(opening.id, { pivot, closed: leaf.rotationY, swing: leaf.swing, open });
+    const leaves = specs.map((leaf, i) => {
+      const name = i ? `${opening.id}:second` : opening.id;
+      const pivot = new TransformNode(`${name}:pivot`, this.scene);
+      pivot.position.set(leaf.hinge[0], leaf.hinge[1], leaf.hinge[2]);
+      pivot.rotation.y = leaf.rotationY + (open ? leaf.swing : 0);
+      pivot.metadata = meta;
+      registry.add(opening.wallId, pivot);
+      return { name, leaf, pivot };
+    });
+    this.doors.set(opening.id, {
+      leaves: leaves.map(({ leaf, pivot }) => ({ pivot, closed: leaf.rotationY, swing: leaf.swing })),
+      open,
+    });
 
     // The doorway itself (invisible, not solid): looking through an open door still targets it.
     const wall = this.wallThickness(opening);
@@ -86,9 +88,13 @@ export class Doors {
     doorway.checkCollisions = false;
     doorway.metadata = meta;
     registry.add(opening.wallId, doorway);
+    await Promise.all(leaves.map(({ name, leaf, pivot }) => this.hang(name, leaf, pivot, meta)));
+  }
 
+  /** What hangs on a pivot: the model of the leaf, and its collider. */
+  private async hang(name: string, leaf: LeafSpec, pivot: TransformNode, meta: MeshMeta): Promise<void> {
     const [width, height, thickness] = leaf.size;
-    const collider = MeshBuilder.CreateBox(`${opening.id}:collider`, { width, height, depth: thickness }, this.scene);
+    const collider = MeshBuilder.CreateBox(`${name}:collider`, { width, height, depth: thickness }, this.scene);
     collider.parent = pivot;
     collider.position.set(width / 2, height / 2, 0);
     collider.isVisible = false;
@@ -104,12 +110,12 @@ export class Doors {
       return;
     }
     if (pivot.isDisposed()) return; // rebuilt while loading
-    const root = new TransformNode(`${opening.id}:leaf`, this.scene);
+    const root = new TransformNode(`${name}:leaf`, this.scene);
     root.parent = pivot;
     root.position.set(leaf.modelPosition[0], leaf.modelPosition[1], leaf.modelPosition[2]);
     root.rotation.y = leaf.modelRotationY;
     root.scaling.set(leaf.scaling[0], leaf.scaling[1], leaf.scaling[2]);
-    const entries = container.instantiateModelsToScene((name) => `${opening.id}:door:${name}`, false);
+    const entries = container.instantiateModelsToScene((part) => `${name}:door:${part}`, false);
     for (const node of entries.rootNodes) node.parent = root;
     for (const mesh of root.getChildMeshes()) {
       mesh.metadata = meta;
@@ -127,7 +133,7 @@ export class Doors {
 
   has(id: string): boolean {
     const door = this.doors.get(id);
-    return !!door && !door.pivot.isDisposed();
+    return !!door && !door.leaves[0].pivot.isDisposed();
   }
 
   isOpen(id: string): boolean {
@@ -137,7 +143,7 @@ export class Doors {
   /** Opens a closed door or closes an open one; returns the new state (null: no such door). */
   toggle(id: string): boolean | null {
     const door = this.doors.get(id);
-    if (!door || door.pivot.isDisposed()) return null;
+    if (!door || !this.has(id)) return null;
     door.open = !door.open;
     if (door.open) this.openIds.add(id);
     else this.openIds.delete(id);
@@ -152,12 +158,13 @@ export class Doors {
 
   private animate(): void {
     const step = (this.scene.getEngine().getDeltaTime() / 1000 / SWING_SECONDS) * Math.PI * 0.5;
-    for (const door of this.doors.values()) {
-      if (door.pivot.isDisposed()) continue;
-      const target = door.closed + (door.open ? door.swing : 0);
-      const delta = target - door.pivot.rotation.y;
-      if (Math.abs(delta) < 1e-4) continue;
-      door.pivot.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), step);
+    for (const { leaves, open } of this.doors.values()) {
+      for (const { pivot, closed, swing } of leaves) {
+        if (pivot.isDisposed()) continue;
+        const delta = closed + (open ? swing : 0) - pivot.rotation.y;
+        if (Math.abs(delta) < 1e-4) continue;
+        pivot.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), step);
+      }
     }
   }
 

@@ -63,10 +63,26 @@ class Gap:
         return max(self.piece.t, self.partner.t) if self.in_line else self.piece.t
 
     @property
+    def leaf(self) -> float:
+        """How wide a leaf is that fills it, or each of the two of a double door."""
+        return self.width / max(len(self.leaves), 1)
+
+    @property
     def door(self) -> float:
         """How wide a door is said to be: between the leaf and the gap, if a frame is drawn around the leaf."""
         leaves = sum(math.dist(*leaf) for leaf in self.leaves)
         return (leaves + self.width) / 2 if 0 < leaves < FRAME * self.width else self.width
+
+    @property
+    def swings(self) -> list[tuple]:
+        """Of each of a door's leaves: its hinge, its latch, and where it ends when it is open."""
+        out = []
+        for hinge, tip in self.leaves:
+            latch = max(self.p, self.q, key=lambda side: math.dist(side, hinge))
+            if len(self.leaves) > 1:
+                latch = ((self.p[0] + self.q[0]) / 2, (self.p[1] + self.q[1]) / 2)
+            out.append((hinge, latch, tip))
+        return out
 
     @property
     def right(self) -> np.ndarray:
@@ -288,7 +304,7 @@ def classify(gap: Gap, lines: Lines) -> None:
 
 def no_small_doors(gaps: list[Gap]) -> None:
     """What is much narrower than the other doors is none: a letter, for example."""
-    widths = [gap.width for gap in gaps if gap.leaves]
+    widths = [gap.leaf for gap in gaps if gap.leaves]
     for gap in gaps:
         if gap.leaves and gap.width < NARROW * np.median(widths):
             gap.kind, gap.leaves = "open", []

@@ -4,12 +4,12 @@
 //   npm run e2e:layout -- <baseUrl>              e.g. npm run e2e:layout -- http://localhost:5173
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
-// Checks: the public sample opens on a view with furniture in it; seen from above, no panel covers the plan; the keys show
-// until someone has walked; on a phone the view stays clear until a menu or the sheet is opened, touch instructions show
-// until the first drag, a drag walks and turns, and a tap selects; room sizes show in the rooms and in the list, and switch
-// between meters and feet; Log in shows at every phone width; the line between the drawing and the 3D picture on the front page
-// follows the mouse, a finger and the keys, but not a finger that scrolls the page; the list of plans shows their drawings, and what
-// became of an upload.
+// Checks: the public sample opens on a view with furniture in it, and both leaves of its double door open; seen from above,
+// no panel covers the plan; the keys show until someone has walked; on a phone the view stays clear until a menu or the sheet
+// is opened, touch instructions show until the first drag, a drag walks and turns, and a tap selects; room sizes show in the
+// rooms and in the list, and switch between meters and feet; Log in shows at every phone width; the line between the drawing
+// and the 3D picture on the front page follows the mouse, a finger and the keys, but not a finger that scrolls the page; the
+// list of plans shows their drawings, and what became of an upload.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { openDrawer } from "./panel.mjs";
@@ -165,6 +165,40 @@ async function sample() {
   await shot("layout-sample-top");
   await openDrawer(page, "Materials");
   await planIsClear(page, "sample from above, materials open");
+  await close();
+}
+
+/** The way from the reception into the offices is a double door. */
+async function doubleDoor() {
+  const { page, shot, close } = await open("/viewer?fixture=call-center-offices", 1000, 700);
+  const door = await page.evaluate(() => {
+    const { cameras: { walker }, spec } = window.__viewer;
+    const { id, position: [x, , z], rotationY: yaw, leaf, secondLeaf } = spec.openings.filter((o) => o.secondLeaf).sort((a, b) => b.width - a.width)[0];
+    [walker.position.x, walker.position.z] = [x - 1.3 * Math.sin(yaw), z - 1.3 * Math.cos(yaw)];
+    walker.rotation.set(0, yaw, 0);
+    return { id, x, z, yaw, turned: [leaf, secondLeaf].map(({ rotationY, swing }) => rotationY + swing) };
+  });
+  /** How far behind the door the walker is (m), once it is at least `least` or a while has gone by. */
+  const behind = (least) =>
+    page.evaluate(async ({ x, z, yaw }, enough) => {
+      const { position } = window.__viewer.cameras.walker;
+      const now = () => (position.x - x) * Math.sin(yaw) + (position.z - z) * Math.cos(yaw);
+      for (let i = 0; i < 200 && now() < enough; i++) await new Promise((r) => setTimeout(r, 100));
+      return now();
+    }, door, least);
+  await page.keyboard.down("w");
+  await behind(-0.5);
+  await sleep(1500);
+  const before = await behind(-Infinity);
+  check(before > -0.5 && before < -0.2, `the closed double door leaves the walker ${before.toFixed(2)} m behind it`);
+  await page.keyboard.press("e");
+  const after = await behind(0.6);
+  await page.keyboard.up("w");
+  const turned = await page.evaluate(({ id }) => [id, `${id}:second`].map((name) => window.__viewer.scene.getTransformNodeByName(`${name}:pivot`)?.rotation.y), door);
+  check(after > 0.5, `nobody gets through the open double door: ${after.toFixed(2)} m behind it`);
+  check(turned.every((angle, i) => Math.abs(angle - door.turned[i]) < 0.02), `the leaves of the double door are at ${turned}, not ${door.turned}`);
+  await shot("layout-double-door");
+  log(`the double door: closed, it stops the walker; E opens both leaves, and one walks through`);
   await close();
 }
 
@@ -414,7 +448,7 @@ async function plans() {
 try {
   await Promise.all([landing(), drawnAndBuilt(false), drawnAndBuilt(true), plans()]);
   await Promise.all([sample(), desktopEditor(), phoneEditor(390, 844)]);
-  await Promise.all([roomSizes(), phoneEditor(360, 640)]);
+  await Promise.all([roomSizes(), phoneEditor(360, 640), doubleDoor()]);
 } catch (error) {
   problems.push(`FAILED: ${error.message}`);
 } finally {

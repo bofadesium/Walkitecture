@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import NoReturn
 
 from app.config import FOOT
-from app.schemas.building import Building, Opening, Point2, Wall
+from app.schemas.building import Building, DoorSwing, Opening, Point2, Wall
 from app.schemas.edits import (
     AddOpening,
     AddWall,
@@ -264,7 +264,10 @@ def _merge_walls(b: Building, cmd: MergeWalls) -> tuple[list[str], str]:
         for opening in wall.openings:
             edges = [dot(sub(add(wall.start, scale(wall_dir, s)), start), direction)
                      for s in (opening.offset, opening.offset + opening.width)]  # fmt: skip
-            openings.append(opening.model_copy(update={"offset": round(min(edges), 4)}))
+            changes = {"offset": round(min(edges), 4)}
+            if opening.swing and dot(wall_dir, direction) < 0:  # the same door, seen along a wall that runs back
+                changes["swing"] = DoorSwing(at_start=not opening.swing.at_start, side=-opening.swing.side)
+            openings.append(opening.model_copy(update=changes))
     merged = Wall(
         id=base.id, start=_round_point(start), end=_round_point(end),
         thickness=max(w.thickness for w in walls), height=max(w.height for w in walls),

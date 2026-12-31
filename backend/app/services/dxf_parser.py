@@ -41,6 +41,7 @@ from app.services.classify import (
     polyline_points,
 )
 from app.services.drawing_reader import DrawingReadError, read_dxf
+from app.services.drawn_doors import hang_as_drawn, leave_open
 from app.services.furniture_catalog import category_from_size
 from app.services.furniture_placement import FurnitureCandidate, place_furniture
 from app.services.geometry import (
@@ -196,6 +197,10 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     leaves = _Lines([line for e in loose for line in _straight_lines(e, to_plan)])
     swings = [_swing_arcs(e, to_plan, leaves) if kind == "door" else [] for kind, e in collected.openings]
     parts = _parts_of_doors(collected.openings, [pts for _, pts in opening_points], swings)
+    for k, of in _other_halves(swings, segments).items():
+        opening_points[of][1].extend(opening_points[k][1])
+        swings[of] += swings[k]
+        parts.add(k)
     drawn_with = [
         _straight_lines(e, to_plan) if kind == "window" or not s else []
         for (kind, e), s in zip(collected.openings, swings, strict=True)
@@ -290,6 +295,8 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     if extended := _extend_into_openings(walls, kept_openings):
         warnings.append(f"Extended {extended} wall(s) through windows/doors that filled a gap up to another wall.")
     _place_openings(walls, kept_openings, options, settings, warnings)
+    hang_as_drawn(walls, [swing[:3] for i in kept for swing in swings[i]])
+    leave_open(walls, passages)
     rooms, dropped_rooms = _build_rooms(collected, to_plan, inside, walls)
     outside += dropped_rooms
 
@@ -1194,6 +1201,49 @@ def _parts_of_doors(
         if any(all(within(p, *arcs[n]) for p in points) for n in grid.near(*bounding_box(points), margin=0.2)):
             parts.add(k)
     return parts
+
+
+MEETING = 0.1  # m: between the two leaves of a double door, when they are closed
+
+
+def _other_halves(swings: list[list[_Swing]], walls: list[tuple[Point2, Point2]]) -> dict[int, int]:
+    """Which openings are the other half of a double door that is drawn as two doors, and of which opening. The leaves
+    meet when they are closed, open to the same side, and no wall ends between them."""
+    halves = [(k, *swing[:3]) for k, found in enumerate(swings) if len(found) == 1 for swing in _as_drawn(found[0])]
+    latches = SegmentGrid([(closed, closed) for _, _, closed, _ in halves], cell=1.0)
+    lines = SegmentGrid(walls, cell=1.0)
+    others: dict[int, int] = {}
+    for n, (of, hinge, closed, leaf) in enumerate(halves):
+        d, width = unit(sub(closed, hinge)), math.dist(closed, hinge)
+        near = [walls[w] for w in lines.near(*closed, *closed, margin=MEETING)]
+        across = [line for line in near if abs(cross(d, unit(sub(line[1], line[0])))) > 0.3]
+        if any(point_segment_distance(closed, *line) <= MEETING for line in across):
+            continue
+        for k, *other in (halves[m] for m in latches.near(*closed, *closed, margin=MEETING) if m > n):
+            # how far on along the door from where the first leaf ends, and how far beside it
+            (hinge_on, hinge_off), (latch_on, latch_off), (_, leaf_off) = (
+                (dot(d, sub(p, closed)), cross(d, sub(p, closed))) for p in other
+            )
+            if (
+                k != of
+                and not {k, of} & {*others, *others.values()}
+                and abs(latch_on) <= MEETING
+                and max(abs(latch_off), abs(hinge_off)) <= 0.05
+                and width / 2 <= hinge_on - latch_on <= width * 2
+                and cross(d, sub(leaf, hinge)) * leaf_off > 0
+            ):
+                others[k] = of
+    return others
+
+
+def _as_drawn(swing: _Swing) -> list[_Swing]:
+    """A swing in each way that it can be meant: `closed` and `leaf` may be swapped if the leaf isn't drawn. None, if
+    nothing tells: the arc is a quarter circle then, and may as well belong to a door in the next wall."""
+    hinge, closed, leaf, leaf_drawn = swing
+    if leaf_drawn:
+        return [swing]
+    ajar = dot(unit(sub(closed, hinge)), unit(sub(leaf, hinge))) > 0.3
+    return [swing, _Swing(hinge, leaf, closed)] if ajar else []
 
 
 class _Lines:

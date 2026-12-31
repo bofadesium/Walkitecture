@@ -1,5 +1,5 @@
 import { FloorGrid, type Point, type RoomSize, type Strip, wallStrips } from "./roomSizes.ts";
-import type { SceneResponse } from "./types";
+import { leavesOf, type SceneResponse } from "./types.ts";
 
 type Spec = SceneResponse["babylon"];
 type Vector = readonly [number, number, number];
@@ -55,7 +55,7 @@ export class NameSpots {
     // Doors and windows end below the wall tops: from above, only walls are solid.
     this.walls = new FloorGrid(strips.slice(0, strips.length - spec.openings.length), spec.bounds, CELL).solid;
     this.furniture = new FloorGrid(spec.furniture.map(standsOn), spec.bounds, CELL).solid;
-    const leaves = spec.openings.flatMap(({ leaf }) => leaf ?? []);
+    const leaves = spec.openings.flatMap(leavesOf);
     this.swings = Uint8Array.from(grid.solid, (_, cell) => (isSwept(grid.at(cell), leaves) ? 1 : 0));
     this.doorsteps = new FloorGrid(spec.openings.filter(({ type }) => type === "door").map(inFrontOf), spec.bounds, CELL).solid;
     this.owner = new Uint16Array(grid.solid.length);

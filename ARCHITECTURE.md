@@ -182,10 +182,11 @@ AI can choose, never invent geometry.
 The parser feeds these checks better geometry first: a window or door filling the gap between a wall's end and
 the next wall extends that wall; doors hang on the wall line through their swing arc's hinge and closed end (a
 door block's square outline touches two walls), also when the block is mirrored or stretched, and on the wall whose
-lines have a gap there; a door that fills a hallway or closet from side to side gets a thin wall of its own; two lines
-on a layer for the wall above openings ("MURO-PROY", "A-WALL-HEAD") with no door between them are a doorway without
-one; double-line pairs shorter than 0.3 m rank after long pairs and count only when they cover most of both lines
-(tile grids drawn on the wall layer used to eat partitions); what is left of a wall beside an opening (a *stub*,
+lines have a gap there; the arc also tells which way the door opens (`drawn_doors.py`); two doors whose leaves meet when
+they are closed, and that open to the same side, are one double door; a door that fills a hallway or closet from side to
+side gets a thin wall of its own; two lines on a layer for the wall above openings ("MURO-PROY", "A-WALL-HEAD") with no
+door between them are a doorway without one, in 3D, too; double-line pairs shorter than 0.3 m rank after long pairs and
+count only when they cover most of both lines (tile grids drawn on the wall layer used to eat partitions); what is left of a wall beside an opening (a *stub*,
 shorter than the wall is thick) counts when it goes on from a longer piece on the same line; the lines across a wall's
 ends are no faces; an open leaf drawn as loose lines beside its arc is no door of its own; a cryptic door-like name
 with an arc is not a door on a sanitary layer (shower trays).
@@ -252,8 +253,8 @@ drawing. In pixels until the scale is known:
 3. **What is no wall** (`raster_strays.py`): the leaves of open doors, the back of a bed along a wall, a sofa, a frame
    around the page with its title block, a logo.
 4. **Gaps** (`raster_gaps.py`). From every end of a wall it goes straight ahead to the next one. A quarter circle around
-   a hinge at either side, with or without the leaf, is a door; a line across the gap, inside the wall, is glass; where
-   there is nothing, it is a doorway.
+   a hinge at either side, with or without the leaf, is a door that opens that way, and two that meet in the middle are a
+   double door; a line across the gap, inside the wall, is glass; where there is nothing, it is a doorway.
 5. **Rooms** (`raster_rooms.py`) tell what a gap itself doesn't: a window leads outside, and there is a way into every
    room. So a line across a gap between two rooms is a sliding door if there is no other way in; an empty gap in an outer
    wall is a window, if doors are drawn with their swing; and lines along the inner side of the wall only are the back
@@ -279,7 +280,8 @@ coordinates `(x, y)`.
     {
       "id": "wall_12", "start": [0, 0], "end": [5, 0], "thickness": 0.15, "height": 3.048,
       "openings": [
-        { "id": "door_2",   "type": "door",   "offset": 0.4, "width": 0.91, "height": 2.134, "sillHeight": 0 },
+        { "id": "door_2",   "type": "door",   "offset": 0.4, "width": 0.91, "height": 2.134, "sillHeight": 0,
+          "swing": { "atStart": true, "side": 1 }, "leaves": 1 },
         { "id": "window_3", "type": "window", "offset": 2.5, "width": 1.2,  "height": 1.219, "sillHeight": 0.762 }
       ]
     }
@@ -301,6 +303,8 @@ coordinates `(x, y)`.
 | Field | Rule |
 | --- | --- |
 | `offset` | Distance along the wall from `start` to the opening's left edge |
+| `swing` | Which way a door is drawn to open, seen along the wall from `start` to `end`: the hinge at the near side of the doorway (`atStart`) or the far one, and to the left (`side` 1) or right (-1). `null` when the drawing doesn't tell |
+| `leaves` | How many leaves a door is drawn with: 1, 2 (a double door, with a hinge on both sides of the doorway), or 0 (a doorway without a door). `null` when the drawing doesn't tell |
 | Heights (settings) | wall = ceiling = `10 ft`; door sill 0, height `7 ft`; window sill `2.5 ft`, height `4 ft` (top at 6.5 ft) |
 | Furniture `category` | `bed`, `chair`, `sofa`, `desk`, `table`, `closet`, `toilet`, `bathtub`, `shower`, `sink` (a kitchen's or a washbasin: its `model` says which, `kind_of`), `kitchen` (counter/cabinet unit), `fridge`, `cabinet` (low or filing), `dresser`, `nightstand`, `bookshelf` (`schemas/parse.py FURNITURE_CATEGORIES`) |
 | Furniture `model` | GLB file name from the catalog (`furniture_catalog.py`) |
@@ -325,8 +329,8 @@ meters, **y up; plan x → x, plan y → z**.
 | Walls | One height (10 ft). Split into `wall` boxes around openings; connected ends are extended to where the outer faces meet, so corners close at any angle (`_end_extension`, and `reach` in the browser's copy) |
 | Doors | Open from 0 to 7 ft; a `header` box of the wall's thickness from 7 ft to the wall top |
 | Windows | Open from 2.5 to 6.5 ft; a `sill` box below, a `header` above, a thin `glass` pane in between |
-| `openings[]` | Opening centers, sizes, and rotation (for picking and highlighting); single doors (≤ 1.2 m) carry a `leaf` |
-| Door `leaf` | `{url, hinge, rotationY, swing, modelPosition, modelRotationY, scaling, size}`: the door GLB on a pivot at the hinge; `rotationY + swing` = open (88°). `services/doors.py` tries both jambs × both sides and keeps the swing that sweeps through no furniture or other wall; ties go to the hinge nearer a corner. An open leaf must never cut the 0.9 m walking path between two doors of the room it opens into (so it never stands across a hallway or in front of another doorway): that comes before everything else, and a door that would block whichever way it opens gets no leaf. Doors whose swings can meet choose together so no two leaves sweep the same floor; when no combination works, the narrower door gets no leaf (an open doorway) |
+| `openings[]` | Opening centers, sizes, and rotation (for picking and highlighting); doors of up to 1.2 m carry a `leaf`, double doors of up to 2.4 m a `secondLeaf`, too |
+| Door `leaf` | `{url, hinge, rotationY, swing, modelPosition, modelRotationY, scaling, size}`: the door GLB on a pivot at the hinge; `rotationY + swing` = open (88°). `services/doors.py` tries both jambs × both sides and keeps the swing that sweeps through no furniture or other wall; ties go to the way the door is drawn (`swing`), then to the hinge nearer a corner. An open leaf must never cut the 0.9 m walking path between two doors of the room it opens into (so it never stands across a hallway or in front of another doorway): that comes before everything else, and a door that would block whichever way it opens gets no leaf. For the way a door is drawn, it is enough that the 0.6 m walker gets past it. Doors whose swings can meet choose together so no two leaves sweep the same floor; when no combination works, the narrower door gets no leaf (an open doorway). The two leaves of a double door open to the same side, and count as one door in all of this |
 | `furniture[]` | `{id, category, model, url, position, rotationY, scaling, footprintCenter, footprint, facing}`; `url` is `/furniture/<file>`, served from `frontend/public/furniture/` |
 | `rooms[]` | Label positions |
 | `camera` | First-person spawn point at eye height (6 ft walker: 1.709 m), `bodyHeight`, plus a target. The roomiest room label (≥ 0.5 m clear); without one, the roomiest spot on a 0.5 m grid over the rooms' floor, never inside a wall or furniture. The viewer starts a walk where there is more to see (§7, "Loading") |
@@ -451,9 +455,9 @@ Behaviour:
   loads and the activity log lists what the automatic checks changed) or `failed` (error + Retry).
 - **AI panel:** hidden (`SHOW_AI_TOOLS = false` in `PlanPage.tsx`): classification and review run on every upload. The
   component and the `/review`, `/classify` endpoints are kept.
-- **Doors:** single doors start closed. In first person, a door (or open doorway) under the crosshair within 2.5 m
-  shows "Press E to open/close the door"; E swings it on its hinge (0.45 s). Its collider moves with it, so a closed
-  door blocks the walker. Open doors stay open across edits.
+- **Doors:** they start closed. In first person, a door (or open doorway) under the crosshair within 2.5 m
+  shows "Press E to open/close the door"; E swings it on its hinge (0.45 s), both leaves of a double door together. Its
+  collider moves with it, so a closed door blocks the walker. Open doors stay open across edits.
 - **Seen from above:** doors show how they swing, and names lie on the free floor (D18). In creative mode, a click on a door or
   on its quarter circle opens it another way, dragging the leaf takes the way under the pointer, and R turns a door in hand.
 - **Map end:** the lot and its neighborhood are shown only in first person (top-down keeps the blueprint background,
@@ -494,6 +498,7 @@ backend/app/
     round_walls.py        its round walls
     window_walls.py       its walls that are nothing but windows
     plain_lines.py        multilines, objects of other programs and filled areas as lines
+    drawn_doors.py        how its doors are drawn: one or two leaves or none, and which way they open (pictures, too)
     room_labels.py        its rooms' names: texts of one or several lines, tags
     raster_plan.py        picture or PDF → building model (§4.6)
     raster_walls.py, raster_outlines.py  its walls: thick strokes and areas, two lines each

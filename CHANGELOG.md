@@ -2,6 +2,28 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Doors open the way they are drawn, and double doors have two leaves
+
+- **The doors of an uploaded plan have their hinges where the drawing has them, and open to the side that it shows.** That goes for
+  CAD drawings, pictures and PDFs. A rule of our own picked both before, and only one door in four opened as drawn. A door still
+  opens another way if nobody could get past its open leaf, as in a narrow hallway. A plan that is there already gets its doors
+  right when it is uploaded again.
+- **Double doors have both leaves,** which open and close together. They were only a hole in the wall, or two separate doors if they
+  are drawn as two. The sample office has three double doors.
+- **Pictures with double doors come out at the right size.** With hardly any other doors in it, a plan became too large or too small,
+  and a smaller door beside double ones was left out.
+- **A doorway that is drawn without a door has none in 3D.** In the sample office, one can walk right into the kitchen now.
+- **In demo mode, the walk no longer jerks around a tight corner.**
+- How it works: `drawn_doors.py` (new) notes the `swing` of a door and how many `leaves` it has in the plan's data, and `doors.py`
+  goes by it. `_other_halves` in `dxf_parser.py` joins a double door that is drawn as two. Its other leaf is the `secondLeaf` of the
+  scene. For the walk: `smooth` in `play/paths.ts`.
+- Tested: 1,423 server tests, 129 of them new; of the 105 that can run without the change, 93 fail there. 139 unit tests, ESLint, type
+  check and build. In 60 made-up flats, 357 of 384 doors open as drawn, before 99, and as many in sixteen ways of drawing. When half of
+  them are double doors, 190 of 202 do. The others would stand in the way. In the four real drawings and the example picture, 37 of
+  39 do; the other two are front doors that open into a hallway. In a browser: every test without a backend, the headset test in a
+  740 × 300 window, and the smoke test with a backend, a database and an uploaded picture. The layout test walks through a double
+  door now.
+
 ## 2026-12-31 — A walk starts where there is something to see, and a finger on a door's button can walk
 
 - **A walk through your own plan starts where one sees most of a room,** its furniture and its windows. It started in the middle of

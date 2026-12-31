@@ -184,9 +184,9 @@ turned so their **front faces away from the wall they stand against**; chairs ne
 it. Blocks the rules cannot identify are sent to the LLM for a category when `OPENAI_API_KEY` is
 set (placement stays rule-based); the rest are listed in `parseStats.unresolvedFurnitureBlocks`.
 
-Results on `/examples`: the call center gives 43 walls, 11 windows, 17 doors, 13 labelled rooms,
-and 20 furniture models; the apartment gives 26 walls, 6 windows, 7 doors, 8 named rooms, and 17
-furniture models.
+Results on `/examples`: the call center gives 27 walls, 11 windows, 21 doors (three of them double
+doors), 13 labelled rooms, and 18 furniture models; the apartment gives 23 walls, 7 windows, 9 doors,
+8 named rooms, and 20 furniture models.
 
 ## Floor plan pictures and PDFs
 
@@ -199,11 +199,11 @@ the same building model a drawing gives, so the checks, the AI review and the 3D
   there may be several kinds, such as outer walls and partitions. Dark-mode plans (light walls on a dark background)
   are inverted, phone-photo lighting is flattened, and a scan rotated up to 20° is straightened. Furniture, open doors
   and a frame around the page are told apart from walls.
-- **Openings** are the gaps between wall pieces: a quarter-circle swing (or two half ones) makes a door, a line across
-  the gap inside the wall makes a window, an empty gap of door size is a doorway. The rooms on both sides tell a
-  sliding door from a window, and a window that is drawn as an empty gap from a doorway.
-- **Scale** comes from the doors (most are 0.7 to 0.9 m wide), else from the wall thickness (0.15 m), or is given
-  (`pixels_per_meter`).
+- **Openings** are the gaps between wall pieces: a quarter-circle swing makes a door that opens that way (two half ones
+  a double door), a line across the gap inside the wall makes a window, an empty gap of door size is a doorway. The rooms
+  on both sides tell a sliding door from a window, and a window that is drawn as an empty gap from a doorway.
+- **Scale** comes from the doors (most are 0.7 to 0.9 m wide, as is each leaf of a double door), else from the wall
+  thickness (0.15 m), or is given (`pixels_per_meter`).
 - **Rooms** are the enclosed spaces once every opening is closed; they are named `Room 1`, `Room 2`… (no text
   reading yet; the AI review sees the picture and can rename them).
 - **Furniture** comes from the detector (`furniture_boxes`: category and box in the picture's pixels).

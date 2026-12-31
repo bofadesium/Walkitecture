@@ -25,7 +25,9 @@
       "offset": 1.5,
       "width": 1.5,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      },
      {
       "id": "window_2",
@@ -33,7 +35,9 @@
       "offset": 7.4,
       "width": 1.2,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      }
     ]
    },
@@ -70,7 +74,9 @@
       "offset": 1.4,
       "width": 1.2,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      },
      {
       "id": "window_4",
@@ -78,7 +84,9 @@
       "offset": 6.5,
       "width": 1.5,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      }
     ]
    },
@@ -101,7 +109,9 @@
       "offset": 3.5,
       "width": 1.5,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      },
      {
       "id": "door_1",
@@ -109,7 +119,12 @@
       "offset": 6.1,
       "width": 0.9,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
      }
     ]
    },
@@ -132,7 +147,12 @@
       "offset": 2.5,
       "width": 0.9,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 1
      },
      {
       "id": "door_3",
@@ -140,7 +160,12 @@
       "offset": 5.0,
       "width": 0.9,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 1
      }
     ]
    },
@@ -997,7 +1022,8 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": 0.0,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
     "id": "window_2",
@@ -1012,7 +1038,8 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": 0.0,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
     "id": "window_3",
@@ -1027,7 +1054,8 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": -3.141593,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
     "id": "window_4",
@@ -1042,7 +1070,8 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": -3.141593,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
     "id": "window_5",
@@ -1057,7 +1086,8 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": 1.570796,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
     "id": "door_1",
@@ -1080,7 +1110,7 @@
       1.0
      ],
      "rotationY": -1.5708,
-     "swing": 1.5359,
+     "swing": -1.5359,
      "modelPosition": [
       0.6658,
       1.2179,
@@ -1097,7 +1127,8 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    },
    {
     "id": "door_2",
@@ -1137,7 +1168,8 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    },
    {
     "id": "door_3",
@@ -1157,10 +1189,10 @@
      "hinge": [
       6.0,
       0.0,
-      5.9
+      5.0
      ],
-     "rotationY": 1.5708,
-     "swing": 1.5359,
+     "rotationY": -1.5708,
+     "swing": -1.5359,
      "modelPosition": [
       0.6658,
       1.2179,
@@ -1177,7 +1209,8 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    }
   ],
   "furniture": [],

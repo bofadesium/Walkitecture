@@ -2,6 +2,10 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — A fourth furniture detector, trained on generated houses too
+
+- `detector/models/furniture-v4.onnx` (new) is v3 trained for one more round on the round 4 pictures, which add 1,500 generated houses drawn the way American presentation plans are and 1,200 shaded copies of them. Nothing changes in the app yet.
+
 ## 2026-12-31 — Generated houses have sofas, and bathrooms with a sink, a toilet and a shower or tub
 
 This is about the pictures the furniture detector trains on. Nothing changes in the app.

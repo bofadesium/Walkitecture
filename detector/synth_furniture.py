@@ -13,6 +13,12 @@ Every piece of furniture the generator draws is labeled, including the beds, cha
 new classes, so nothing it draws teaches the model "furniture here is background". All of it is drawn by this file:
 no third-party pictures, so the output carries no license terms.
 
+With --whole-house it draws whole houses instead, the way American presentation plans draw them, which is where
+v3 misses most on examples/floor-plan-darkmode.png: bathrooms (toilets, vanities with their basins, showers with an X
+from corner to corner, bathtubs), kitchens with a stove and a sink in the counter and an island with bar stools,
+dining tables with their chairs as plain boxes, closets with a dashed rod and folding doors, and room names written
+across the furniture, with their size in feet ("11 x 11-6"). Those plans are kept whatever they hold.
+
 Two optional extras:
   --symbols DIR      also use SVG plan symbols from DIR, drawn at 1 unit = 1 cm, for a share of the furniture (--svg-share).
                      Made for the JotJam library (github.com/shengyustudio/floor-plan-symbols, svg/plan): free for your
@@ -109,6 +115,7 @@ class Pen:
         self.lw = max(1, round(rng.choice([1, 1, 1.5, 2, 2.5]) * ppm / 40))
         self.thin = max(1, self.lw - 1)
         self.wrote_text = False
+        self.house = False  # --whole-house: American presentation plans
 
     def m(self, metres: float) -> float:
         return metres * self.ppm
@@ -273,6 +280,19 @@ def draw_bed(d, pen, x, y, w, h):
 
 def draw_closet(d, pen, x, y, w, h):
     d.rectangle((x, y, x + w, y + h), outline=0, width=pen.lw)
+    if pen.house and pen.rng.random() < 0.7:  # American plans: a dashed rod, a shelf line, folding doors in front
+        _dashed_line(d, x + w * 0.04, y + h * 0.55, x + w * 0.96, y + h * 0.55, pen.thin, max(3, pen.m(0.1)))
+        if pen.rng.random() < 0.6:
+            d.line((x, y + h * 0.3, x + w, y + h * 0.3), fill=0, width=pen.thin)
+        if pen.rng.random() < 0.6:  # bifold doors: zigzags standing out from the front
+            n = 2 * pen.rng.randint(1, 2)
+            depth = min(h * 0.5, w / n * 0.8)
+            for i in range(n):
+                a, b = x + w * i / n, x + w * (i + 1) / n
+                tip = (a + b) / 2, y + h + depth * pen.rng.uniform(0.4, 1.0)
+                d.line((a, y + h, *tip), fill=0, width=pen.thin)
+                d.line((*tip, b, y + h), fill=0, width=pen.thin)
+        return (x, y, x + w, y + h)
     d.line((x, y + h / 2, x + w, y + h / 2), fill=0, width=pen.thin)  # hanging rail
     step = max(4, pen.m(0.12))
     hx = x + step
@@ -290,12 +310,244 @@ def draw_table(d, pen, x, y, w, h):
     return (x, y, x + w, y + h)
 
 
+def _dashed_line(d, x0, y0, x1, y1, width, dash):
+    n = max(1, round(math.hypot(x1 - x0, y1 - y0) / dash))
+    for i in range(0, n, 2):
+        a, b = i / n, min(1.0, (i + 1) / n)
+        d.line((x0 + (x1 - x0) * a, y0 + (y1 - y0) * a, x0 + (x1 - x0) * b, y0 + (y1 - y0) * b), fill=0, width=width)
+
+
+# --- whole houses (--whole-house): bathrooms, kitchens, dining tables, the way American presentation plans draw them.
+
+
+def draw_toilet(d, pen, x, y, w, h):
+    """The tank against the wall and the bowl in front of it, round or long, sometimes with the seat's line."""
+    r = pen.rng
+    th = h * r.uniform(0.24, 0.32)
+    d.rounded_rectangle((x, y, x + w, y + th), radius=min(w, th) * 0.2, outline=0, width=pen.lw)
+    bw = w * r.uniform(0.72, 0.9)
+    bx = x + (w - bw) / 2
+    d.ellipse((bx, y + th * 0.75, bx + bw, y + h), outline=0, width=pen.lw)
+    if r.random() < 0.5:
+        o = bw * 0.16
+        d.ellipse((bx + o, y + th + o * 0.4, bx + bw - o, y + h - o * 0.8), outline=0, width=pen.thin)
+    return (x, y, x + w, y + h)
+
+
+def draw_shower(d, pen, x, y, w, h):
+    """A shower: an X from corner to corner (how American plans draw its floor), a drain, or a glass door."""
+    r = pen.rng
+    d.rectangle((x, y, x + w, y + h), outline=0, width=pen.lw)
+    v = r.choices(range(4), weights=[3, 2, 1, 1])[0]
+    o = min(w, h) * r.uniform(0.05, 0.1) if v == 1 else 0
+    if o:  # the tray's rim
+        d.rectangle((x + o, y + o, x + w - o, y + h - o), outline=0, width=pen.thin)
+    if v in (0, 1):
+        d.line((x + o, y + o, x + w - o, y + h - o), fill=0, width=pen.thin)
+        d.line((x + o, y + h - o, x + w - o, y + o), fill=0, width=pen.thin)
+    if v == 2 or v == 3 or r.random() < 0.3:  # the drain
+        rr = max(2, min(w, h) * 0.06)
+        cy = y + h * (0.5 if v != 3 else 0.4)
+        d.ellipse((x + w / 2 - rr, cy - rr, x + w / 2 + rr, cy + rr), outline=0, width=pen.thin)
+    if v == 3:  # a glass door along the front
+        d.line((x + w * 0.1, y + h - pen.lw * 2, x + w * 0.9, y + h - pen.lw * 2), fill=0, width=pen.thin)
+    if r.random() < 0.3:  # tiles
+        step = max(4, pen.m(r.uniform(0.15, 0.3)))
+        for gx in range(round(x + step), round(x + w - 2), round(step)):
+            d.line((gx, y, gx, y + h), fill=0, width=1)
+        for gy in range(round(y + step), round(y + h - 2), round(step)):
+            d.line((x, gy, x + w, gy), fill=0, width=1)
+    return (x, y, x + w, y + h)
+
+
+def draw_bathtub(d, pen, x, y, w, h):
+    """A tub along the wall: its rim, the rounded basin inside and the drain at one end."""
+    r = pen.rng
+    d.rectangle((x, y, x + w, y + h), outline=0, width=pen.lw)
+    o = min(w, h) * r.uniform(0.08, 0.15)
+    d.rounded_rectangle((x + o, y + o, x + w - o, y + h - o), radius=(min(w, h) - 2 * o) * r.uniform(0.2, 0.5),
+                        outline=0, width=pen.thin)  # fmt: skip
+    rr = max(2, min(w, h) * 0.05)
+    dx = x + o * 2 + rr if r.random() < 0.5 else x + w - o * 2 - rr
+    d.ellipse((dx - rr, y + h / 2 - rr, dx + rr, y + h / 2 + rr), outline=0, width=pen.thin)
+    return (x, y, x + w, y + h)
+
+
+def draw_stove(d, pen, x, y, w, h):
+    """A range or cooktop: four burners, two of them larger, sometimes a fifth in the middle. Class 'kitchen'."""
+    r = pen.rng
+    d.rectangle((x, y, x + w, y + h), outline=0, width=pen.lw)
+    big, small = min(w, h) * r.uniform(0.16, 0.21), min(w, h) * r.uniform(0.1, 0.14)
+    spots = [(x + w * a, y + h * b) for b in (0.3, 0.7) for a in (0.28, 0.72)]
+    sizes = [big, small, small, big] if r.random() < 0.5 else [big, big, small, small]
+    for (cx, cy), rr in zip(spots, sizes, strict=True):
+        d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), outline=0, width=pen.thin)
+        if r.random() < 0.3:
+            d.ellipse((cx - rr / 2, cy - rr / 2, cx + rr / 2, cy + rr / 2), outline=0, width=1)
+    if r.random() < 0.3:
+        rr = small * 0.8
+        d.ellipse((x + w / 2 - rr, y + h / 2 - rr, x + w / 2 + rr, y + h / 2 + rr), outline=0, width=pen.thin)
+    return (x, y, x + w, y + h)
+
+
+def draw_basin(d, pen, x, y, w, h, bowls=1):
+    """A sink of one or two bowls, oval or square with a second line for its rim, with the drain."""
+    r = pen.rng
+    v = r.randrange(3)
+    gap = w * 0.06 if bowls == 2 else 0
+    bw = (w - gap) / bowls
+    for i in range(bowls):
+        bx = x + i * (bw + gap)
+        if v == 0:
+            d.ellipse((bx, y, bx + bw, y + h), outline=0, width=pen.lw)
+        else:
+            d.rounded_rectangle((bx, y, bx + bw, y + h), radius=min(bw, h) * (0.3 if v == 1 else 0.08), outline=0,
+                                width=pen.lw)  # fmt: skip
+            if v == 2:
+                o = min(bw, h) * 0.14
+                d.rounded_rectangle((bx + o, y + o, bx + bw - o, y + h - o), radius=min(bw, h) * 0.06, outline=0,
+                                    width=pen.thin)  # fmt: skip
+        rr = max(1.5, min(bw, h) * 0.06)
+        cx, cy = bx + bw / 2, y + h * 0.55
+        d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), outline=0, width=1)
+    return (x, y, x + w, y + h)
+
+
+def draw_seat(d, pen, cx, cy, s, away, style):
+    """A chair or stool of size s at (cx, cy), its back on the side `away` points to (radians, 0 = right)."""
+    h = s / 2
+    if style == "round":
+        d.ellipse((cx - h, cy - h, cx + h, cy + h), outline=0, width=pen.lw)
+        return
+    t = away + math.pi / 2  # the shapes below have their back up (-y)
+
+    def turned(pts):
+        c, sn = math.cos(t), math.sin(t)
+        return [(cx + px * c - py * sn, cy + px * sn + py * c) for px, py in pts]
+
+    if style == "rounded":
+        k = s * 0.18
+        pts = [(-h + k, -h), (h - k, -h), (h, -h + k), (h, h - k), (h - k, h), (-h + k, h), (-h, h - k), (-h, -h + k)]
+        d.polygon(turned(pts), outline=0, width=pen.lw)
+    elif style == "back":
+        d.polygon(turned([(-h, -h * 0.55), (h, -h * 0.55), (h, h), (-h, h)]), outline=0, width=pen.lw)
+        d.polygon(turned([(-h * 1.05, -h), (h * 1.05, -h), (h * 1.05, -h * 0.6), (-h * 1.05, -h * 0.6)]), outline=0,
+                  width=pen.thin)  # fmt: skip
+    else:
+        d.polygon(turned([(-h, -h), (h, -h), (h, h), (-h, h)]), outline=0, width=pen.lw)
+
+
+def _table_shape(d, shape, box, **kw):
+    if shape == "round":
+        d.ellipse(box, **kw)
+    elif shape == "oval":
+        d.rounded_rectangle(box, radius=(box[3] - box[1]) / 2, **kw)
+    else:
+        d.rectangle(box, **kw)
+
+
+def _seats_around(pen, img, table_mask, seats, s, style) -> list:
+    """Draw the seats on img, hidden where they go under the table; their boxes are the part one sees."""
+    boxes = []
+    for cx, cy, away in seats:
+        layer = Image.new("L", img.size, 255)
+        draw_seat(_Draw(layer), pen, cx, cy, s, away, style)
+        if table_mask is not None:
+            layer = ImageChops.lighter(layer, table_mask)
+        bb = ImageChops.invert(layer).getbbox()
+        if bb and bb[2] - bb[0] >= 3 and bb[3] - bb[1] >= 3:
+            img.paste(ImageChops.darker(img, layer))
+            boxes.append(("chair", bb))
+    return boxes
+
+
+def make_diningset(pen) -> Piece:
+    """A dining table with its chairs, standing free: square-ended, long and round-ended, or round, with 4 to 10
+    chairs drawn one way, sometimes pushed in under the table."""
+    r = pen.rng
+    style = r.choice(["plain", "plain", "rounded", "back", "round"])
+    shape = r.choice(["rect", "rect", "oval", "round"])
+    s = pen.m(r.uniform(0.38, 0.5))
+    tuck = r.uniform(-0.15, 0.35) * s  # how far the chairs go under the table; less than 0 is a gap
+    if shape == "round":
+        tw = th = pen.m(r.uniform(0.9, 1.3))
+    else:
+        per_side = r.choice([1, 2, 2, 3, 3, 4])
+        tw = max(pen.m(0.6) * per_side + pen.m(r.uniform(0.1, 0.4)), pen.m(0.8))
+        th = pen.m(r.uniform(0.8, 1.05))
+    pad = pen.lw * 2 + 2
+    img = Image.new("L", (math.ceil(tw + 2 * s + 2 * pad), math.ceil(th + 2 * s + 2 * pad)), 255)
+    tx, ty = pad + s, pad + s
+    seats = []
+    if shape == "round":
+        n, a0, radius = r.choice([4, 4, 5, 6]), r.uniform(0, 2 * math.pi), tw / 2 + s / 2 - tuck
+        for k in range(n):
+            a = a0 + 2 * math.pi * k / n
+            seats.append((tx + tw / 2 + radius * math.cos(a), ty + th / 2 + radius * math.sin(a), a))
+    else:
+        for k in range(per_side):
+            cx = tx + tw * (k + 0.5) / per_side
+            seats += [(cx, ty - s / 2 + tuck, -math.pi / 2), (cx, ty + th + s / 2 - tuck, math.pi / 2)]
+        if r.random() < 0.6:  # one at each end
+            seats += [(tx - s / 2 + tuck, ty + th / 2, math.pi), (tx + tw + s / 2 - tuck, ty + th / 2, 0.0)]
+    table = (tx, ty, tx + tw, ty + th)
+    mask = Image.new("L", img.size, 0)
+    _table_shape(_Draw(mask), shape, table, fill=255)
+    boxes = _seats_around(pen, img, mask, seats, s, style)
+    d = _Draw(img)
+    _table_shape(d, shape, table, outline=0, width=pen.lw)
+    if r.random() < 0.25:  # an inner line
+        o = min(tw, th) * 0.08
+        _table_shape(d, shape, (tx + o, ty + o, tx + tw - o, ty + th - o), outline=0, width=pen.thin)
+    return Piece(img, [*boxes, ("table", table)])
+
+
+def make_island(pen) -> Piece:
+    """A kitchen island, standing free, with bar stools along one side and now and then a sink. The island itself
+    has no class; the stools are chairs."""
+    r = pen.rng
+    w, h = pen.m(r.uniform(1.2, 2.6)), pen.m(r.uniform(0.6, 1.0))
+    s = pen.m(r.uniform(0.33, 0.45))
+    gap = pen.m(r.uniform(0.0, 0.12))
+    pad = pen.lw * 2 + 2
+    img = Image.new("L", (math.ceil(w + 2 * pad), math.ceil(h + gap + s + 2 * pad)), 255)
+    n = max(2, min(5, int(w / pen.m(0.55))))
+    seats = [(pad + w * (k + 0.5) / n, pad + h + gap + s / 2, math.pi / 2) for k in range(n)]
+    boxes = _seats_around(pen, img, None, seats, s, r.choice(["plain", "rounded", "round"]))
+    d = _Draw(img)
+    d.rectangle((pad, pad, pad + w, pad + h), outline=0, width=pen.lw)
+    if r.random() < 0.4:
+        bw, bh = pen.m(r.uniform(0.45, 0.8)), h * 0.5
+        bx = pad + (w - bw) * r.uniform(0.2, 0.8)
+        boxes.append(("sink", draw_basin(d, pen, bx, pad + h * 0.2, bw, bh, 2 if bw > pen.m(0.65) else 1)))
+    return Piece(img, boxes)
+
+
+def make_vanity(pen) -> Piece:
+    """A bathroom counter against the wall with one or two basins. Only the basins are labeled (sink)."""
+    r = pen.rng
+    w, h = pen.m(r.uniform(0.6, 1.8)), pen.m(r.uniform(0.45, 0.6))
+    pad = pen.lw * 2
+    img, d = _canvas(w, h, pad)
+    d.rectangle((pad, pad, pad + w, pad + h), outline=0, width=pen.lw)
+    n = 2 if w > pen.m(1.3) and r.random() < 0.6 else 1
+    bw, bh = min(w / n * 0.8, pen.m(r.uniform(0.4, 0.55))), h * r.uniform(0.55, 0.7)
+    boxes = []
+    for i in range(n):
+        cx = pad + w * (i + 0.5) / n
+        by = pad + (h - bh) * r.uniform(0.35, 0.65)
+        boxes.append(("sink", draw_basin(d, pen, cx - bw / 2, by, bw, bh)))
+    return _crop(img, boxes, pad)
+
+
 DRAW = {"desk": draw_desk, "dresser": draw_dresser, "nightstand": draw_nightstand, "bookshelf": draw_bookshelf,
-        "fridge": draw_fridge, "bed": draw_bed, "closet": draw_closet, "table": draw_table}  # fmt: skip
+        "fridge": draw_fridge, "bed": draw_bed, "closet": draw_closet, "table": draw_table, "toilet": draw_toilet,
+        "shower": draw_shower, "bathtub": draw_bathtub}  # fmt: skip
 SIZES = {  # (width along the wall, depth) ranges in metres
     "desk": ((1.0, 1.8), (0.5, 0.8)), "dresser": ((0.8, 1.6), (0.4, 0.6)), "nightstand": ((0.35, 0.6), (0.35, 0.5)),
     "bookshelf": ((0.6, 2.4), (0.25, 0.4)), "fridge": ((0.6, 0.9), (0.6, 0.75)), "closet": ((0.9, 2.4), (0.55, 0.65)),
-    "table": ((0.8, 1.8), (0.7, 1.0)),
+    "table": ((0.8, 1.8), (0.7, 1.0)), "toilet": ((0.38, 0.5), (0.62, 0.76)), "shower": ((0.8, 1.6), (0.8, 1.0)),
+    "bathtub": ((1.5, 1.8), (0.7, 0.8)),
 }  # fmt: skip
 
 
@@ -377,6 +629,14 @@ def make_piece(kind: str, pen: Pen, symbols: Symbols, svg_share: float) -> Piece
                 else:
                     boxes.append(("nightstand", draw_nightstand(d, pen, nx, pad, nw, nh)))
         return Piece(img, boxes)
+    if kind == "diningset":
+        return make_diningset(pen)
+    if kind == "island":
+        return make_island(pen)
+    if kind == "vanity":
+        return make_vanity(pen)
+    if kind == "wet":
+        kind = r.choice(["shower", "shower", "bathtub"])
     if kind == "deskgroup":
         if r.random() < svg_share and (p := symbols.piece("desk", pen)):
             return p
@@ -395,7 +655,7 @@ def make_piece(kind: str, pen: Pen, symbols: Symbols, svg_share: float) -> Piece
     (w0, w1), (h0, h1) = SIZES[kind]
     w, h = pen.m(r.uniform(w0, w1)), pen.m(r.uniform(h0, h1))
     pad = pen.lw * 2
-    extra = w if kind == "fridge" else 0  # room for a door swing
+    extra = w if kind == "fridge" else h * 0.6 if kind == "closet" and pen.house else 0  # a door swing, folding doors
     img, d = _canvas(w, h + extra, pad)
     pen.wrote_text = False
     box = DRAW[kind](d, pen, pad, pad, w, h)
@@ -441,6 +701,7 @@ class Room:
     x1: float
     y1: float
     kind: str = "bedroom"
+    centre: tuple[float, float] | None = None  # the middle of a free-standing table, for the room's name
 
 
 def split_rooms(rng: random.Random, rect, min_side: float, depth=0) -> list[tuple[float, float, float, float]]:
@@ -466,7 +727,30 @@ ROOM_FURNITURE = {
     "living": ["bookshelf", "bookshelf", "dresser", "deskgroup", "table"],
 }
 ROOM_NAMES = {"bedroom": ["BEDROOM", "BED", "MASTER BED", "DORMITORIO", "BR"], "office": ["OFFICE", "STUDY", "ESTUDIO"],
-              "kitchen": ["KITCHEN", "COCINA", "KIT."], "living": ["LIVING", "LIVING ROOM", "FAMILY", "SALA"]}  # fmt: skip
+              "kitchen": ["KITCHEN", "COCINA", "KIT."], "living": ["LIVING", "LIVING ROOM", "FAMILY", "SALA"],
+              "bath": ["BATH", "BATH 2", "P. BATH", "MASTER BATH", "WC", "BAÑO"],
+              "dining": ["DINING", "DINING ROOM", "DINE", "COMEDOR"]}  # fmt: skip
+# --whole-house: what each kind of room gets (the first one always), and how often each kind comes.
+HOUSE_FURNITURE = {
+    "bedroom": ["bedgroup", "closet", "dresser", "deskgroup", "bookshelf", "nightstand"],
+    "office": ["deskgroup", "bookshelf", "bookshelf", "dresser"],
+    "kitchen": ["counter", "island", "fridge"],
+    "living": ["bookshelf", "dresser", "table", "deskgroup"],
+    "bath": ["toilet", "vanity", "wet"],
+    "dining": ["diningset", "dresser", "bookshelf"],
+}
+HOUSE_ROOMS = [  # (up to this many m², how often each kind of room comes)
+    (7, {"bath": 5, "office": 1}),
+    (16, {"bedroom": 3, "bath": 2, "kitchen": 2, "office": 1, "dining": 1}),
+    (math.inf, {"living": 3, "dining": 3, "kitchen": 2, "bedroom": 2}),
+]
+FREE_STANDING = {"diningset", "island"}
+
+
+def feet(metres: float) -> str:
+    """A length as American plans write it in a room: 11-6 is 11 ft 6 in, to the half foot."""
+    ft = round(metres / 0.3048 * 2) / 2
+    return f"{int(ft)}-6" if ft % 1 else f"{int(ft)}"
 
 
 class Page:
@@ -490,18 +774,25 @@ class Page:
         return not any(_overlaps(region, t, margin) for t in self.taken)
 
 
-def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symbols, svg_share: float) -> Page:
+def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symbols, svg_share: float,
+              whole_house: bool = False) -> Page:  # fmt: skip
     page = Page(Image.new("L", size, 255))
     d = page.draw
     margin = pen.m(1.2)
     bx0, by0 = margin + rng.uniform(0, pen.m(1)), margin + rng.uniform(0, pen.m(1))
     bx1, by1 = size[0] - margin - rng.uniform(0, pen.m(1)), size[1] - margin - rng.uniform(0, pen.m(1))
-    rects = split_rooms(rng, (bx0, by0, bx1, by1), pen.m(rng.uniform(2.6, 3.6)))
+    min_side = pen.m(rng.uniform(2.2, 3.4) if whole_house else rng.uniform(2.6, 3.6))
+    rects = split_rooms(rng, (bx0, by0, bx1, by1), min_side)
     wall = max(2, pen.m(rng.uniform(0.1, 0.25)))
     filled = rng.random() < 0.5
     rooms = []
     for x0, y0, x1, y1 in rects:
-        kind = rng.choices(list(ROOM_FURNITURE), weights=[4, 2, 2, 2])[0]
+        if whole_house:
+            area = (x1 - x0) * (y1 - y0) / pen.ppm**2
+            kinds = next(k for most, k in HOUSE_ROOMS if area <= most)
+            kind = rng.choices(list(kinds), weights=list(kinds.values()))[0]
+        else:
+            kind = rng.choices(list(ROOM_FURNITURE), weights=[4, 2, 2, 2])[0]
         rooms.append(Room(x0, y0, x1, y1, kind))
     # Walls: every room outline, filled or as two lines.
     for rm in rooms:
@@ -544,14 +835,36 @@ def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symb
             page.taken.append((min(wx, wx + sx * dw) - 2, dy - 2, max(wx, wx + sx * dw) + 2, dy + dw + 2))
     # Furniture against the walls.
     for rm in rooms:
-        wanted = list(ROOM_FURNITURE[rm.kind])
-        rng.shuffle(wanted)
-        if rm.kind == "bedroom":
-            wanted.remove("bedgroup")
-            wanted.insert(0, "bedgroup")
+        if whole_house:
+            first, *wanted = HOUSE_FURNITURE[rm.kind]
+            rng.shuffle(wanted)
+            wanted.insert(0, first)
+        else:
+            wanted = list(ROOM_FURNITURE[rm.kind])
+            rng.shuffle(wanted)
+            if rm.kind == "bedroom":
+                wanted.remove("bedgroup")
+                wanted.insert(0, "bedgroup")
         for kind in wanted[: rng.randint(2, len(wanted))]:
             if kind == "counter":
                 place_counter(rng, page, rm, pen, symbols, svg_share)
+                continue
+            if kind in FREE_STANDING:
+                side = rng.choice(["top", "bottom", "left", "right"])
+                piece = orient(make_piece(kind, pen, symbols, svg_share), side, False)
+                pw, ph = piece.image.size
+                m = pen.m(0.2)
+                for _ in range(20):
+                    if pw + 2 * m > rm.x1 - rm.x0 or ph + 2 * m > rm.y1 - rm.y0:
+                        break
+                    x, y = rng.uniform(rm.x0 + m, rm.x1 - pw - m), rng.uniform(rm.y0 + m, rm.y1 - ph - m)
+                    if page.free((x, y, x + pw, y + ph), pen.m(0.1)):
+                        page.place(piece, x, y)
+                        tables = [b for c, b in piece.boxes if c == "table"]
+                        if tables:
+                            b = tables[0]
+                            rm.centre = (x + (b[0] + b[2]) / 2, y + (b[1] + b[3]) / 2)
+                        break
                 continue
             for _ in range(12):
                 side = rng.choice(["top", "bottom", "left", "right"])
@@ -570,6 +883,9 @@ def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symb
                 if page.free(region, pen.m(0.05)):
                     page.place(piece, x, y)
                     break
+        if whole_house and rng.random() < 0.85:
+            write_room_name(rng, page, rm, pen)
+            continue
         # Room name in the free middle.
         if rng.random() < 0.8:
             text = rng.choice(ROOM_NAMES[rm.kind])
@@ -585,6 +901,24 @@ def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symb
     return page
 
 
+def write_room_name(rng, page: Page, rm: Room, pen: Pen) -> None:
+    """The room's name and size in its middle, in bold, as presentation plans write them: across whatever stands
+    there, such as the bed or the dining table."""
+    d = page.draw
+    name = rng.choice(ROOM_NAMES[rm.kind])
+    w, h = (rm.x1 - rm.x0) / pen.ppm, (rm.y1 - rm.y0) / pen.ppm
+    size = rng.choice([f"{feet(w)} x {feet(h)}", f"{feet(h)} x {feet(w)}", f"{w:.1f} x {h:.1f}"])
+    font = _font(pen.m(rng.uniform(0.22, 0.4)))
+    bold = max(0, round(font.size / rng.choice([10, 14, 100])))
+    cx, cy = rm.centre if rm.centre and rng.random() < 0.7 else ((rm.x0 + rm.x1) / 2, (rm.y0 + rm.y1) / 2)
+    lines = [name, size] if rng.random() < 0.7 else [name]
+    gap = font.size * 1.15
+    y = cy - gap * (len(lines) - 1) / 2
+    for text in lines:
+        d.text((cx, y), text, fill=0, font=font, anchor="mm", stroke_width=bold, stroke_fill=0)
+        y += gap
+
+
 def place_counter(rng, page: Page, rm: Room, pen: Pen, symbols: Symbols, svg_share: float) -> None:
     """A kitchen counter run along one wall (not labeled: Walkitecture's 'kitchen' class is the stove), with a fridge
     at one end when it fits."""
@@ -598,7 +932,7 @@ def place_counter(rng, page: Page, rm: Room, pen: Pen, symbols: Symbols, svg_sha
         return
     img, d = _canvas(run, max(depth, fridge.image.height), 0)
     d.rectangle((0, 0, counter_len, depth), outline=0, width=pen.lw)
-    if rng.random() < 0.6:  # a sink bowl would be a labeled sink; keep the counter plain, maybe with joints
+    if not pen.house and rng.random() < 0.6:  # a sink bowl would be a labeled sink: keep it plain, maybe with joints
         for i in range(1, max(2, round(counter_len / pen.m(0.6)))):
             jx = counter_len * i / max(2, round(counter_len / pen.m(0.6)))
             d.line((jx, depth * 0.85, jx, depth), fill=0, width=1)
@@ -609,6 +943,20 @@ def place_counter(rng, page: Page, rm: Room, pen: Pen, symbols: Symbols, svg_sha
     img.paste(ImageChops.darker(img.crop((round(fx), 0, round(fx) + fridge.image.width, fridge.image.height)), fridge.image),
               (round(fx), 0))  # fmt: skip
     boxes = [(c, (b[0] + round(fx), b[1], b[2] + round(fx), b[3])) for c, b in fridge.boxes]
+    if pen.house:  # a stove and a sink in the counter (classes kitchen and sink)
+        c0 = fridge.image.width if fx == 0 else 0
+        sw, kw = pen.m(rng.uniform(0.6, 0.9)), pen.m(rng.uniform(0.5, 0.95))
+        room = counter_len - sw - kw - pen.m(0.2)
+        if room > 0:
+            a = c0 + pen.m(0.05) + rng.uniform(0, room / 2)
+            b = a + sw + pen.m(0.1) + rng.uniform(0, room / 2)
+            (sx, kx) = (a, b) if rng.random() < 0.5 else (b - sw + kw, a)  # either order
+            if rng.random() < 0.5:  # a range, as deep as the counter
+                boxes.append(("kitchen", draw_stove(d, pen, sx, 0, sw, depth)))
+            else:  # a cooktop
+                boxes.append(("kitchen", draw_stove(d, pen, sx, depth * 0.1, sw, depth * 0.8)))
+            bowls = 2 if kw > pen.m(0.7) and rng.random() < 0.7 else 1
+            boxes.append(("sink", draw_basin(d, pen, kx, depth * 0.15, kw, depth * 0.65, bowls)))
     piece = orient(Piece(img, boxes), side, False)
     pw, ph = piece.image.size
     if side in ("top", "bottom"):
@@ -692,11 +1040,12 @@ def read_yolo(label: Path, w: int, h: int):
 
 
 def make_one(i: int, out: str, seed: int, symbols_dir: str | None, svg_share: float, backgrounds: list[str],
-             bg_share: float, size: int) -> Counter:  # fmt: skip
+             bg_share: float, size: int, whole_house: bool = False) -> Counter:  # fmt: skip
     rng = random.Random(seed * 1_000_003 + i)
     symbols = Symbols(Path(symbols_dir) if symbols_dir else None)
-    pen = Pen(rng, rng.uniform(20, 70))
-    if backgrounds and rng.random() < bg_share:
+    pen = Pen(rng, rng.uniform(35, 100) if whole_house else rng.uniform(20, 70))  # pictures of houses are drawn larger
+    pen.house = whole_house
+    if backgrounds and rng.random() < bg_share and not whole_house:
         bg = Path(rng.choice(backgrounds))
         img = Image.open(bg).convert("L")
         labels = read_yolo(bg.parent.parent.parent / "labels" / bg.parent.name / f"{bg.stem}.txt", *img.size)
@@ -706,7 +1055,7 @@ def make_one(i: int, out: str, seed: int, symbols_dir: str | None, svg_share: fl
     else:
         w = size
         h = int(size * rng.choice([1.0, 0.75, 0.6, 1.25]))
-        page = draw_plan(rng, (w, h), pen, symbols, svg_share)
+        page = draw_plan(rng, (w, h), pen, symbols, svg_share, whole_house)
         name = f"synth_{i:06d}"
     img = scan_look(rng, page.img)
     split = "val" if rng.random() < 0.1 else "train"
@@ -723,7 +1072,7 @@ def make_one(i: int, out: str, seed: int, symbols_dir: str | None, svg_share: fl
         )
         lines.append(f"{CLASSES.index(cls)} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}")
         counts[cls] += 1
-    if not any(c in NEW for c in counts):
+    if not counts or not (whole_house or any(c in NEW for c in counts)):
         return Counter()
     outp = Path(out)
     img.save(outp / "images" / split / f"{name}.png", optimize=True)
@@ -751,6 +1100,8 @@ def main() -> None:
     p.add_argument("--svg-share", type=float, default=0.3)
     p.add_argument("--backgrounds", type=Path, help="a YOLO dataset whose train images get furniture pasted in")
     p.add_argument("--bg-share", type=float, default=0.4)
+    p.add_argument("--whole-house", action="store_true", help="bathrooms, kitchens and dining tables too, drawn the "
+                   "way American presentation plans draw them")  # fmt: skip
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     args = p.parse_args()
     for split in ("train", "val", "test"):
@@ -766,7 +1117,7 @@ def main() -> None:
     total, made = Counter(), 0
     with ProcessPoolExecutor(args.jobs) as pool:
         jobs = [pool.submit(make_one, i, str(args.out), args.seed, str(args.symbols) if args.symbols else None,
-                            args.svg_share, backgrounds, args.bg_share, args.size)
+                            args.svg_share, backgrounds, args.bg_share, args.size, args.whole_house)
                 for i in range(args.start, args.start + args.count)]  # fmt: skip
         for n, job in enumerate(jobs, 1):
             counts = job.result()

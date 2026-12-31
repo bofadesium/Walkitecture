@@ -49,14 +49,7 @@ def test_text_is_never_mirrored():
     assert np.asarray(sf.orient(piece, "top", True).image)[1, 1] == 0
 
 
-def test_generated_plans_label_what_they_draw(tmp_path):
-    out = _dirs(tmp_path)
-    total = Counter()
-    for i in range(12):
-        total += sf.make_one(i, str(out), 7, None, 0.0, [], 0.0, 640)
-    assert set(sf.NEW) <= set(total)  # all five new classes show up
-    assert not set(total) - {"bed", "chair", "desk", "table", "closet", "fridge", "dresser", "nightstand", "bookshelf"}
-    assert not list((out / "images" / "test").iterdir())  # the test split stays real
+def _boxes_fit_their_drawings(out: Path) -> None:
     for image, lines in _labels(out):
         img = np.asarray(Image.open(image).convert("L"))
         h, w = img.shape
@@ -69,6 +62,45 @@ def test_generated_plans_label_what_they_draw(tmp_path):
             ix0, iy0, ix1, iy1 = _ink_bbox(Image.fromarray(img[cy0 : round(y1) + 2, cx0 : round(x1) + 2]))
             assert (ix0 + cx0, iy0 + cy0, ix1 + cx0, iy1 + cy0) == pytest.approx((x0, y0, x1, y1), abs=3), (
                 image.name, sf.CLASSES[int(cls)])  # fmt: skip
+
+
+def test_generated_plans_label_what_they_draw(tmp_path):
+    out = _dirs(tmp_path)
+    total = Counter()
+    for i in range(12):
+        total += sf.make_one(i, str(out), 7, None, 0.0, [], 0.0, 640)
+    assert set(sf.NEW) <= set(total)  # all five new classes show up
+    assert not set(total) - {"bed", "chair", "desk", "table", "closet", "fridge", "dresser", "nightstand", "bookshelf"}
+    assert not list((out / "images" / "test").iterdir())  # the test split stays real
+    _boxes_fit_their_drawings(out)
+
+
+def test_whole_houses_label_their_bathrooms_kitchens_and_dining_tables(tmp_path):
+    out = _dirs(tmp_path)
+    total = Counter()
+    for i in range(10):
+        total += sf.make_one(i, str(out), 5, None, 0.0, [], 0.0, 800, whole_house=True)
+    assert {"toilet", "sink", "shower", "kitchen", "chair", "table", "bed"} <= set(total), total
+    assert not list((out / "images" / "test").iterdir())
+    _boxes_fit_their_drawings(out)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_dining_table_has_its_chairs_and_those_under_it_are_labeled_by_what_shows(seed):
+    pen = sf.Pen(random.Random(seed), 60)
+    pen.house = True
+    piece = sf.make_diningset(pen)
+    kinds = Counter(c for c, _ in piece.boxes)
+    assert kinds["table"] == 1 and 2 <= kinds["chair"] <= 10
+    ink = np.asarray(piece.image) < 128
+    for cls, (x0, y0, x1, y1) in piece.boxes:
+        inside = ink[round(y0) : round(y1) + 1, round(x0) : round(x1) + 1]
+        assert inside[:2].any() and inside[-2:].any() and inside[:, :2].any() and inside[:, -2:].any(), cls
+
+
+def test_sizes_in_feet_as_american_plans_write_them():
+    assert sf.feet(3.5) == "11-6"  # 11.48 ft
+    assert sf.feet(3.05) == "10"
 
 
 def test_same_seed_same_plan(tmp_path):

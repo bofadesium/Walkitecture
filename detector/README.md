@@ -90,6 +90,22 @@ python detector/shade_aug.py /path/to/dataset /path/to/shaded --share 0.2 --matc
 python detector/shade_aug.py /path/to/dataset /path/to/shaded-test --share 1 --match 'fpc_*' --splits test --seed 2
 ```
 
+### Whole houses, drawn the American way
+
+`synth_furniture.py --whole-house` draws houses instead of apartments, the way American presentation plans draw
+them: bathrooms (toilets, vanities with one or two basins, showers as a box with an X from corner to corner,
+bathtubs), kitchens with a stove and a sink in the counter and an island with bar stools, dining tables with 4 to 10
+chairs drawn as plain boxes, closets with a dashed rod and folding doors, and each room's name and size in feet
+written across whatever stands in its middle, such as the bed or the dining table. Every piece is labeled except
+counters and islands, which have no class. v3 finds few of these: on 40 such houses, 9% of the sinks, 5% of the
+showers, 18% of the stoves, 65% of the toilets and 63% of the tables (shaded: 7%, 0%, 12%, 54% and 67%). Round 4
+adds them, line-drawn and shaded:
+
+```bash
+python detector/synth_furniture.py /path/to/houses --count 2500 --whole-house --seed 4
+python detector/shade_aug.py /path/to/houses /path/to/houses-shaded --share 0.8 --seed 4
+```
+
 ### Mixing datasets
 
 `mix_dataset.py` lists the images of several dataset folders for one training run, a share of each, without
@@ -99,6 +115,9 @@ drawings, about one generated plan per real one, and the shaded copies:
 
 ```bash
 python detector/mix_dataset.py /path/to/round3 '/path/to/dataset:1:fpc_*' '/path/to/dataset:0.5:synth*' /path/to/shaded
+# round 4: the same, and the houses
+python detector/mix_dataset.py /path/to/round4 '/path/to/dataset:1:fpc_*' '/path/to/dataset:0.5:synth*' /path/to/shaded \
+  /path/to/houses /path/to/houses-shaded
 ```
 
 ## 2. Train on the Jetson Orin Nano

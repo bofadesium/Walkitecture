@@ -2,6 +2,21 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Generated houses with bathrooms, kitchens and dining tables, to train the detector on
+
+- **`synth_furniture.py --whole-house` draws houses the way American presentation plans do,** which is where v3 misses
+  most: bathrooms with toilets, vanities, and showers drawn as a box with an X, kitchens with a stove and a sink in the
+  counter and an island with bar stools, dining tables with their chairs as plain boxes, closets with a dashed rod and
+  folding doors, and room names with their size in feet written across the bed or the table. All of it is labeled
+  but counters and islands, which have no class.
+- **v3 hardly knows these.** On 40 such houses it finds 9% of the sinks, 5% of the showers, 18% of the stoves, 65% of
+  the toilets and 63% of the tables. The training loop on the Jetson gets them next, line-drawn and shaded.
+- Without `--whole-house` it draws exactly what it drew before. Nothing changes in the app.
+- How it works: `make_diningset`, `make_island`, `make_vanity`, `draw_shower`, `draw_stove` and `write_room_name` in
+  `synth_furniture.py`; the commands are in `detector/README.md`.
+- Tested: 62 detector tests, 22 of them new: the boxes of 10 houses fit what they label, and chairs pushed under a
+  table are labeled by the part one sees. Without `--whole-house`, 30 plans came out byte for byte as before.
+
 ## 2026-12-31 — Furniture in plans drawn to sell a house is found
 
 - **Uploads of such plans get three times as much furniture.** These plans draw furniture as grey shapes on a wood or

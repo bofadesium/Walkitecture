@@ -34,7 +34,12 @@ class ParseOptions(CamelModel):
     min_wall_thickness: float = Field(
         default=0.05, gt=0, le=1.0, description="Double-line mode: smallest face gap (m)."
     )
-    max_wall_thickness: float = Field(default=0.5, gt=0, le=1.5, description="Double-line mode: largest face gap (m).")
+    max_wall_thickness: float | None = Field(
+        default=None,
+        gt=0,
+        le=1.5,
+        description="Double-line mode: largest face gap (m). Default: 0.5, and 1.0 where nothing is between the faces.",
+    )
     ceiling_height: float | None = Field(default=None, ge=2.1, le=6.0, description="Wall height (default 10 ft).")
     place_furniture: bool = Field(default=True, description="Match furniture blocks to the GLB library.")
     window_height: float | None = Field(default=None, gt=0)

@@ -16,6 +16,8 @@ export interface RoomSize {
   written: string | null;
   /** Where the name belongs (scene x, z): a spot in the room. */
   label: Point;
+  /** Where the room ends in the drawing, also where there is no wall (scene x, z). Null: the drawing doesn't say. */
+  outline: Point[] | null;
   /** Longest and shortest side (m), or null when walls don't enclose the room. */
   length: number | null;
   width: number | null;
@@ -154,8 +156,8 @@ export function measureRooms(scene: SceneResponse): RoomSize[] {
     const start = grid.floorNear(room.label, outline);
     return { room, outline, start, cells: start === null ? null : outline ? grid.fill(start, outline) : grid.space(start) };
   });
-  const sizes = rooms.map(({ room }): RoomSize => ({
-    ...room, height, heightAssumed, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: room.label, space: null,
+  const sizes = rooms.map(({ room, outline }): RoomSize => ({
+    ...room, outline: outline ?? null, height, heightAssumed, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: room.label, space: null,
   }));
 
   // Names with no wall between them share one space, which is measured once.

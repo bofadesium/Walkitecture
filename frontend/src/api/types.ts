@@ -1258,10 +1258,9 @@ export interface components {
             minWallThickness: number;
             /**
              * Maxwallthickness
-             * @description Double-line mode: largest face gap (m).
-             * @default 0.5
+             * @description Double-line mode: largest face gap (m). Default: 0.5, and 1.0 where nothing is between the faces.
              */
-            maxWallThickness: number;
+            maxWallThickness?: number | null;
             /**
              * Ceilingheight
              * @description Wall height (default 10 ft).

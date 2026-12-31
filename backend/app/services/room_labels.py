@@ -21,13 +21,18 @@ LONGEST_NAME = 6  # words: more is a note ("PROVIDE A 2 HOUR WALL AROUND THE GAR
 MOST_LINES = 3  # of a name: more texts under each other are a list
 MOST_SPACING = 2.2  # from one line of a name to the next, compared with the height of the text
 LETTER = 0.8  # how wide a letter is in most CAD fonts, compared with the height of the text
-# Written below a room's name: its area, its size, the height of its ceiling.
 NOT_A_NAME = re.compile(
-    r"^\s*(sup\.?|s\.?u\.?|area|superficie)\b|^([\W\d_]|c?m|ft|in|x)*$|"
-    r"(?<![a-z])(sq\.?\s*(ft|feet|m)|square\s+(feet|meters)|s\.\s*f)\b|\bclg\b|\bceiling\b",
+    # Written below a room's name: its area, its size, the height of its ceiling.
+    r"^\s*(sup\.?|s\.?u\.?|area|superficie|per[íi]met\w*)\b|^([\W\d_]|c?m|ft|in|x)*$|"
+    r"(?<![a-z])(sq\.?\s*(ft|feet|m)|square\s+(feet|meters)|s\.\s*f)\b|\bclg\b|\bceiling\b|"
+    # Written on stairs, ramps and holes in the floor.
+    r"^\W*(ramp\W+)?(up|dn|down)\b|^\W*(open(ing)?\W+)?(to\W+)?(above|below)\W*$|^\W*open\W*$|"
+    # The title of the plan.
+    r"\bfloor\W*(plans?\W*)?$|\brevis(ed|ions?)\b|\b(drawn|checked)\W+by\b|^\W*(scale|date|sheet)\W*(\d|no\b|$)",
     re.IGNORECASE,
 )
 ONE_DIGIT = re.compile(r"\W*[1-9]\W*")  # "BEDROOM" and below it "2": a part of the name, unlike a room's number ("101")
+ROOM_NUMBER = re.compile(r"[A-Z]{0,3}-?\d{1,4}(-?[A-Z])?", re.IGNORECASE)  # "101", "151L", "H-1009"
 # Where a name goes on in the next line: "CUARTO DE", "LIVING &", "/ DINING"
 LINKS = r"de|del|la|da|di|do|dos|du|des|of|and|with|y|e|et|a|[àá]|para|per|pour|f[üu]r|und|con|com|en"
 GOES_ON = (
@@ -39,6 +44,7 @@ NAME_ATTRIBUTES = tuple(
     re.compile(p, re.IGNORECASE)
     for p in (r"name|nombre|nome?\b", r"room|space|estancia|local|stanza|ambiente|pi[èe]ce|raum")
 )
+NUMBER_ATTRIBUTE = re.compile(r"num|no\b|nr\b|#|^room$|^rm$", re.IGNORECASE)
 ROOM_TAG = re.compile(r"room|(?<![a-z])rm|space|(?<![a-z])area|estancia", re.IGNORECASE)
 
 
@@ -50,6 +56,7 @@ class Label:
     about_a_room: bool  # it is on a layer for rooms, or in a room's tag
     middle: Point2  # about: how wide the letters are depends on the font
     start: Point2  # where the text was put in, which is mostly its lower left end
+    only_a_number: bool = False  # "Room 101", for a room that has no other name
 
 
 def names_a_room(name: str) -> bool:
@@ -147,7 +154,8 @@ def labels(
     lines: list[_Line] = []
     for index, item in enumerate(texts):
         if isinstance(item, Label):
-            found[index] = item
+            if not item.only_a_number:
+                found[index] = item
             continue
         text, about_a_room = item
         name = name_in(text)
@@ -173,27 +181,52 @@ def labels(
     return [found[index] for index in sorted(found)]
 
 
-def room_tag(insert: DXFGraphic, on_room_layer: bool, is_tag: bool) -> Label | None:
-    """The room's name in a block, or None.
+def numbers(texts: list[Label | tuple[DXFGraphic, bool]]) -> list[Label]:
+    """The numbers of rooms among some texts, as names for those that have no other one. In the plans of offices and
+    universities, that is most of them. Only texts that are about a room for sure count: others are sizes."""
+    tags = [item for item in texts if isinstance(item, Label) and item.only_a_number]
+    return tags + [label for item in texts if not isinstance(item, Label) and item[1] and (label := _number(item[0]))]
+
+
+def _number(text: DXFGraphic) -> Label | None:
+    if number := next((line for line in _lines(text) if ROOM_NUMBER.fullmatch(line)), None):
+        frame = _frame(text)
+        return Label(f"Room {number.upper()}", True, _flat(frame.middle), _flat(frame.start), only_a_number=True)
+    return None
+
+
+def room_tag(insert: DXFGraphic, name: str, on_room_layer: bool, is_tag: bool) -> Label | None:
+    """The room's name in a block that is called `name`, or its number, or None.
 
     American plans name rooms with tags: blocks with the name in an attribute, beside the room's number, area and
     finishes, or in plain texts.
     """
-    about_a_room = on_room_layer or bool(is_tag and ROOM_TAG.search(insert.dxf.get("name", "")))
+    about_a_room = on_room_layer or bool(is_tag and ROOM_TAG.search(name))
     names: list[tuple[int, bool, Label]] = []
-    for text in insert.attribs:
-        if text.is_invisible or not (name := name_in(text)):
+    visible = [text for text in insert.attribs if not text.is_invisible]
+    for text in visible:
+        if not (written := name_in(text)):
             continue
         tag = text.dxf.get("tag", "")
         rank = next((i for i, words in enumerate(NAME_ATTRIBUTES) if words.search(tag)), len(NAME_ATTRIBUTES))
-        like_a_room = bool(ROOM_WORDS.search(name))
+        like_a_room = bool(ROOM_WORDS.search(written))
         if about_a_room or (like_a_room and rank < len(NAME_ATTRIBUTES)):
             frame = _frame(text)
-            names.append((rank, not like_a_room, Label(name, about_a_room, _flat(frame.middle), _flat(frame.start))))
-    if not any(not text.is_invisible for text in insert.attribs) and is_tag and about_a_room:
+            label = Label(written, about_a_room, _flat(frame.middle), _flat(frame.start))
+            names.append((rank, not like_a_room, label))
+    if about_a_room and is_tag and not visible:
         texts = [(e, True) for e in recursive_decompose([insert]) if e.dxftype() in TEXT_TYPES]
-        names = [(0, not ROOM_WORDS.search(label.name), label) for label in labels(texts)]
-    return min(names, key=lambda n: n[:2])[2] if names else None
+        return min(labels(texts), key=lambda label: not ROOM_WORDS.search(label.name), default=None) or _first(texts)
+    rank, unlike_a_room, label = min(names, key=lambda n: n[:2], default=(0, False, None))
+    if about_a_room and (not label or (rank == len(NAME_ATTRIBUTES) and unlike_a_room)):  # such as "CARPET"
+        by_number = [(text, True) for text in visible if NUMBER_ATTRIBUTE.search(text.dxf.get("tag", ""))]
+        label = _first(by_number) or label
+    return label
+
+
+def _first(texts: list[tuple[DXFGraphic, bool]]) -> Label | None:
+    """The first number of a room in some texts."""
+    return next(iter(numbers(texts)), None)
 
 
 def _goes_on(name: str, line: _Line) -> bool:

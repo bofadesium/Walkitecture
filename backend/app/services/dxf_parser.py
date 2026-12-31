@@ -4,28 +4,27 @@ Entities are classified by `classify.DrawingClassifier` (layer names, block name
 
 * Walls   - wall-layer lines (plus top-level layer "0" linework when the wall layers are sparse,
             which is how the example call-center drawing is organized). 'auto' wall style detects
-            double-line drawings; pairing takes the *widest* parallel gap first and absorbs any
-            lines inside that band, so multi-leaf (cavity/plastered) walls become one wall.
-* Openings - door/window blocks or linework, projected onto their host wall. Wall pieces broken at
-            an opening (and small gaps at T-junctions) are merged back into one wall.
+            double-line drawings; double_lines.py finds out which two lines are the faces of a wall.
+            Lines on these layers that are none are left out: steps, tiles, handrails, dashed lines.
+* Openings - door/window blocks or linework, projected onto their host wall, and doors that are only
+            an open leaf (half_open.py). Wall pieces broken at an opening (and small gaps at
+            T-junctions) are merged back into one wall.
 * Rooms   - closed outlines on room layers; names from text inside them (or room-like words).
 * Furniture - furniture blocks matched to the GLB library and oriented away from the nearest wall.
 
-Declared drawing units are sanity-checked against the building size (real files often lie).
+What is on hidden layers counts only where one sees nothing of its kind (visible.py), and the unit of the drawing is
+checked against its doors and the size of the building (drawing_units.py): real files often lie.
 """
 
 import math
-from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections import Counter
 from dataclasses import dataclass, field
-from itertools import pairwise
+from itertools import count, pairwise
 from typing import NamedTuple
 
 from ezdxf.disassemble import recursive_decompose, to_primitives
 from ezdxf.entities import DXFGraphic
-from ezdxf.enums import InsertUnits
 from ezdxf.math import Vec3
-from ezdxf.units import conversion_factor
 
 from app.config import Settings
 from app.schemas.building import Building, Opening, Point2, Room, Wall
@@ -40,11 +39,15 @@ from app.services.classify import (
     is_closed_shape,
     polyline_points,
 )
+from app.services.double_lines import JAMB_REACH, MAX_BRIDGE_GAP, MIN_STUB, PARALLEL_SIN, Centerline, DoubleLines
 from app.services.drawing_reader import DrawingReadError, read_dxf
+from app.services.drawing_units import SURE, unit_of
 from app.services.drawn_doors import hang_as_drawn, leave_open
+from app.services.drawn_shapes import Drawn, TooMuch, doors, swings
 from app.services.furniture_catalog import category_from_size
 from app.services.furniture_placement import FurnitureCandidate, place_furniture
 from app.services.geometry import (
+    MAX_WALL_THICKNESS,
     MIN_HEADER,
     MIN_OPENING_WIDTH,
     MIN_WALL_LENGTH,
@@ -64,34 +67,24 @@ from app.services.geometry import (
     unit,
     validate_building,
 )
+from app.services.half_open import THICK, HalfOpen, half_open, of_the_leaf
 from app.services.layers import layer_patterns
 from app.services.plain_lines import OF_OTHER_PROGRAMS, around_area
-from app.services.room_labels import Label, labels, names_a_room, room_tag
+from app.services.room_labels import Label, labels, names_a_room, numbers, room_tag
 from app.services.round_walls import Arc, RoundWall, arc_through, round_walls, split_windows, through_openings
+from app.services.visible import Dashes, block_name
 from app.services.window_walls import jambs, window_walls
 
-UNIT_FACTORS = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.3048}
-UNIT_PREFERENCE = ("m", "mm", "cm", "in", "ft")  # tried in order when the header is implausible
-PLAUSIBLE_EXTENT = (2.0, 300.0)  # meters across: a room ... a large building
 TEXT_TYPES = {"TEXT", "MTEXT"}
 SKIP_IN_POINTS = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF", "DIMENSION", "HATCH"}
 MAX_INSERT_DEPTH = 8
 MAX_COPIES = 2000  # of a block that one reference puts in rows: more are tiles, or a file made to hurt
 SNAP_TOLERANCE = 0.01  # m: endpoints closer than this are merged
-MAX_BRIDGE_GAP = 4.0  # m: largest wall gap an opening may bridge
 LAYER0_SPARSE_RATIO = 0.25  # use layer "0" lines too when wall layers hold < 25% of their length
-# Floor tiles drawn as 0.25 m line grids on the wall layer used to pair with a real wall's face (ranked
-# widest-gap-first they claimed slices of it) and block the real partition. Pairs overlapping less than
-# MIN_PAIR_OVERLAP are "short": they rank after all long pairs, and count only when they cover most of both
-# lines (a pier's two short faces), not a short line against a long face.
-MIN_PAIR_OVERLAP = 0.3
-SHORT_PAIR_SHARE = 0.6
-# Beside a door or a window, what is left of a wall is often shorter than the wall is thick. The shape of such a stub
-# doesn't tell which of its lines are the faces and which the ends, so it counts where it goes on from a longer piece.
-MIN_STUB = 0.03
+USUAL_WALL_THICKNESS = 0.5  # m: thicker walls count only where nothing is between their faces
+MANY_DASHES = 400  # along the plan's longer side: one wouldn't see so many
+NEXT_TO_NOTHING = 0.25  # of the walls on hidden layers: if one sees less than that, those count, too
 DOUBLE_LINE_SHARE = 0.4  # 'auto': double-line when >= 40% of wall-line length pairs up
-FREE_SHARE = 0.6  # of a pair of lines that another wall may have used a part of: with less, they are no wall
-PARALLEL_SIN = math.sin(math.radians(2.0))
 
 
 class ParseError(Exception):
@@ -111,21 +104,6 @@ class ParseResult:
 
 
 @dataclass
-class _Centerline:
-    """A wall as a center line from a to b with a thickness, before it becomes a Wall."""
-
-    a: Point2
-    b: Point2
-    thickness: float
-    round: bool = False  # a piece of a round wall
-
-    @property
-    def length(self) -> float:
-        """Length of the center line."""
-        return math.dist(self.a, self.b)
-
-
-@dataclass
 class _Collected:
     """Entities sorted by what the layer and block classifier thinks they are, gathered by `_collect`."""
 
@@ -140,6 +118,7 @@ class _Collected:
     texts: list[Label | tuple[DXFGraphic, bool]] = field(default_factory=list)  # (entity, surely about a room)
     layer_counts: Counter = field(default_factory=Counter)
     unreadable: Counter = field(default_factory=Counter)  # kinds of objects
+    hidden: "_Collected | None" = None  # the same for what one can't see. None: that isn't kept apart
 
 
 # --- Public entry point ----------------------------------------------------------------
@@ -159,23 +138,31 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     warnings: list[str] = []
     patterns = layer_patterns(settings, options)
     classifier = DrawingClassifier(doc, patterns)
-    collected = _Collected()
+    collected = _Collected(hidden=_Collected())
     _collect(doc.modelspace(), classifier, collected, warnings)
-    warnings += _left_out(collected)
+    warnings += _left_out(collected) + _with_hidden(collected)
+    classifier.hidden.take_out()
 
-    wall_entities = _wall_candidates(collected, warnings)
+    wall_entities, guessed = _wall_candidates(collected, classifier, warnings)
+    with_dashes = _with_dashes(wall_entities, collected.lintels, Dashes(doc))
     raw_segments: list[tuple[Point2, Point2]] = []
     raw_curves: list[tuple[str, list[Point2]]] = []
     raw_widths: dict[tuple[Point2, Point2], float] = {}
-    for entity in wall_entities:
+    raw_dashed: set[tuple[Point2, Point2]] = set()
+    for entity in sorted(wall_entities, key=lambda e: id(e) in with_dashes):  # of two on one line, the solid one counts
         straight, curves = _outline(entity)
         raw_segments.extend(straight)
         raw_widths.update(dict.fromkeys(straight, _line_width(entity)))
-        raw_curves.extend((entity.dxftype(), points) for points in curves)
+        if id(entity) in with_dashes:
+            raw_dashed.update(straight)
+        else:
+            raw_curves.extend((entity.dxftype(), points) for points in curves)
     along_curves = [step for _, points in raw_curves for step in pairwise(points)]
 
-    insunits = int(doc.header.get("$INSUNITS", 0) or 0)
-    factor, units_label = _unit_factor(insunits, options, raw_segments + along_curves, warnings)
+    x0, y0, x1, y1 = bounding_box([p for line in raw_segments + along_curves for p in line] or [(0.0, 0.0)])
+    drawing_unit = unit_of(doc.header, options, max(x1 - x0, y1 - y0), lambda: _door_widths(collected, classifier))
+    factor = drawing_unit.factor
+    warnings += [drawing_unit.note] if drawing_unit.note else []
 
     widths = {(scale(a, factor), scale(b, factor)): width * factor for (a, b), width in raw_widths.items()}
     meters = [(scale(a, factor), scale(b, factor)) for a, b in raw_segments]
@@ -190,23 +177,44 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
         return (p[0] * factor - origin[0], p[1] * factor - origin[1])
 
     segments = [(sub(a, origin), sub(b, origin)) for a, b in meters]
+    ajar, leaves_there = _half_open_doors(segments)
+    segments, meters = ([line for k, line in enumerate(lines) if k not in leaves_there] for lines in (segments, meters))
+    of_dashes = {(scale(a, factor), scale(b, factor)) for a, b in raw_dashed}
+    dashed = {k for k, line in enumerate(meters) if line in of_dashes}
     arcs, bulges = _wall_arcs([(kind, [to_plan(p) for p in points]) for kind, points in raw_curves], segments)
+    style = options.wall_style
+    min_t, max_t = options.min_wall_thickness, options.max_wall_thickness or USUAL_WALL_THICKNESS
+    rounds, faces = round_walls(arcs, min_t, max_t) if style != "centerline" else ([], set())
+    lines = segments + [arcs[k].ends for k in bulges if k not in faces]
+    most = options.max_wall_thickness or MAX_WALL_THICKNESS
+    double = DoubleLines(lines if style != "centerline" else [], min_t, max_t, most, guessed, dashed)
+    thickest = max([max_t, *(wall.thickness for wall in double.walls)])
+
     opening_points = [(kind, [to_plan(p) for p in _entity_points(e)]) for kind, e in collected.openings]
     # Door swings: (hinge, latch candidates) per arc, to hang each door on the wall it really sits in.
     loose = [e for kind, e in collected.openings if kind == "door" and e.dxftype() != "INSERT"]
     leaves = _Lines([line for e in loose for line in _straight_lines(e, to_plan)])
     swings = [_swing_arcs(e, to_plan, leaves) if kind == "door" else [] for kind, e in collected.openings]
+    without = [k for k, (kind, _) in enumerate(collected.openings) if kind == "door" and not swings[k]]
+    lines_of = [(k, line) for k in without for line in _straight_lines(collected.openings[k][1], to_plan)]
+    for n, door in half_open([line for _, line in lines_of], segments, of_doors=True).items():
+        found = swings[lines_of[n][0]]
+        if not any(math.dist(door.leaf, other.leaf) <= THICK for other in found):  # the other side of the leaf
+            found.append(_Swing(*door, leaf_drawn=True))
     parts = _parts_of_doors(collected.openings, [pts for _, pts in opening_points], swings)
+    opening_points += [("door", list(door)) for door in ajar]
+    swings += [[_Swing(*door, leaf_drawn=True)] for door in ajar]
     for k, of in _other_halves(swings, segments).items():
         opening_points[of][1].extend(opening_points[k][1])
         swings[of] += swings[k]
         parts.add(k)
     drawn_with = [
         _straight_lines(e, to_plan) if kind == "window" or not s else []
-        for (kind, e), s in zip(collected.openings, swings, strict=True)
+        for (kind, e), s in zip(collected.openings, swings, strict=False)
     ]
+    drawn_with += [[] for _ in ajar]
     glass = [k for k, (kind, _) in enumerate(opening_points) if kind == "window" and drawn_with[k]]
-    for k, of in jambs([drawn_with[k] for k in glass], options.max_wall_thickness).items():
+    for k, of in jambs([drawn_with[k] for k in glass], thickest).items():
         opening_points[glass[of]][1].extend(opening_points[glass[k]][1])
         drawn_with[glass[of]] += drawn_with[glass[k]]
         parts.add(glass[k])
@@ -214,28 +222,28 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     drawn_with = [drawn_with[k] for k in whole]
     swings, opening_points = [swings[k] for k in whole], [opening_points[k] for k in whole]
     lintels = [(to_plan(a), to_plan(b)) for e in collected.lintels for a, b in _outline(e)[0]]
-    passages = _passages(lintels, [pts for _, pts in opening_points], options)
+    passages = _passages(lintels, [pts for _, pts in opening_points], min_t, thickest)
     opening_points += [("door", pts) for pts in passages]
     swings += [[] for _ in passages]
     # What the gaps between two pieces of a wall are for. A door is in its gap when it is closed.
     gaps = [pts for (_, pts), found in zip(opening_points, swings, strict=True) if not found]
     gaps += [list(line) for line in _doorways(swings)]
 
-    style = options.wall_style
-    paired: list[_Centerline] = []
-    rounds: list[RoundWall] = []
-    if style in ("auto", "double_line"):
-        pair_warnings: list[str] = []
-        min_t, max_t = options.min_wall_thickness, options.max_wall_thickness
-        rounds, faces = round_walls(arcs, min_t, max_t)
-        lines = segments + [arcs[k].ends for k in bulges if k not in faces]
-        paired = _pair_double_lines(lines, min_t, max_t, pair_warnings, gaps) if lines else []
-        total = sum(math.dist(a, b) for a, b in lines) + sum(arcs[k].length for k in faces)
+    paired: list[Centerline] = []
+    if style != "centerline":
+        paired, no_walls = double.around(gaps), double.no_walls | dashed
+        segments, meters = ([line for k, line in enumerate(of) if k not in no_walls] for of in (segments, meters))
+        total = sum(math.dist(*line) for k, line in enumerate(lines) if k not in no_walls)
+        total += sum(arcs[k].length for k in faces)
         share = 2 * sum(w.length for w in [*paired, *(r.middle for r in rounds)]) / total if total else 0.0
         if style == "auto":
             style = "double_line" if share >= DOUBLE_LINE_SHARE else "centerline"
         if style == "double_line":
-            warnings.extend(pair_warnings)
+            left = Counter(k in dashed for k in double.left_over)
+            if n := left[False]:
+                warnings.append(f"Lines that are no walls, because there is no second one beside them: {n}.")
+            if n := left[True]:
+                warnings.append(f"Dashed lines that are no walls, because they usually show what is above: {n}.")
             if not paired and not rounds:
                 raise ParseError(
                     "Double-line mode found no parallel wall-face pairs. Try wallStyle='centerline' or adjust "
@@ -245,12 +253,12 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     thickness = options.wall_thickness or settings.default_wall_thickness
     centerlines = paired
     if style == "centerline":
-        centerlines = [_Centerline(a, b, thickness) for a, b in segments]
+        centerlines = [Centerline(a, b, thickness) for a, b in segments]
         for wall, line in zip(centerlines, meters, strict=False):  # those made of arcs come after the others
-            if not options.wall_thickness and options.min_wall_thickness <= widths[line] <= options.max_wall_thickness:
+            if not options.wall_thickness and min_t <= widths[line] <= max_t:
                 wall.thickness = widths[line]
         rounds = [RoundWall(arc, thickness) for arc in arcs if not _is_a_swing(arc, segments)]
-    max_gap = options.max_wall_thickness if style == "double_line" else thickness
+    max_gap = max_t if style == "double_line" else thickness
 
     # A single arc has no point at its hinge, on the other side of the doorway.
     filled = [
@@ -258,15 +266,15 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
         for (kind, points), found in zip(opening_points, swings, strict=True)
     ]
     rounds = through_openings(rounds, filled, MAX_BRIDGE_GAP)
-    centerlines += [_Centerline(*wall.line(piece), wall.thickness, True) for wall in rounds for piece in wall.pieces()]
+    centerlines += [Centerline(*wall.line(piece), wall.thickness, True) for wall in rounds for piece in wall.pieces()]
     in_parts = split_windows(rounds, opening_points)
     windows, doorways = [], [[line] for line in _doorways(swings)]
     for k, lines in enumerate(drawn_with):
         if lines and k not in in_parts:
             (windows if opening_points[k][0] == "window" else doorways).append(lines)
     drawn_walls = [(c.a, c.b, c.thickness) for c in centerlines]
-    glazed = window_walls(windows, doorways, drawn_walls, options.max_wall_thickness)
-    centerlines += [_Centerline(a, b, t) for a, b, t in glazed]
+    glazed = window_walls(windows, doorways, drawn_walls, thickest)
+    centerlines += [Centerline(a, b, t) for a, b, t in glazed]
     opening_points = [part for k, opening in enumerate(opening_points) for part in in_parts.get(k, [opening])]
     swings = [found for k, found in enumerate(swings) for _ in in_parts.get(k, [found])]
 
@@ -306,7 +314,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
         if not points:
             continue
         candidate = FurnitureCandidate(
-            block=e.dxf.get("name", "?"),
+            block=block_name(e, doc) or "?",
             layer=e.dxf.get("layer", "0"),
             category=category,
             matched_by=matched_by,
@@ -334,7 +342,7 @@ def parse_dxf(data: bytes, options: ParseOptions, settings: Settings) -> ParseRe
     xs = [p[0] for w in walls for p in (w.start, w.end)]
     ys = [p[1] for w in walls for p in (w.start, w.end)]
     stats = {
-        "detectedUnits": units_label,
+        "detectedUnits": drawing_unit.name,
         "unitFactor": factor,
         "planOrigin": [round(origin[0], 6), round(origin[1], 6)],  # drawing units * factor - origin = plan
         "wallStyle": style,
@@ -359,16 +367,20 @@ def _collect(
 ) -> None:  # fmt: skip
     """Sort `entities` into `out`, recursing into block references that are not doors, windows or furniture.
 
-    Entities on layer "0" inside a block take the layer of the block reference, as in CAD programs.
+    Entities on layer "0" inside a block take the layer of the block reference, as in CAD programs. What one can't see
+    goes into `out.hidden`.
     """
+    seen = out
     for entity in entities:
-        if isinstance(entity, OF_OTHER_PROGRAMS):
-            out.unreadable[entity.dxftype()] += 1
-            continue
-        layer = entity.dxf.get("layer", "0")
+        of_another = isinstance(entity, OF_OTHER_PROGRAMS)
+        layer = (entity.graphic_properties() if of_another else entity.dxf).get("layer", "0")
         if layer == "0" and inherited:
             layer = inherited
             entity.dxf.layer = inherited
+        out = seen.hidden if seen.hidden and classifier.hidden.hide(entity, layer) else seen
+        if of_another:
+            out.unreadable[entity.dxftype()] += 1
+            continue
         out.layer_counts[layer] += 1
         cls = classifier.classify(entity, layer)
         dxftype = entity.dxftype()
@@ -382,7 +394,9 @@ def _collect(
             elif cls.category == "furniture":
                 out.furniture.append((cls.furniture_category, cls.matched_by, entity))
             else:
-                tag = room_tag(entity, classifier.patterns.match(layer) == "room", cls.category == "annotation")
+                on_room_layer = classifier.patterns.match(layer) == "room"
+                name = block_name(entity, classifier.doc)
+                tag = room_tag(entity, name, on_room_layer, cls.category == "annotation")
                 if tag:
                     out.texts.append(tag)
                 if not cls.explode or depth >= MAX_INSERT_DEPTH or (tag and tag.about_a_room):
@@ -416,15 +430,60 @@ def _collect(
                     out.layer0_lines.append(entity)
 
 
-def _wall_candidates(collected: _Collected, warnings: list[str]) -> list[DXFGraphic]:
-    """The entities to build walls from, falling back to layer "0" or unclassified lines, with a warning.
+def _with_hidden(collected: _Collected) -> list[str]:
+    """Goes on with what is on hidden layers where one sees nothing of its kind, and says so. Many drawings are saved
+    while some layers are off, or show nothing but the outlines of rooms. Furniture that is hidden stays out."""
+    hidden, taken = collected.hidden, []
+    collected.layer_counts += hidden.layer_counts
+
+    def much(entities: list[DXFGraphic]) -> float:
+        return sum(_length(e) for e in entities)
+
+    named = [much(some.walls + some.filled_walls) for some in (collected, hidden)]
+    if named[1] and named[0] < NEXT_TO_NOTHING * named[1]:
+        collected.walls += hidden.walls
+        collected.lintels += hidden.lintels
+        collected.filled_walls += hidden.filled_walls
+        taken.append("walls")
+    elif not any(named):
+        lines = [much(some.unclassified_lines) for some in (collected, hidden)]
+        if lines[1] and lines[0] < NEXT_TO_NOTHING * lines[1]:
+            collected.unclassified_lines += hidden.unclassified_lines
+            collected.layer0_lines += hidden.layer0_lines
+            taken.append("walls")
+    for kind in ("door", "window"):
+        found = [opening for opening in hidden.openings if opening[0] == kind]
+        if found and not any(opening[0] == kind for opening in collected.openings):
+            collected.openings += found
+            taken.append(f"{kind}s")
+    if not collected.room_shapes:
+        collected.room_shapes += hidden.room_shapes
+    names = labels(collected.texts) + numbers(collected.texts)
+    if not any(label.about_a_room or names_a_room(label.name) for label in names):
+        collected.texts += hidden.texts
+
+    notes = []
+    if taken:
+        what = " and ".join([", ".join(taken[:-1]), taken[-1]] if taken[1:] else taken)
+        notes.append(f"The {what} are on layers that are off or frozen in the drawing. They were read all the same.")
+    if hidden.furniture:
+        layers = _some(sorted({e.dxf.layer for *_, e in hidden.furniture}))
+        notes.append(f"Furniture on layers that are off or frozen in the drawing was left out: {layers}.")
+    return notes
+
+
+def _wall_candidates(
+    collected: _Collected, classifier: DrawingClassifier, warnings: list[str]
+) -> tuple[list[DXFGraphic], bool]:
+    """The entities to build walls from, falling back to layer "0" or unclassified lines, with a warning. And whether
+    some of them are only guessed.
 
     Raises ParseError when there is no line geometry at all.
     """
     if collected.filled_walls:  # usually with lines around them, which say the same
         wall_length, around = (sum(_length(e) for e in walls) for walls in (collected.walls, collected.filled_walls))
         if wall_length < around / 2:
-            return collected.walls + collected.filled_walls
+            return collected.walls + collected.filled_walls, False
     if collected.walls:
         wall_length = sum(_length(e) for e in collected.walls)
         layer0_length = sum(_length(e) for e in collected.layer0_lines)
@@ -433,22 +492,40 @@ def _wall_candidates(collected: _Collected, warnings: list[str]) -> list[DXFGrap
                 f"Wall layers hold little geometry ({wall_length:.0f} vs {layer0_length:.0f} drawing units on "
                 "layer '0'); layer '0' linework was also treated as walls."
             )
-            return collected.walls + collected.layer0_lines
-        return collected.walls
+            return collected.walls + collected.layer0_lines, True
+        return collected.walls, False
     if not collected.unclassified_lines:
         message = (
             'No wall geometry found: there are no lines on a layer named after walls, such as "WALLS", and no others '
             f"that could be walls. Layers in the drawing: {_some(sorted(collected.layer_counts))}."
         )
         raise ParseError(" ".join([message, *_left_out(collected)]))
-    lines = [e for e in collected.unclassified_lines if not is_annotation_layer(e.dxf.layer)]
+    lines = [
+        e
+        for e in collected.unclassified_lines
+        if not is_annotation_layer(e.dxf.layer) and classifier.patterns.match(e.dxf.layer) != "room"
+    ]
     lines = lines or collected.unclassified_lines
     used = sorted({e.dxf.layer for e in lines})
     warnings.append(
         f'No layer with lines is named after walls, such as "WALLS". {len(lines)} lines on these layers were taken for '
         f"walls: {_some(used)}."
     )
-    return lines
+    return lines, True
+
+
+def _with_dashes(walls: list[DXFGraphic], lintels: list[DXFGraphic], dashes: Dashes) -> set[int]:
+    """Which lines (by their id) show what is above or torn down, or how far a wall goes that is the neighbors', too.
+    When most lines have dashes, that is only how the walls are drawn. And in many drawings, nobody has ever seen that
+    a line has some, because they are much too small or too large."""
+    apart = {id(e): length for e in walls if (length := dashes.apart(e))}
+    if not apart:
+        return set()
+    x0, y0, x1, y1 = bounding_box([p for e in walls for p in _entity_points(e)])
+    least = max(x1 - x0, y1 - y0) / MANY_DASHES
+    lengths = {id(e): _length(e) for e in walls}
+    dashed = {key for key, length in apart.items() if least <= length < lengths[key]} - {id(e) for e in lintels}
+    return dashed if sum(lengths[key] for key in dashed) <= sum(lengths.values()) / 2 else set()
 
 
 def _left_out(collected: _Collected) -> list[str]:
@@ -547,46 +624,35 @@ def _has_circle(entity: DXFGraphic) -> bool:
     return any(e.dxftype() == "CIRCLE" for e in recursive_decompose([entity]))
 
 
-def _unit_factor(
-    insunits: int, options: ParseOptions, segments: list[tuple[Point2, Point2]], warnings: list[str]
-) -> tuple[float, str]:
-    """Factor from drawing units to meters, and a label for the stats.
+def _door_widths(collected: _Collected, classifier: DrawingClassifier) -> list[float]:
+    """How wide the doors are, in the drawing's units, by the arcs that their leaves swing along. If hardly any doors
+    are known by their names, those count that look like some."""
+    drawn = Drawn(classifier)
+    try:
+        arcs = [swings(drawn.seen([entity])) for kind, entity in collected.openings if kind == "door"]
+        widths = [max(math.dist(arc.hinge, end) for arc in door for end in arc[1:]) for door in arcs if door]
+        if len(widths) < SURE:
+            widths = [door.width for door in doors(drawn.seen(classifier.doc.modelspace()))]
+        return widths
+    except TooMuch:
+        return []
 
-    Order of preference: an explicit scale, explicit units, the declared $INSUNITS when they give a
-    plausible building size, then the first unit that does. Guesses add a warning.
-    """
-    if options.scale:
-        return options.scale, "custom scale"
-    if options.units != "auto":
-        return UNIT_FACTORS[options.units], options.units
 
-    xs = [p[0] for seg in segments for p in seg]
-    ys = [p[1] for seg in segments for p in seg]
-    extent = max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0.0
-    lo, hi = PLAUSIBLE_EXTENT
-
-    declared: tuple[float, str] | None = None
-    if insunits:
-        try:
-            unit_enum = InsertUnits(insunits)
-            declared = (conversion_factor(unit_enum, InsertUnits.Meters), unit_enum.name.lower())
-        except (ValueError, KeyError, ZeroDivisionError):
-            warnings.append(f"Unsupported $INSUNITS value {insunits}; guessing units from the building size.")
-    if declared and lo <= extent * declared[0] <= hi:
-        return declared
-
-    guess = next((u for u in UNIT_PREFERENCE if lo <= extent * UNIT_FACTORS[u] <= hi), "m")
-    if declared:
-        warnings.append(
-            f"The drawing declares {declared[1]}, which would make the building {extent * declared[0]:.3g} m "
-            f"across; using '{guess}' ({extent * UNIT_FACTORS[guess]:.1f} m) instead. Pass 'units' to override."
-        )
-    else:
-        warnings.append(
-            f"Drawing has no units ($INSUNITS unset); assumed '{guess}' from its {extent:.0f}-unit extent. "
-            "Pass 'units' or 'scale' to override."
-        )
-    return UNIT_FACTORS[guess], f"{guess} (guessed)"
+def _half_open_doors(lines: list[tuple[Point2, Point2]]) -> tuple[list[HalfOpen], set[int]]:
+    """The doors that are drawn half open among the lines that seem to be walls, and which of these are their leaves."""
+    found = half_open(lines, lines)
+    doors_there: list[HalfOpen] = []
+    for door in found.values():
+        if not any(math.dist(door.leaf, other.leaf) <= THICK for other in doors_there):  # the other side of the leaf
+            doors_there.append(door)
+    grid = SegmentGrid(lines, cell=1.0)
+    leaves = {
+        k
+        for door in found.values()
+        for k in grid.near(*bounding_box((door.hinge, door.leaf)), margin=THICK)
+        if of_the_leaf(lines[k], door.hinge, door.leaf)
+    }
+    return doors_there, leaves
 
 
 def _dedupe(segments: list[tuple[Point2, Point2]]) -> list[tuple[Point2, Point2]]:
@@ -634,244 +700,7 @@ def _is_a_swing(arc: Arc, segments: list[tuple[Point2, Point2]]) -> bool:
     return arc.radius <= DOOR_RADIUS[1] and any(math.dist(p, arc.center) <= 0.05 for p in ends)
 
 
-def _pair_double_lines(
-    segments: list[tuple[Point2, Point2]],
-    min_t: float,
-    max_t: float,
-    warnings: list[str],
-    openings: list[list[Point2]] = (),
-) -> list[_Centerline]:
-    """Pair parallel face lines into centerlines, widest gap first.
-
-    A long face may pair with several shorter ones. Lines lying inside an accepted wall band
-    (inner leaves of cavity walls) are absorbed so they cannot form extra, thinner walls. `openings` are the points of
-    each door and window: some outer walls are nothing but windows with short piers between them.
-    """
-    dirs = [unit(sub(b, a)) for a, b in segments]
-    neighbors: list[list[tuple[int, float]]] = [[] for _ in segments]  # (other, signed offset from i)
-    candidates, stubs = [], []
-    # Partners lie within max_t of each other, so only nearby segments need the exact checks below
-    # (all-pairs was ~36M comparisons on a 44k-entity drawing).
-    grid = SegmentGrid(segments, cell=max(1.0, 2 * max_t))
-    for i, (a, b) in enumerate(segments):
-        di, li = dirs[i], math.dist(a, b)
-        box = (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
-        for j in grid.near(*box, margin=max_t + 0.05):
-            if j <= i:
-                continue
-            c, d = segments[j]
-            if abs(cross(di, dirs[j])) > PARALLEL_SIN:
-                continue
-            off_c, off_d = cross(di, sub(c, a)), cross(di, sub(d, a))
-            if off_c * off_d <= 0 or abs(off_c - off_d) > 0.02:
-                continue
-            offset = (off_c + off_d) / 2
-            gap = abs(offset)
-            if gap > max_t:
-                continue
-            tc, td = dot(sub(c, a), di), dot(sub(d, a), di)
-            lo, hi = max(0.0, min(tc, td)), min(li, max(tc, td))
-            if hi - lo <= 0.01:
-                continue
-            neighbors[i].append((j, offset))
-            neighbors[j].append((i, cross(dirs[j], sub(a, c))))
-            overlap, side = hi - lo, math.copysign(1.0, offset)
-            short = overlap < MIN_PAIR_OVERLAP
-            # A short line against a long face is pattern work (tiles), not a wall piece.
-            pattern = short and overlap < SHORT_PAIR_SHARE * max(li, math.dist(c, d))
-            if gap < min_t or overlap < MIN_STUB:
-                continue
-            if pattern or overlap < 1.02 * gap:
-                stubs.append((-gap, -overlap, i, j, lo, hi, side))
-            if not pattern and overlap >= max(MIN_WALL_LENGTH, gap):
-                candidates.append((short or overlap < 1.02 * gap, -gap, -overlap, i, j, lo, hi, side))
-
-    used: list[list[tuple[float, float]]] = [[] for _ in segments]
-    centerlines: list[_Centerline] = []
-    faces_of: list[list[_Centerline]] = [[] for _ in segments]  # the walls that a line is a face of
-
-    def beside_opening(stub: _Centerline) -> bool:
-        """Whether a stub ends where an opening begins that is in no wall yet. Some drawings have only the glass on the
-        layer for windows, and the frame around it elsewhere."""
-        near = without_wall.near(stub)
-        for end, start in ((stub.a, stub.b), (stub.b, stub.a)) if near else ():
-            d = unit(sub(end, start))
-            spans = [_span_on(end, d, stub.thickness, points) for points in near]
-            if any(span and -0.05 <= span[0] <= 0.3 for span in spans):
-                lines = [segments[k] for k in grid.near(*end, *end, margin=stub.thickness / 2 + 0.05)]
-                if any(_closes(end, d, stub.thickness, shape) for shape in (*lines, *near)):
-                    return not is_end_of_other(stub)
-        return False
-
-    def is_end_of_other(stub: _Centerline) -> bool:
-        """Whether a stub is the last piece of a wall across, between a door and the windows at both sides of it."""
-        middle, d = scale(add(stub.a, stub.b), 0.5), unit(sub(stub.b, stub.a))
-        side = scale((-d[1], d[0]), stub.thickness / 2)
-        across = _Centerline(add(middle, side), sub(middle, side), stub.length)
-        return any(_goes_on(across, wall) for wall in before if wall.length > max(2 * wall.thickness, MIN_PAIR_OVERLAP))
-
-    def goes_on(stub: _Centerline) -> bool:
-        """Whether a stub is on the same line as a wall found before."""
-        far = scale(unit(sub(stub.b, stub.a)), MAX_BRIDGE_GAP)
-        (x0, y0), (x1, y1) = sub(stub.a, far), add(stub.b, far)
-        near = grid.near(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1), margin=stub.thickness)
-        return any(_goes_on(stub, wall) for k in near for wall in faces_of[k])
-
-    def accept(gap: float, i: int, j: int, lo: float, hi: float, side: float, stub: bool = False) -> None:
-        """Make a wall of the lines i and j, unless one of them belongs to another wall already."""
-        a, di = segments[i][0], dirs[i]
-        c, dj = segments[j][0], dirs[j]
-        taken = [*used[i], *(_param_range(segments[i], di, *(add(c, scale(dj, t)) for t in span)) for span in used[j])]
-        start, end = _longest_free(lo, hi, taken)
-        if end - start < FREE_SHARE * (hi - lo):
-            return
-        lo, hi = start, end
-        pa, pb = add(a, scale(di, lo)), add(a, scale(di, hi))
-        shift = scale((-di[1], di[0]), side * gap / 2)
-        wall = _Centerline(add(pa, shift), add(pb, shift), gap)
-        if stub and not goes_on(wall) and not beside_opening(wall):
-            return
-        centerlines.append(wall)
-        faces_of[i].append(wall)
-        faces_of[j].append(wall)
-        used[i].append((lo, hi))
-        used[j].append(_param_range(segments[j], dj, pa, pb))
-        # Absorb lines strictly inside this band over the accepted interval.
-        for k, offset in neighbors[i]:
-            if k == j or not 0.005 < offset * side < gap - 0.005:
-                continue
-            c, d = segments[k]
-            tk = sorted((dot(sub(c, a), di), dot(sub(d, a), di)))
-            olo, ohi = max(lo, tk[0]), min(hi, tk[1])
-            if ohi - olo > 0.01:
-                used[k].append(_param_range(segments[k], dirs[k], add(a, scale(di, olo)), add(a, scale(di, ohi))))
-        # The lines across its ends are no faces, though such a jamb often has another line beside it.
-        for end in (wall.a, wall.b):
-            for k in grid.near(*end, *end, margin=gap / 2 + 0.01):
-                c, d = segments[k]
-                if abs(dot(dirs[k], di)) < PARALLEL_SIN and _within(c, wall, 0.01) and _within(d, wall, 0.01):
-                    used[k].append((0.0, math.dist(c, d)))
-
-    # Long pairs claim their faces first (widest gap first among them, so cavity walls stay whole), then stubs of the
-    # walls found so far; short pairs (piers beside windows) only get lines nobody else took.
-    candidates.sort()
-    stubs.sort()
-
-    def choose() -> None:
-        """Find the walls."""
-        centerlines.clear()
-        for of_line in (*used, *faces_of):
-            of_line.clear()
-        at = 0
-        for short, neg_gap, _neg_overlap, *pair in [*candidates, (True, 0.0, 0.0)]:
-            while at < len(stubs) and (short or stubs[at][0] < neg_gap - 0.005):
-                accept(-stubs[at][0], *stubs[at][2:], stub=True)
-                at += 1
-            if pair:
-                accept(-neg_gap, *pair)
-
-    without_wall, before = _Openings([]), []
-    choose()
-    if left := _Openings(openings).without_wall(centerlines):
-        without_wall, before = _Openings(left), list(centerlines)
-        choose()
-
-    unpaired = sum(1 for (a, b), u in zip(segments, used, strict=True) if not u and math.dist(a, b) > max_t)
-    if unpaired:
-        warnings.append(f"{unpaired} wall lines had no parallel partner within {min_t}-{max_t} m and were ignored.")
-    return centerlines
-
-
-class _Openings:
-    """The points of doors and windows, to look up those near a wall."""
-
-    def __init__(self, openings: list[list[Point2]]):
-        self.openings = openings
-        boxes = [bounding_box(points) for points in openings]
-        self.grid = SegmentGrid([((x0, y0), (x1, y1)) for x0, y0, x1, y1 in boxes], cell=1.0)
-
-    def near(self, wall: _Centerline) -> list[list[Point2]]:
-        """Those that may be in a wall, or beside its ends."""
-        margin = wall.thickness / 2 + JAMB_REACH
-        return [self.openings[k] for k in self.grid.near(*bounding_box((wall.a, wall.b)), margin=margin)]
-
-    def without_wall(self, walls: list[_Centerline]) -> list[list[Point2]]:
-        """Those that no wall goes through, and that don't have a piece of one at each side."""
-        ways: dict[int, list[Point2]] = defaultdict(list)  # from an opening to the walls on its line
-        for wall in walls:
-            d = unit(sub(wall.b, wall.a))
-            for points in self.near(wall):
-                if not (span := _span_on(wall.a, d, wall.thickness, points)):
-                    continue
-                lo, hi = span
-                middle = (lo + hi) / 2
-                if min(hi, wall.length) - max(lo, 0.0) > (hi - lo) / 2:
-                    ways[id(points)] += [d, scale(d, -1.0)]
-                elif middle < 0.0 and hi >= -JAMB_REACH:
-                    ways[id(points)].append(d)
-                elif middle > wall.length and lo <= wall.length + JAMB_REACH:
-                    ways[id(points)].append(scale(d, -1.0))
-        return [points for points in self.openings if all(dot(d, ways[id(points)][0]) > 0 for d in ways[id(points)])]
-
-
-def _span_on(start: Point2, d: Point2, thickness: float, opening: list[Point2]) -> tuple[float, float] | None:
-    """From where to where an opening goes along the line of a wall, or None if it lies beside it or across."""
-    offsets = [sub(p, start) for p in opening]
-    ts, across = [dot(q, d) for q in offsets], [cross(d, q) for q in offsets]
-    inside = [t for t, off in zip(ts, across, strict=True) if abs(off) <= thickness / 2 + 0.02]
-    if not inside:
-        return None
-    lo, hi = min(inside), max(inside)
-    # Its sill may stick out of the wall.
-    least = max(MIN_OPENING_WIDTH, 0.8 * (max(ts) - min(ts)), max(across) - min(across))
-    return (lo, hi) if hi - lo >= least else None
-
-
-def _closes(end: Point2, d: Point2, thickness: float, shape: Iterable[Point2]) -> bool:
-    """Whether a line or a window goes from face to face at the end of a wall."""
-    side = scale((-d[1], d[0]), thickness / 2)
-    return all(any(math.dist(p, corner) <= 0.05 for p in shape) for corner in (add(end, side), sub(end, side)))
-
-
-def _goes_on(stub: _Centerline, wall: _Centerline) -> bool:
-    """Whether a stub is on the same line as another piece of wall and as thick, at most an opening away."""
-    if abs(stub.thickness - wall.thickness) > 0.02:
-        return False
-    d = unit(sub(wall.b, wall.a))
-    ts = [dot(sub(p, wall.a), d) for p in (stub.a, stub.b)]
-    return (
-        all(abs(cross(d, sub(p, wall.a))) <= 0.02 for p in (stub.a, stub.b))
-        and max(ts) >= -MAX_BRIDGE_GAP
-        and min(ts) <= wall.length + MAX_BRIDGE_GAP
-    )
-
-
-def _within(p: Point2, wall: _Centerline, margin: float) -> bool:
-    """Whether a point lies in a wall, or at most `margin` outside."""
-    d = unit(sub(wall.b, wall.a))
-    along, across = dot(sub(p, wall.a), d), cross(d, sub(p, wall.a))
-    return -margin <= along <= wall.length + margin and abs(across) <= wall.thickness / 2 + margin
-
-
-def _param_range(segment: tuple[Point2, Point2], direction: Point2, p: Point2, q: Point2) -> tuple[float, float]:
-    """Positions of p and q along `direction` from the segment's start, smaller first."""
-    start = segment[0]
-    return tuple(sorted((dot(sub(p, start), direction), dot(sub(q, start), direction))))  # type: ignore[return-value]
-
-
-def _longest_free(lo: float, hi: float, taken: list[tuple[float, float]]) -> tuple[float, float]:
-    """The longest part of [lo, hi] that none of the intervals takes. They may reach 1 cm into it."""
-    if not any(lo < h - 0.01 and hi > l + 0.01 for l, h in taken):
-        return lo, hi
-    best, at = (lo, lo), lo
-    for l, h in sorted([*taken, (hi, hi)]):  # noqa: E741
-        if min(l, hi) - at > best[1] - best[0]:
-            best = (at, min(l, hi))
-        at = max(at, h)
-    return best
-
-
-def _extend_to_corners(centerlines: list[_Centerline]) -> None:
+def _extend_to_corners(centerlines: list[Centerline]) -> None:
     """Move each wall end to the nearest intersection with another wall's line, if it is close.
 
     Joins L-corners and T-junctions whose centerlines stop short (typical for double-line drawings).
@@ -905,7 +734,11 @@ def _extend_to_corners(centerlines: list[_Centerline]) -> None:
                 if point_segment_distance(hit, other.a, other.b) > reach:
                     continue
                 # Never collapse the wall: the hit must not lie at the opposite end or past it, nor nearer to it.
-                if dot(sub(hit, start), unit(sub(point, start))) < max(MIN_STUB, distance - 1e-6):
+                d = unit(sub(point, start))
+                if dot(sub(hit, start), d) < max(MIN_STUB, distance - 1e-6):
+                    continue
+                # Beyond the other wall's face, it really goes on, as far as the next window.
+                if dot(sub(hit, point), d) < 0 and distance > other.thickness / 2 + 0.05:
                     continue
                 if best is None or distance < best[0]:
                     best = (distance, hit)
@@ -913,9 +746,7 @@ def _extend_to_corners(centerlines: list[_Centerline]) -> None:
                 setattr(wall, end, best[1])
 
 
-def _bridge_gaps(
-    centerlines: list[_Centerline], opening_sets: list[list[Point2]], small_gap: float
-) -> list[_Centerline]:
+def _bridge_gaps(centerlines: list[Centerline], opening_sets: list[list[Point2]], small_gap: float) -> list[Centerline]:
     """Merge collinear wall pieces split by an opening, or by a small gap (e.g. at a T-junction)."""
     walls = list(centerlines)
     merged = True
@@ -925,7 +756,7 @@ def _bridge_gaps(
         while i < len(walls):
             j = i + 1
             while j < len(walls):
-                joined = _try_bridge(walls[i], walls[j], opening_sets, small_gap)
+                joined = _try_bridge(walls[i], walls[j], opening_sets, small_gap, walls)
                 if joined:
                     walls[i] = joined
                     del walls[j]
@@ -937,13 +768,13 @@ def _bridge_gaps(
 
 
 def _try_bridge(
-    w1: _Centerline, w2: _Centerline, opening_sets: list[list[Point2]], small_gap: float
-) -> _Centerline | None:
+    w1: Centerline, w2: Centerline, opening_sets: list[list[Point2]], small_gap: float, walls: list[Centerline]
+) -> Centerline | None:
     """Join two collinear wall pieces of the same thickness into one, or None.
 
     They join when they overlap, when the gap between them is at most `small_gap`, or when doors and windows fill
     most of it (up to MAX_BRIDGE_GAP). The open leaf of a door around the corner may reach into a wide opening, which
-    stays open.
+    stays open. And where another one of the `walls` closes the gap, the opening is in that one, at the back of a niche.
     """
     if abs(w1.thickness - w2.thickness) > 0.02:
         return None
@@ -956,10 +787,10 @@ def _try_bridge(
     t2 = sorted((dot(sub(w2.a, w1.a), d1), dot(sub(w2.b, w1.a), d1)))
     l1 = w1.length
 
-    def joined() -> _Centerline:
+    def joined() -> Centerline:
         """One center line covering both pieces."""
         lo, hi = min(0.0, t2[0]), max(l1, t2[1])
-        return _Centerline(add(w1.a, scale(d1, lo)), add(w1.a, scale(d1, hi)), w1.thickness)
+        return Centerline(add(w1.a, scale(d1, lo)), add(w1.a, scale(d1, hi)), w1.thickness)
 
     if t2[0] >= l1 - 0.01:
         gap_lo, gap_hi = l1, t2[0]
@@ -986,13 +817,22 @@ def _try_bridge(
     for lo, hi in sorted(spans):
         filled += max(0.0, hi - max(lo, at))
         at = max(at, hi)
-    return joined() if filled >= gap / 2 else None
+    if filled < gap / 2:
+        return None
+    thinner = [
+        sorted(dot(sub(p, w1.a), d1) for p in (wall.a, wall.b))
+        for wall in walls
+        if wall.thickness < w1.thickness - 0.02
+        and all(abs(cross(d1, sub(p, w1.a))) <= (w1.thickness - wall.thickness) / 2 + 0.02 for p in (wall.a, wall.b))
+    ]
+    there = [t for lo, hi in thinner if lo < gap_hi and hi > gap_lo for t in (max(lo, gap_lo), min(hi, gap_hi))]
+    return None if there and max(there) - min(there) >= 0.8 * gap else joined()
 
 
-def _snap_endpoints(centerlines: list[_Centerline]) -> None:
+def _snap_endpoints(centerlines: list[Centerline]) -> None:
     """Merge wall ends closer than SNAP_TOLERANCE into their mean point, in place."""
     refs = [(c, end) for c in centerlines for end in ("a", "b")]
-    clusters: list[list[tuple[_Centerline, str]]] = []
+    clusters: list[list[tuple[Centerline, str]]] = []
     for ref in refs:
         point = getattr(*ref)
         for cluster in clusters:
@@ -1067,31 +907,31 @@ MIN_PASSAGE = 0.6  # m: nobody walks through a narrower one
 
 
 def _passages(
-    lintels: list[tuple[Point2, Point2]], openings: list[list[Point2]], options: ParseOptions
+    lintels: list[tuple[Point2, Point2]], openings: list[list[Point2]], min_t: float, max_t: float
 ) -> list[list[Point2]]:
     """Doorways without a door: some drawings show the wall above every opening with two lines on a layer of their own,
     and here nothing else is drawn between them. Each as the corners of the doorway."""
-    pairs: list[_Centerline] = []
+    pairs: list[Centerline] = []
     grid = SegmentGrid(lintels, cell=1.0)
     for k, (a, b) in enumerate(lintels):
         d, length = unit(sub(b, a)), math.dist(a, b)
-        for j in grid.near(*bounding_box((a, b)), margin=options.max_wall_thickness):
+        for j in grid.near(*bounding_box((a, b)), margin=max_t):
             off = [cross(d, sub(p, a)) for p in lintels[j]]
             lo, hi = sorted(dot(sub(p, a), d) for p in lintels[j])
             gap = abs(sum(off)) / 2
             if (
                 j > k
                 and abs(off[0] - off[1]) < 0.02
-                and options.min_wall_thickness <= gap <= options.max_wall_thickness
+                and min_t <= gap <= max_t
                 and min(length, hi) - max(0.0, lo) >= max(MIN_PASSAGE, 0.9 * max(length, hi - lo))
             ):
                 shift = scale((-d[1], d[0]), sum(off) / 4)
-                pairs.append(_Centerline(add(a, shift), add(b, shift), gap))
+                pairs.append(Centerline(add(a, shift), add(b, shift), gap))
 
     boxes = [bounding_box(points) for points in openings]
     drawn = SegmentGrid([((x0, y0), (x1, y1)) for x0, y0, x1, y1 in boxes], cell=1.0)
 
-    def filled(pair: _Centerline) -> bool:
+    def filled(pair: Centerline) -> bool:
         """Whether a door or window is drawn in it."""
         d, reach = unit(sub(pair.b, pair.a)), pair.thickness / 2 + 0.1
         for j in drawn.near(*bounding_box((pair.a, pair.b)), margin=reach):
@@ -1369,7 +1209,6 @@ def _wall_along(a: Point2, b: Point2, walls: list[Wall]) -> bool:
     return False
 
 
-JAMB_REACH = 0.45  # m: an extended wall end this close to another wall has reached the far jamb
 COVERED_SHARE = 0.6  # of the opening's extent along its host: less means it hangs off the host's end
 
 
@@ -1513,7 +1352,7 @@ def _build_rooms(collected: _Collected, to_plan, inside, walls: list[Wall]) -> t
     dropped = sum(not inside(polygon_centroid(s)) for s in shapes)
     shapes = [s for s in shapes if inside(polygon_centroid(s))]
 
-    # (name, position, priority): room-layer text 0, room-like words 1, any other name-like text 2
+    # (name, position, priority): room-layer text 0, room-like words 1, any other name-like text 2, a room's number 3
     named: list[tuple[str, Point2, int]] = []
     for label in labels(collected.texts, apart):
         priority = 0 if label.about_a_room else 1 if names_a_room(label.name) else 2
@@ -1524,23 +1363,29 @@ def _build_rooms(collected: _Collected, to_plan, inside, walls: list[Wall]) -> t
         if found:
             named.append((label.name, found, priority))
 
+    names_rooms = {0, 1} if any(priority <= 1 for *_, priority in named) else {3}
+    for number in numbers(collected.texts):
+        if inside(at := to_plan(number.middle)):
+            named.append((number.name, at, 3))
+
     rooms: list[Room] = []
-    unused = named
+    unused, taken = named, {name for name, *_ in named}
     for polygon in shapes:
         label = min((lab for lab in unused if point_in_polygon(lab[1], polygon)), key=lambda lab: lab[2], default=None)
         if label:
             unused.remove(label)
+        no_name = next(name for k in count(len(rooms) + 1) if (name := f"Room {k}") not in taken)
         rooms.append(
             Room(
                 id=f"room_{len(rooms) + 1}",
-                name=label[0] if label else f"Room {len(rooms) + 1}",
+                name=label[0] if label else no_name,
                 polygon=polygon,
                 label_position=_r(label[1]) if label else _r(polygon_centroid(polygon)),
             )
         )
     # Text-only rooms (no outlines in the drawing): keep labels that look like room names.
     for text, position, priority in unused:
-        if priority <= 1:
+        if priority in names_rooms:
             rooms.append(Room(id=f"room_{len(rooms) + 1}", name=text, label_position=_r(position)))
     return rooms, dropped
 

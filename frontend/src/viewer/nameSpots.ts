@@ -59,15 +59,17 @@ export class NameSpots {
     this.swings = Uint8Array.from(grid.solid, (_, cell) => (isSwept(grid.at(cell), leaves) ? 1 : 0));
     this.doorsteps = new FloorGrid(spec.openings.filter(({ type }) => type === "door").map(inFrontOf), spec.bounds, CELL).solid;
     this.owner = new Uint16Array(grid.solid.length);
-    rooms.forEach((room, i) => {
-      if (room.repeated) return;
-      const start = grid.floorNear(room.spot);
-      const cells = (start !== null && grid.space(start)) || grid.around(room.spot, NO_WALLS);
+    // Rooms that end where the drawing says come last: what is open to them isn't theirs, but what is in them is.
+    for (const room of [...rooms].sort((a, b) => Number(!!a.outline) - Number(!!b.outline))) {
+      if (room.repeated) continue;
+      const own = rooms.indexOf(room) + 1;
+      const start = grid.floorNear(room.spot, room.outline);
+      const cells = (start !== null && (room.outline ? grid.fill(start, room.outline) : grid.space(start))) || grid.around(room.spot, NO_WALLS);
       for (const cell of cells) {
-        if (!room.openTo.length || !this.owner[cell]) this.owner[cell] = i + 1;
-        else if (nearer(room, rooms[this.owner[cell] - 1], grid.at(cell))) this.owner[cell] = i + 1;
+        if (room.outline || !room.openTo.length || !this.owner[cell]) this.owner[cell] = own;
+        else if (nearer(room, rooms[this.owner[cell] - 1], grid.at(cell))) this.owner[cell] = own;
       }
-    });
+    }
   }
 
   /** Looks at the plan the way it is seen now: `find` works on that until the next look. */

@@ -51,7 +51,7 @@ def test_missing_units_are_guessed_with_warning(settings):
     )
     result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
     assert result.stats["extent"] == [5.0, 4.0]
-    assert any("no units" in w for w in result.warnings)
+    assert any("doesn't say what its unit is. It was read in millimeters" in w for w in result.warnings)
 
 
 def test_explicit_scale_overrides_file_units(settings):
@@ -168,29 +168,30 @@ def test_a_window_filling_the_gap_up_to_the_next_wall_extends_its_wall():
 def test_overlapping_pieces_of_one_wall_become_one_wall():
     """Threshold lines across doorways pair into short wall pieces; bridging chains them into walls that
     overlap. Left apart, a door is cut into one and the other still fills the doorway (a sealed room)."""
-    from app.services.dxf_parser import _bridge_gaps, _Centerline
+    from app.services.double_lines import Centerline
+    from app.services.dxf_parser import _bridge_gaps
 
-    pieces = [_Centerline((0.0, 0.0), (5.0, 0.0), 0.2), _Centerline((8.0, 0.0), (3.0, 0.0), 0.2)]
+    pieces = [Centerline((0.0, 0.0), (5.0, 0.0), 0.2), Centerline((8.0, 0.0), (3.0, 0.0), 0.2)]
     (wall,) = _bridge_gaps(pieces, [], 0.2)
     assert sorted((wall.a, wall.b)) == [(0.0, 0.0), (8.0, 0.0)]
-    beside = [_Centerline((0.0, 0.0), (5.0, 0.0), 0.2), _Centerline((3.0, 0.3), (8.0, 0.3), 0.2)]
+    beside = [Centerline((0.0, 0.0), (5.0, 0.0), 0.2), Centerline((3.0, 0.3), (8.0, 0.3), 0.2)]
     assert len(_bridge_gaps(beside, [], 0.2)) == 2  # parallel walls side by side stay two walls
 
 
 def test_floor_tile_lines_cannot_steal_a_partitions_face():
     """A 2 m partition (faces 0.20 m apart) next to a grid of 0.25 m tile edges 0.218 m from one face."""
-    from app.services.dxf_parser import _pair_double_lines
+    from app.services.double_lines import DoubleLines
 
     faces = [((0.0, 0.0), (0.0, 2.0)), ((0.2, 0.0), (0.2, 2.0))]
     tiles = [((-0.218, y), (-0.218, y + 0.25)) for y in (0.1, 0.5, 0.9, 1.3)]
-    (wall,) = _pair_double_lines(faces + tiles, 0.05, 0.5, [])
+    (wall,) = DoubleLines(faces + tiles, 0.05, 0.5).walls
     assert wall.thickness == pytest.approx(0.2) and wall.length == pytest.approx(2.0)
 
 
 def test_short_piers_beside_windows_still_pair():
-    from app.services.dxf_parser import _pair_double_lines
+    from app.services.double_lines import DoubleLines
 
-    (pier,) = _pair_double_lines([((0, 0), (0.255, 0)), ((0.07, 0.07), (0.255, 0.07))], 0.05, 0.5, [])
+    (pier,) = DoubleLines([((0, 0), (0.255, 0)), ((0.07, 0.07), (0.255, 0.07))], 0.05, 0.5).walls
     assert pier.thickness == pytest.approx(0.07)
 
 

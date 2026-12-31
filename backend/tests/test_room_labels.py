@@ -204,3 +204,98 @@ def test_rows_of_one_block(settings):
     places = sorted((round(f.position[0], 2), round(f.position[1], 2)) for f in furniture)
     assert places == [(x, y) for x in (2.2, 5.2, 8.2) for y in (2.35, 5.35)]
     assert {f.category for f in furniture} == {"desk"}
+
+
+# --- Numbers --------------------------------------------------------------------------------
+
+
+def _outlines(msp, layer="A-AREA"):
+    """Of the three rooms of the flat."""
+    for x0, x1 in ((0.3, 3.3), (3.4, 4.6), (4.7, 7.7)):
+        corners = [(x0, 0.3), (x1, 0.3), (x1, 3.7), (x0, 3.7)]
+        msp.add_lwpolyline(corners, close=True, dxfattribs={"layer": layer})
+
+
+def test_rooms_with_a_number_only(settings):
+    """As in most plans of offices and universities. They were "Room 1", "Room 2" and "Room 3"."""
+    doc, msp = _flat()
+    _outlines(msp)
+    for text, at in {"101": (1.0, 2.0), "WC": (3.8, 2.5), "102": (3.8, 1.5), "h1009a": (5.5, 2.0)}.items():
+        _write(msp, text, at, layer="RM_NUM")
+    assert list(_rooms(doc, settings)) == ["Room 101", "WC", "Room H1009A"]
+
+
+def test_numbers_that_are_no_names(settings):
+    """On any other layer they are sizes, and nobody knows those that don't look like a number of a room."""
+    doc, msp = _flat()
+    _outlines(msp)
+    _write(msp, "340", (1.0, 2.0))
+    _write(msp, "12.5", (3.8, 2.0), layer="RM_NUM")
+    _write(msp, "10200", (5.5, 2.0), layer="RM_NUM")
+    assert list(_rooms(doc, settings)) == ["Room 1", "Room 2", "Room 3"]
+
+
+def test_the_name_of_a_room_without_any_is_not_the_number_of_another(settings):
+    doc, msp = _flat()
+    _outlines(msp)
+    _write(msp, "2", (5.5, 2.0), layer="RM_NUM")
+    assert list(_rooms(doc, settings)) == ["Room 1", "Room 3", "Room 2"]
+
+
+def test_only_some_of_the_rooms_have_an_outline(settings):
+    doc, msp = _flat()
+    msp.add_lwpolyline([(0.3, 0.3), (3.3, 0.3), (3.3, 3.7), (0.3, 3.7)], close=True, dxfattribs={"layer": "A-AREA"})
+    for text, at in {"101": (1.0, 2.0), "102": (3.8, 2.0), "103": (5.5, 2.0)}.items():
+        _write(msp, text, at, layer="RM_NUM")
+    assert list(_rooms(doc, settings)) == ["Room 101", "Room 102", "Room 103"]
+
+
+@pytest.mark.parametrize("plain", [False, True])
+def test_tags_with_a_number_only(settings, plain):
+    """What else is in the tag of a room is no number, and that of a door isn't about a room."""
+    doc, msp = _flat()
+    _outlines(msp)
+    for name, at in {"ROOM_TAG": (1.0, 2.0), "SPACE TAG": (5.5, 2.0), "DOOR_TAG": (3.8, 2.0)}.items():
+        tag = doc.blocks.new(name)
+        tag.add_circle((0, 0), 0.3)
+        if plain:
+            tag.add_mtext(f"{name[:2]}101\\P250 SF", dxfattribs={"char_height": 0.1})
+            msp.add_blockref(name, at)
+            continue
+        for y, attribute in enumerate(("FINISH", "AREA", "NUMBER")):
+            tag.add_attdef(attribute, (0, 0.1 * y), dxfattribs={"height": 0.1})
+        msp.add_blockref(name, at).add_auto_attribs({"FINISH": "CPT-1", "AREA": "250", "NUMBER": f"{name[:2]}101"})
+    assert list(_rooms(doc, settings)) == ["Room RO101", "Room 2", "Room SP101"]
+
+
+def test_numbers_without_outlines(settings):
+    doc, msp = _flat()
+    _write(msp, "101", (1.0, 2.0), layer="RM_NUM")
+    _write(msp, "102", (5.5, 2.0), layer="RM_NUM")
+    assert list(_rooms(doc, settings)) == ["Room 101", "Room 102"]
+    _write(msp, "KITCHEN", (5.5, 2.4), layer="RM_NAME")  # when rooms have names, a number is only a second one
+    assert list(_rooms(doc, settings)) == ["KITCHEN"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("UP", "DN", "DN UP", "UP 14R", "DN. 12 RISERS", "RAMP UP --->", "OPEN", "OPEN ABOVE", "OPEN TO BELOW"),
+        *("TO BELOW", "SCIENCE BUILDING FIRST FLOOR", "GROUND FLOOR PLAN", "Revised 05/13", "SCALE 1:50", "SCALE"),
+        *("DATE: 5/13", "SHEET NO. 3", "DRAWN BY: XY", "PERIMETER 24.3", "Perímetro 12 m"),
+    ],
+)
+def test_notes_on_the_layer_for_rooms(settings, text):
+    """What is written on stairs, holes and the frame of the plan names no room."""
+    doc, msp = _flat()
+    _write(msp, text, (1.0, 2.0), layer="A-ROOM-IDEN")
+    assert not _rooms(doc, settings)
+
+
+@pytest.mark.parametrize(
+    "text", ["OPEN OFFICE", "SECOND FLOOR HALL", "UPSTAIRS", "SHEET METAL SHOP", "RAMP", "DOWNLOADS"]
+)
+def test_names_that_begin_like_a_note(settings, text):
+    doc, msp = _flat()
+    _write(msp, text, (1.0, 2.0), layer="A-ROOM-IDEN")
+    assert list(_rooms(doc, settings)) == [text]

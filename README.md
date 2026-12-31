@@ -287,16 +287,20 @@ photo is turned the way you held the phone, and the paper may lie on a table.
 A DWG stores precise endpoints, polygon vertices, block references with position and rotation, layer names, and
 drawing units—no pixel-based estimation needed. But a DWG is **not automatically a semantic building model**:
 
-- Two parallel lines may be a wall; physical thickness is inferred from the gap.
+- Two parallel lines may be a wall; physical thickness is inferred from the gap. They may also be steps, tiles, a handrail or the
+  edge of a roof above.
+- A door may be drawn with its swing, or only as an open leaf.
 - `lineweight` is a display property, not wall thickness.
 - A wall may be round. A rounded corner or a bay becomes a row of short straight walls that follow the curve, but only from a CAD
   drawing, not from a picture.
 - A rectangle may be a room, a table, or a symbol; layer and block names help identify it. The usual ones are understood without
   AI in English, Spanish, Italian, French, German, Portuguese and Catalan. What we have no 3D model for, such as a washing machine
   or a plant, is left out.
-- A circle or hexagon with a number beside a door or window is only its tag. A room's tag gives the room its name.
-- Units may be missing or wrong, so the server guesses from the size of the building, and the API takes another unit or scale
-  (`POST /api/plans/{id}/parse`).
+- A circle or hexagon with a number beside a door or window is only its tag. A room's tag gives the room its name, or its number
+  if it has no name.
+- Units may be missing or wrong, so the server looks at how wide the doors are, or at the size of the building if there are none.
+  The API takes another unit or scale (`POST /api/plans/{id}/parse`).
+- What is on layers that are off or frozen is left out, unless there would be no walls, doors or windows without it.
 
 That's why ingestion keeps two inspectable JSON stages (raw entities → semantic building) and lets an LLM correct
 classification mistakes through validated operations.
@@ -479,7 +483,7 @@ To update your copy: `git pull`, then `docker compose up --build -d`.
 | --- | --- |
 | Messy or unfamiliar DWG conventions | Layer and block names in seven languages, raw JSON dump for inspection, LLM layer/block classification, other layers and blocks through the API |
 | LibreDWG misreads a DWG version | All four examples parse today; ODA File Converter remains a possible fallback |
-| Missing or wrong scale | `$INSUNITS`, size-based guess with a warning, another unit or scale through the API |
+| Missing or wrong scale | `$INSUNITS` checked against the width of the doors, a guess with a warning otherwise, another unit or scale through the API |
 | AI invents geometry | LLM outputs classifications, allowlisted commands, and choices among precomputed fixes only; validation and the furniture rule are enforced by code afterwards |
 | Furniture faces the wrong way | Back-to-the-wall rule aligned to the block's own axes; chairs face tables; measured per-model sizes |
 | Stale collisions after an edit | Rebuild colliders for affected objects; whatever lands on the walker stops blocking until they step out of it |

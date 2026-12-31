@@ -45,11 +45,11 @@ from app.config import Settings
 from app.schemas.building import Building, Point2, Room, Wall
 from app.schemas.parse import ParseOptions
 from app.services import plan_image, raster_page, sandbox
+from app.services.double_lines import Centerline
 from app.services.drawn_doors import hang_as_drawn
 from app.services.dxf_parser import (
     ParseError,
     ParseResult,
-    _Centerline,
     _extend_to_corners,
     _place_openings,
     _r,
@@ -487,7 +487,7 @@ def parse_image(
 
     joined, filled_gaps = join(pieces, gaps)
     openings = [("door" if kind == "doorway" else kind, [to_plan(p), to_plan(q)]) for kind, p, q in filled_gaps]
-    centerlines = [_Centerline(to_plan(piece.a), to_plan(piece.b), piece.t / ppm) for piece in joined]
+    centerlines = [Centerline(to_plan(piece.a), to_plan(piece.b), piece.t / ppm) for piece in joined]
     _extend_to_corners(centerlines)
     _snap_endpoints(centerlines)
     centerlines = [c for c in centerlines if c.length >= MIN_WALL_LENGTH]

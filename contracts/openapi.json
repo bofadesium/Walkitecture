@@ -3185,12 +3185,18 @@
             "default": 0.05
           },
           "maxWallThickness": {
-            "type": "number",
-            "maximum": 1.5,
-            "exclusiveMinimum": 0.0,
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Maxwallthickness",
-            "description": "Double-line mode: largest face gap (m).",
-            "default": 0.5
+            "description": "Double-line mode: largest face gap (m). Default: 0.5, and 1.0 where nothing is between the faces."
           },
           "ceilingHeight": {
             "anyOf": [

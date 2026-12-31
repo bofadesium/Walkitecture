@@ -81,7 +81,9 @@ Use names, entity types, counts, sizes and the categories the rules already assi
 `placedSize` (the footprint as placed, in drawing units like `extents`; `size` is the block's own, often
 differently scaled, definition) and `nearRooms` (the room labels next to where it is placed): furniture must
 suit its room (a block in a bathroom is a toilet, shower, bathtub or sink, never a bed;
-several identical small blocks around desks in offices are chairs). Prefer "ignore" over a wrong guess.
+several identical small blocks around desks in offices are chairs). A layer that is `hidden` is off or frozen in the
+drawing, often with an older state or another variant of the plan: "ignore" it, unless no other layer has what it has.
+Prefer "ignore" over a wrong guess.
 Give a confidence from 0 to 1. Only list layers and blocks that appear in the input; include every layer
 that contains geometry."""
 )

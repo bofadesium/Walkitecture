@@ -21,6 +21,7 @@ from ezdxf.tools.codepage import toencoding
 
 from app.services.classify import CATEGORIES, DrawingClassifier, LayerPatterns
 from app.services.plain_lines import OF_OTHER_PROGRAMS, with_plain_lines
+from app.services.visible import block_name, without_invisible
 
 MAX_POINTS = 2000  # per polyline; keeps pathological drawings bounded
 
@@ -69,7 +70,7 @@ def read_dxf(data: bytes) -> Drawing:
         doc, _auditor = recover.read(io.BytesIO(readable(data)))
     except (DXFError, OSError, ValueError) as exc:
         raise DrawingReadError(f"Could not read DXF: {exc}") from exc
-    return with_plain_lines(doc)
+    return without_invisible(with_plain_lines(doc))
 
 
 def _r(value: float, digits: int = 4) -> float:
@@ -180,8 +181,10 @@ def describe_drawing(data: bytes, patterns: LayerPatterns, *, include_entities: 
         by_category[cls.category] += 1
         layer_types[layer][entity.dxftype()] += 1
         layer_categories[layer][cls.category] += 1
+        geometry = describe_geometry(entity) if include_entities else {}
         if entity.dxftype() == "INSERT":
-            block_uses[entity.dxf.name][cls.category] += 1
+            name = geometry["block"] = block_name(entity, doc)
+            block_uses[name][cls.category] += 1
         if cls.category == "furniture":
             furniture[cls.furniture_category or "unknown"] += 1
         if include_entities:
@@ -191,7 +194,7 @@ def describe_drawing(data: bytes, patterns: LayerPatterns, *, include_entities: 
                 "layer": layer,
                 "category": cls.category,
                 "reason": cls.reason,
-                "geometry": describe_geometry(entity),
+                "geometry": geometry,
             }
             if cls.furniture_category:
                 item["furnitureCategory"] = cls.furniture_category
@@ -233,6 +236,7 @@ def describe_drawing(data: bytes, patterns: LayerPatterns, *, include_entities: 
             "entityCount": sum(types.values()),
             "types": dict(types.most_common()),
             "categories": dict(layer_categories[name].most_common()),
+            **({"hidden": True} if name.upper() in classifier.hidden.names else {}),
         }
         for name, types in sorted(layer_types.items(), key=lambda kv: -sum(kv[1].values()))
     ]

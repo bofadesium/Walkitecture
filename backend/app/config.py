@@ -115,8 +115,9 @@ class Settings(BaseSettings):
         *_both("PORTE", "FEN[EÊ]TRE"), *_both("TÜR", "FENSTER"), *_both("TUER", "FENSTER"),
     ]  # fmt: skip
     room_layers: CsvList = [
-        "ROOM*", "A-AREA*", "A-ROOM*", "A-FLOR-IDEN*", "SUPERFICIE*",
-        *_word("RAUM", "RÄUM", "RAEUM", "LOCALI", "LOCAUX", "AMBIENTES", "AMBIENTI", "ESTANCIA"),
+        "ROOM*", "A-ROOM*", "A-FLOR-IDEN*", "RM[-_ N]*", "*[-_ ]RM[-_ N]*",
+        *_word("AREA", "ÁREA", "SUPERFICI", "RAUM", "RÄUM", "RAEUM", "LOCALI", "LOCAUX", "AMBIENTES", "AMBIENTI"),
+        *_word("ESTANCIA"),
     ]  # fmt: skip
     furniture_layers: CsvList = [
         "FURN*", "A-FURN*", "I-FURN*", "A-FLOR-FIXT*", "PLUMB*", "MUEBLE*", "MOB*", "SANIT*", "ARRED*", "MEUBLE*",

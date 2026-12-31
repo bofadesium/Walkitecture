@@ -2,6 +2,42 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — American CAD drawings and old houses: the right size, open doors without a swing, and thick walls
+
+- **A drawing has its real size, whatever unit it names.** Many name none or a wrong one: a new drawing in AutoCAD is in inches,
+  whatever is drawn in it then. A house drawn in inches came out 2.5 times too small, one in centimeters in such a new drawing 2.5
+  times too large, and one in feet 3.3 times too large. Now the doors tell, because they are all about as wide. A warning says which
+  unit was taken, and why.
+- **What is on layers that are off or frozen is left out,** such as walls that were torn down, or another way to furnish the rooms. If
+  one would see no walls, doors or windows at all without it, it is read all the same, and a warning says so.
+- **Doors that are drawn as an open leaf, without its swing, are doors.** That goes for half-open and wide-open ones, double doors and
+  doors in a corner. They were in the wrong wall, half as wide, or short walls in the doorway.
+- **Walls thicker than 50 cm are there, up to 1 m,** as in old houses. They were missing, with all their doors and windows. A door at
+  the back of a niche leads outside now. It had a solid wall right behind it.
+- **Steps, tiles and handrails are no walls** where they are drawn on the same layer. Two dashed lines beside each other aren't, either.
+  They show what is above, such as a roof between two houses.
+- **Rooms that only have a number are called by it,** as in offices and universities: "Room 101" is the room 101 now, and not the
+  first one in the file. "UP", "OPEN TO BELOW" and the title of the plan are no rooms any more.
+- **Doors that one can turn around in AutoCAD open to one side.** All their variants are in the file, and all of them counted. Such
+  "dynamic" blocks also keep their names. A desk was called "*U23" once somebody had stretched it, and so it was nothing.
+- **Seen from above, rooms that are open to each other all have their names.** When the drawing says where they end, the last one
+  took the space of all, and the others had none.
+- **A hallway behind an entrance without a door has a floor, a ceiling and a roof.** It was paved like the yard, under the open sky.
+- With an AI key, the AI is told which layers are off, and these names. For the API, `maxWallThickness` is empty now if nobody asks for
+  another one.
+- How it works: `drawing_units.py`, `visible.py`, `half_open.py`, `drawn_shapes.py`, `wall_lines.py` and `double_lines.py` (new; the last
+  one has what was in `dxf_parser.py` about walls with two faces), `numbers` and `NOT_A_NAME` in `room_labels.py`, `_with_hidden` and
+  `_with_dashes` in `dxf_parser.py`. On the website, `takeIn` in `viewer/footprint.ts` and `viewer/nameSpots.ts`. ARCHITECTURE.md §4.4
+  says more.
+- Tested: 1,867 server tests, 292 of them new; of the 239 that can run without the change, 165 fail there. ruff, 153 unit tests, 2 of them
+  new, ESLint, type check and build. Two floors of a real American building, from an open-source package, were compared with their
+  drawings line by line. They came out 2.8 m wide, with walls that made no sense. Now they are 70 m wide, with 77 and 146 doors.
+  Of made-up flats, 40 of 40 with half-open doors come out as drawn, 24 of 24 each with double and with wide-open ones, and 23 or 24 of
+  24 with outer walls of 55 to 90 cm. Before, it was 0 each. 60 usual ones in 24 ways of drawing and the four real drawings in
+  `examples/` come out as well as before. In a browser: every test without a backend, the headset test in a 740 × 300 window, and the
+  smoke test with a backend, a database and an uploaded picture. The real building was uploaded, too, and looked at. No real drawing
+  of an old house, or from Revit or AutoCAD Architecture, was at hand.
+
 ## 2026-12-31 — Architects' plans as pictures: hatched walls, dashed doors, and a size that is closer to the truth
 
 - **Walls are told apart by their hatch.** Architects fill walls with slanted lines. Beside them, the boards or tiles of a floor and the

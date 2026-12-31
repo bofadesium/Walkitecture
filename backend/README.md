@@ -194,11 +194,13 @@ doors), 13 labelled rooms, and 18 furniture models; the apartment gives 23 walls
 the same building model a drawing gives, so the checks, the AI review and the 3D scene are shared
 (`pipeline.build_image_model`). Classic image processing, no trained model:
 
+- **The page** (`services/raster_page.py`) is made clean and straight first. Light lines on a dark or colored page are
+  inverted, whatever is around a sheet of paper (a table, the black edges of a scan) and shadows on it are taken away, and
+  a photo from the side or a scan rotated up to 20° is straightened.
 - **Walls** are thick strokes, gray areas, two lines each, or areas with a pattern of lines in them. These ways are
   tried one after the other, and what gives the most of a plan is taken. How thick walls are is measured from the ink;
-  there may be several kinds, such as outer walls and partitions. Dark-mode plans (light walls on a dark background)
-  are inverted, phone-photo lighting is flattened, and a scan rotated up to 20° is straightened. Furniture, open doors
-  and a frame around the page are told apart from walls.
+  there may be several kinds, such as outer walls and partitions. Furniture, open doors and a frame around the page are
+  told apart from walls.
 - **Openings** are the gaps between wall pieces: a quarter-circle swing makes a door that opens that way (two half ones
   a double door), a line across the gap inside the wall makes a window, an empty gap of door size is a doorway. The rooms
   on both sides tell a sliding door from a window, and a window that is drawn as an empty gap from a doorway.
@@ -206,7 +208,8 @@ the same building model a drawing gives, so the checks, the AI review and the 3D
   thickness (0.15 m), or is given (`pixels_per_meter`).
 - **Rooms** are the enclosed spaces once every opening is closed; they are named `Room 1`, `Room 2`… (no text
   reading yet; the AI review sees the picture and can rename them).
-- **Furniture** comes from the detector (`furniture_boxes`: category and box in the picture's pixels).
+- **Furniture** comes from the trained detector (`services/furniture_detector.py`), once the walls and the scale are known:
+  it is shown the plan clean, straight and at the size that it learned from (`detect_in_plan`).
 
 ARCHITECTURE.md §4.6 says how it works. `examples/floor-plan-darkmode.png` (a 36'-0" × 52'-4" house) comes out
 11.28 × 16.47 m against 10.97 × 15.95 m, with 26 walls, 16 doors, 9 windows and 12 rooms; it is also a viewer fixture

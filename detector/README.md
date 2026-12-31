@@ -128,9 +128,13 @@ round's score. To stop after the current round: `touch detector/runs/furniture/S
 ## 4. Check a model on a picture
 
 `detector/eval/` has hand-made boxes for plan pictures that we may not train on, such as
-`examples/floor-plan-darkmode.png`. `eval_detector.py` runs models as an upload does (the same tiles, the same
-inversion of dark-mode plans, the server's minimum score) and counts per class what they found, missed and got wrong.
-A box counts when it overlaps an object of its class by IoU 0.5 or more.
+`examples/floor-plan-darkmode.png`. `eval_detector.py` runs models as an upload does and counts per class what they
+found, missed and got wrong. A box counts when it overlaps an object of its class by IoU 0.5 or more.
+
+An upload is made clean and straight first, and then shown at 90 pixels per meter, however large the picture is
+(`SEEN_AT` in `backend/app/services/furniture_detector.py`). That is where furniture-v1 finds the most in the four real
+drawings that we have: 32 of 60 pieces, but 12 at 50 pixels per meter and 2 at 40. A model that learned from pictures
+of another size may need another number there.
 
 ```bash
 cd backend

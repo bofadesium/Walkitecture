@@ -2,6 +2,27 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Photos, blueprints and scans of floor plans
+
+- **A photo of a plan is read wherever the paper lies:** on a dark, black or patterned table, taken from the side, with a cup beside
+  it or a hand's shadow on it, and when the paper is a bit bent. The table became a wall before, or no walls were found at all.
+- **Blueprints, scans with black edges and plans that are cut out right at their outer walls** are read, too. So are plans of only one
+  or two rooms.
+- **Thin lines count also where they are no more than gray,** as in a small picture. The sample office lost all its windows in one.
+- **In a plan that is nothing but walls with gaps, every window was an open doorway to the street.** Now one gap is the way in, and
+  the others in outer walls are windows.
+- **How much furniture is recognized no longer depends on how large the picture is.** The detector sees every plan straight, clean and
+  at the size that it learned from. In small pictures it found hardly anything.
+- How it works: `raster_page.py` (new) finds the page in a picture. `detect_in_plan` in `furniture_detector.py` comes after the walls
+  now, when the scale is known. `_empty_windows` in `raster_rooms.py` is about the gaps. ARCHITECTURE.md §4.6 says more.
+- Tested: 1,478 server tests, 49 of them new, 35 of which fail without the change; ruff. Of 24 made-up flats with solid walls, 24 come
+  out as drawn from a blueprint, 21 on a dark table, 23 from the side, 23 with black edges and 24 cut out at the walls. Before, it
+  was 0, 0, 0, 3 and 0 of 8. Of 60 pieces of furniture in pictures of the four real drawings, the detector finds 25 in small ones,
+  before 2, and 20 to 28 in larger ones, before 24 to 31. 80 damaged plans and 170 other pictures don't crash it. A photo takes 1.1
+  seconds, before 3.7. In a browser: the smoke test with an uploaded picture, and the outdoors test. All these photos, blueprints
+  and scans are made up; no real one was at hand. Hatched walls on a photo, outlined ones on a dark table, strongly bent paper, and
+  one or two rooms on a dark page still fail now and then.
+
 ## 2026-12-31 — Doors open the way they are drawn, and double doors have two leaves
 
 - **The doors of an uploaded plan have their hinges where the drawing has them, and open to the side that it shows.** That goes for

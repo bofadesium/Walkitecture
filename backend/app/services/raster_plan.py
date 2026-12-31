@@ -3,9 +3,10 @@
 The same `ParseResult` as `dxf_parser.parse_dxf`, so everything after it (guardrails, review, scene) is shared.
 Classic image processing, no trained model, so it works on any plan picture today:
 
-* Picture  - PNG/JPEG/WebP/TIFF/BMP, or the first page of a PDF, as grayscale (plan_image.py). Dark-mode
-             plans (light walls on a dark background) are inverted; uneven lighting (phone photos) is
-             flattened; a slightly rotated scan is straightened; a small picture is enlarged.
+* Picture  - PNG/JPEG/WebP/TIFF/BMP, or the first page of a PDF, as grayscale (plan_image.py). Light lines on
+             a dark or colored page are inverted, what is around a sheet of paper and the shadows on it are taken
+             away, and a photo from the side is straightened (raster_page.py), as is a scan that is a little
+             rotated. A small picture is enlarged.
 * Walls    - thick strokes, gray areas, two lines each, or areas with a pattern of lines in them. These ways
              are tried one after the other, and the one that gives the most of a plan is taken. How thick
              walls are is read from the ink itself (raster_walls.py, raster_outlines.py). What looks like a
@@ -20,8 +21,8 @@ Classic image processing, no trained model, so it works on any plan picture toda
              thickness, or given by the user.
 * Rooms    - the enclosed spaces between the walls (with every opening closed), named "Room N" (no text
              reading yet: the AI review with the picture can name them).
-* Furniture - optional boxes from the furniture detector (services/furniture_detector.py), placed with
-             the same rules as DWG furniture.
+
+The furniture comes after that (furniture_detector.py): its detector has to know where the plan is, and how large.
 
 Image coordinates (x right, y down) become plan meters (x right, y up), origin at the walls' lower left.
 """
@@ -30,6 +31,7 @@ import logging
 import math
 import sys
 import tempfile
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
@@ -39,8 +41,8 @@ import numpy as np
 
 from app.config import Settings
 from app.schemas.building import Building, Point2, Room, Wall
-from app.schemas.parse import FURNITURE_CATEGORIES, ParseOptions
-from app.services import plan_image, sandbox
+from app.schemas.parse import ParseOptions
+from app.services import plan_image, raster_page, sandbox
 from app.services.drawn_doors import hang_as_drawn
 from app.services.dxf_parser import (
     ParseError,
@@ -51,13 +53,12 @@ from app.services.dxf_parser import (
     _r,
     _snap_endpoints,
 )
-from app.services.furniture_placement import FurnitureCandidate, place_furniture
 from app.services.geometry import MIN_WALL_LENGTH, validate_building
 from app.services.raster_gaps import Gap, Neighbors, classify, join, lines_of, mend, no_small_doors
-from app.services.raster_outlines import outlined_walls
+from app.services.raster_outlines import THICKEST, VERY_THICK, outlined_walls
 from app.services.raster_rooms import is_no_plan, looks_right, plan_area, settle_by_rooms
 from app.services.raster_strays import beside_plan, frame, islands, leaves_of, lining, loose
-from app.services.raster_walls import Piece, Widths, covered, line_width, wall_mask, wall_pieces, wall_widths
+from app.services.raster_walls import Piece, Widths, covered, drawn, line_width, wall_mask, wall_pieces, wall_widths
 
 logger = logging.getLogger(__name__)
 
@@ -71,10 +72,13 @@ MAX_DOOR = 2.6  # m: wider "doors" are not doors
 WINDOW = (0.3, 5.0)  # m
 MIN_ROOM_AREA = 1.0  # m²
 GRAY = (90, 216)  # neither black nor white
+FAINT = 45  # darker than the paper beside it: a thin line, which is no more than gray in a small picture
 SHADE = 12  # how much the shade of an evenly gray area may differ
 WALLS = (0.025, 0.25)  # of the picture's area: a shade of gray that walls may be drawn in
 THIN = 1 / 150  # of the picture's longer side: where all strokes are that thin, they are no walls
 PLAN = 0.4  # of the area that anything is drawn in: enough for the rooms of a plan
+SURE = 1.0  # what raster_rooms.looks_right says of the right walls, where doors are drawn with their swing
+PLAIN = 0.25  # and where they aren't: 0.2 or less for other lines
 FRAMED = 0.25  # of the area inside a line around everything else: where less is drawn, that line is a wall
 SMALLEST = 0.05  # of the area inside a frame around the page: the plan is larger
 HATCHES = 1 / 550, 1 / 370, 1 / 245, 1 / 165, 1 / 110  # of the picture's longer side: how far apart its lines may be
@@ -82,7 +86,7 @@ MOST_PIECES = 3000  # pieces of wall: a floor with 400 rooms has 700
 CHECKED = 250  # gaps: enough to see whether there are any doors in them
 MANY = 800  # pieces of wall: where there are more, the lines of a hatch aren't closed yet
 LETTER = 1 / 40  # of the picture's longer side: a letter is smaller
-PAPER = 12  # a wall is thinner than this part of the picture's longer side
+REST = 0.01  # of the ink: so little of it may be left over where nothing but walls is drawn
 SKETCH = 1000  # px: the longer side of the copy that tells how much a picture is turned
 ZOOMED = 1600  # px: the longer side of a picture is made this long, if it is shorter
 MAX_ZOOM = 3.0
@@ -94,8 +98,6 @@ NO_WALLS = (
     "No walls found in the picture. It works with walls drawn as thick lines, as gray or hatched areas or as two lines "
     "each. If they are, try a larger or sharper picture."
 )
-
-FurnitureBox = tuple  # (category, x0, y0, x1, y1) or (category, x0, y0, x1, y1, score), image pixels
 
 
 class ImageReadError(ParseError):
@@ -153,29 +155,9 @@ def _gray_from(output: bytes) -> np.ndarray:
 
 
 def _normalize(gray: np.ndarray) -> tuple[np.ndarray, bool]:
-    """Ink dark on white paper, lighting flattened. Returns (image, was dark mode)."""
-    h, w = gray.shape
-    band = max(2, min(h, w) // 50)
-    border = np.concatenate(
-        [gray[:band].ravel(), gray[-band:].ravel(), gray[:, :band].ravel(), gray[:, -band:].ravel()]
-    )
-    dark = float(np.median(border)) < 110
-    image = 255 - gray if dark else gray.copy()
-    paper = np.maximum(_paper(image).astype(np.float32), 1)
-    flat = np.clip(image.astype(np.float32) / paper * 255, 0, 255).astype(np.uint8)
-    return flat, dark
-
-
-def _paper(image: np.ndarray) -> np.ndarray:
-    """How bright the paper is at every pixel. The lightest value around it, as far as the thickest walls are wide: that
-    leaves out the ink and keeps the lighting. On a small copy, because `around` may be a few hundred pixels."""
-    h, w = image.shape
-    step = max(1, max(h, w) // 500)
-    lightest = cv2.dilate(image, np.ones((step, step), np.uint8))[::step, ::step]
-    around = max(15, max(h, w) // (PAPER * step)) | 1
-    paper = cv2.morphologyEx(lightest, cv2.MORPH_CLOSE, np.ones((around, around), np.uint8))
-    paper = cv2.GaussianBlur(paper, (around, around), 0)
-    return cv2.resize(paper, (w, h), interpolation=cv2.INTER_LINEAR)
+    """Ink dark on white paper, with nothing around it and no shadow on it. Returns (image, was light on dark)."""
+    dark = raster_page.is_light_on_dark(gray)
+    return raster_page.on_white_paper(255 - gray if dark else gray), dark
 
 
 class _Ink(NamedTuple):
@@ -191,6 +173,7 @@ def _ink(image: np.ndarray) -> _Ink:
     """The ink of a picture."""
     otsu, _ = cv2.threshold(image, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     ink, light, edge = image < min(max(otsu, 70), 190), None, 0.0
+    ink |= cv2.morphologyEx(image, cv2.MORPH_BLACKHAT, np.ones((5, 5), np.uint8)) > FAINT
     # Only areas count: thin lines and the edges of a blurred picture are lighter than the ink they are drawn with.
     square = np.ones((3, 3), np.uint8)
     even = cv2.dilate(image, square) - cv2.erode(image, square) < 40
@@ -243,17 +226,50 @@ def _skew_degrees(ink: np.ndarray) -> float:
     return max(tries, key=in_rows)
 
 
-def _rotate(image: np.ndarray, degrees: float, fill: int) -> tuple[np.ndarray, np.ndarray]:
-    """The image rotated by `degrees`, on a canvas that holds all of it (gaps filled with `fill`), and the 2x3 matrix
-    used. On a canvas of the same size, a plan that isn't in the middle of its page would lose a corner."""
-    h, w = image.shape
-    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, 1.0)
+class _View(NamedTuple):
+    """How a picture is made straight."""
+
+    matrix: np.ndarray  # 3x3, from its pixels to those of the straight one
+    size: tuple[int, int]  # width and height of the straight one: all of the picture fits
+    rotated: float = 0.0  # degrees
+    tilted: float = 0.0  # degrees between looking straight down and how the photo was taken
+
+    def of(self, image: np.ndarray) -> np.ndarray:
+        """The straight picture, with white paper around it."""
+        if np.array_equal(self.matrix[2], (0, 0, 1)):
+            return cv2.warpAffine(image, self.matrix[:2], self.size, flags=cv2.INTER_LINEAR, borderValue=255)
+        return cv2.warpPerspective(image, self.matrix, self.size, flags=cv2.INTER_LINEAR, borderValue=255)
+
+    def smaller(self, zoom: float) -> "_View":
+        """The same for a picture that isn't enlarged."""
+        size = math.ceil(self.size[0] / zoom), math.ceil(self.size[1] / zoom)
+        return self._replace(
+            matrix=np.diag([1 / zoom, 1 / zoom, 1]) @ self.matrix @ np.diag([zoom, zoom, 1]), size=size
+        )
+
+    def as_json(self) -> dict:
+        return {"matrix": self.matrix.tolist(), "size": list(self.size)}
+
+
+def _straight_view(image: np.ndarray, ink: np.ndarray) -> _View | None:
+    """How to look at a picture so that its walls are straight, or None if they are."""
+    tilt = raster_page.find_tilt(image)
+    if tilt is not None:
+        return _View(*raster_page.from_above(tilt, image.shape), rotated=tilt.level, tilted=tilt.degrees)
+    skew = _skew_degrees(ink)
+    return _View(*_rotation(image.shape, skew), rotated=skew) if 0.2 <= abs(skew) <= 20 else None
+
+
+def _rotation(shape: tuple[int, int], degrees: float) -> tuple[np.ndarray, tuple[int, int]]:
+    """The 3x3 matrix that turns a picture, and the width and height of a canvas that holds all of it. On one that is as
+    large as the picture, a plan that isn't in the middle of its page would lose a corner."""
+    h, w = shape
+    matrix = np.vstack([cv2.getRotationMatrix2D((w / 2, h / 2), degrees, 1.0), (0, 0, 1)])
     cos, sin = abs(matrix[0, 0]), abs(matrix[0, 1])
     width, height = math.ceil(w * cos + h * sin), math.ceil(h * cos + w * sin)
     matrix[0, 2] += (width - w) / 2
     matrix[1, 2] += (height - h) / 2
-    rotated = cv2.warpAffine(image, matrix, (width, height), flags=cv2.INTER_LINEAR, borderValue=fill)
-    return rotated, matrix
+    return matrix, (width, height)
 
 
 # --- Scale ---------------------------------------------------------------------------------------
@@ -371,12 +387,11 @@ def parse_image(
     settings: Settings,
     *,
     pixels_per_meter: float | None = None,
-    furniture_boxes: list[FurnitureBox] | None = None,
 ) -> ParseResult:
     """Build a building model from a floor plan picture (bytes of a PNG/JPEG/PDF..., or load_plan_image's array).
 
-    `pixels_per_meter` (in load_plan_image's pixels) skips the scale guess. `furniture_boxes`:
-    (category, x0, y0, x1, y1[, score]) in the same pixels, e.g. from the furniture detector.
+    `pixels_per_meter` (in load_plan_image's pixels) skips the scale guess. The furniture comes after that
+    (pipeline.build_image_model): the detector has to know the scale.
     """
     gray = load_plan_image(data) if isinstance(data, bytes | bytearray) else data
     if gray.ndim != 2 or gray.dtype != np.uint8:
@@ -387,17 +402,18 @@ def parse_image(
     if zoom > 1:
         image = cv2.resize(image, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
     ink = _ink(image)
-    skew, matrix = _skew_degrees(ink.all), np.eye(2, 3)
-    if 0.2 <= abs(skew) <= 20:
-        image, matrix = _rotate(image, skew, 255)
+    view = _straight_view(image, ink.all)
+    if view is not None:
+        image = view.of(image)
         ink = _ink(image)
-        warnings.append(f"The picture was rotated {skew:.1f}° to straighten the walls.")
-    else:
-        skew = 0.0
+        if view.tilted:
+            warnings.append(f"The photo was taken from the side ({view.tilted:.0f}°) and straightened.")
+        else:
+            warnings.append(f"The picture was rotated {view.rotated:.1f}° to straighten the walls.")
     found = _find_walls(ink)
     if found is None:
         raise ParseError(NO_WALLS)
-    pieces, gaps, widths, hollow, area, _ = _closer(image, found, MAX_ZOOM / zoom)
+    pieces, gaps, widths, hollow, area, *_ = _closer(image, found, MAX_ZOOM / zoom)
     if len(pieces) < 3:
         raise ParseError("Fewer than 3 walls found in the picture. Is it a floor plan?")
     ppm, scale_source = _scale(pieces, gaps, pixels_per_meter * zoom if pixels_per_meter else None)
@@ -447,30 +463,11 @@ def parse_image(
         for i, c in enumerate(centerlines, start=1)
     ]
     _place_openings(walls, openings, options, settings, warnings)
-    drawn = [swing for gap in gaps if gap.kind == "door" for swing in gap.swings]
-    hang_as_drawn(walls, [tuple(to_plan(p) for p in swing) for swing in drawn])
+    swings = [swing for gap in gaps if gap.kind == "door" for swing in gap.swings]
+    hang_as_drawn(walls, [tuple(to_plan(p) for p in swing) for swing in swings])
     rooms = _rooms(walls, image.shape, to_px, to_plan, ppm)
 
-    furniture, unresolved_boxes = [], 0
-    if furniture_boxes and options.place_furniture:
-        candidates = []
-        for box in furniture_boxes:
-            category, bx0, by0, bx1, by1 = box[:5]
-            if category not in FURNITURE_CATEGORIES:
-                unresolved_boxes += 1
-                continue
-            corners = [(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)]
-            points = [to_plan(tuple(matrix @ np.array([cx * zoom, cy * zoom, 1.0]))) for cx, cy in corners]
-            candidates.append(
-                FurnitureCandidate(
-                    block=f"detected {category}", layer="image", category=category, matched_by="detector", points=points
-                )  # fmt: skip
-            )
-        furniture = place_furniture(candidates, walls, warnings)
-        if unresolved_boxes:
-            warnings.append(f"Ignored {unresolved_boxes} detected furniture boxes with unknown categories.")
-
-    building = Building(ceiling_height=ceiling, walls=walls, rooms=rooms, furniture=furniture)
+    building = Building(ceiling_height=ceiling, walls=walls, rooms=rooms, furniture=[])
     for problem in validate_building(building):
         warnings.append(f"Validation: {problem.message}")
     if scale_source.startswith("walls"):
@@ -492,9 +489,11 @@ def parse_image(
             "height": int(gray.shape[0]),
             "darkMode": dark,
             "hollowWalls": hollow,
-            "rotatedDegrees": round(skew, 2),
+            "rotatedDegrees": round(view.rotated, 2) if view else 0.0,
+            "tiltedDegrees": round(view.tilted, 1) if view else 0.0,
             "wallWidthPx": round(widths.usual / zoom, 2),
         },  # fmt: skip
+        "straightView": view.smaller(zoom).as_json() if view else None,  # None: it was straight
         "pixelOrigin": [round(x0 / zoom, 3), round(y1 / zoom, 3)],  # plan (0, 0) in the straightened picture
         "planOrigin": None,
         "wallStyle": "image",
@@ -503,7 +502,7 @@ def parse_image(
         "windowCount": sum(o.type == "window" for w in walls for o in w.openings),
         "doorCount": sum(o.type == "door" for w in walls for o in w.openings),
         "roomCount": len(rooms),
-        "furnitureCount": len(furniture),
+        "furnitureCount": 0,
         "unresolvedFurnitureBlocks": [],
         "gaps": {kind: sum(g.kind == kind for g in gaps) for kind in ("door", "doorway", "window", "solid", "open")},
     }
@@ -523,6 +522,7 @@ class _Found(NamedTuple):
     widths: Widths
     hollow: bool  # only their outlines are drawn
     area: float  # how much of a plan they are (raster_rooms.plan_area)
+    rooms: int
     frame: list[Piece]  # around the page, if there is one that is as thick as a wall
 
     @property
@@ -530,15 +530,26 @@ class _Found(NamedTuple):
         """To compare it with what else was found in the same picture."""
         return self.area * looks_right(self.gaps)
 
+    @property
+    def is_plan(self) -> bool:
+        """Whether these are walls for sure, if they are large enough. A single room may be a frame."""
+        swings = any(gap.leaves for gap in self.gaps)
+        return self.rooms > 1 and looks_right(self.gaps) >= (SURE if swings else PLAIN)
+
 
 def _find_walls(ink: _Ink) -> _Found | None:
     """The walls of the plan. They are thick strokes, gray areas, two lines each, or have a pattern in them: whatever
     makes the most of a plan."""
-    widths = wall_widths(ink.strong)
-    ways = [lambda: _filled(ink.all | ink.strong, ink.strong)]
+    widths = wall_widths(ink.strong, everything=ink.all)
+    ways = [lambda: _filled(ink.all | ink.strong, ink.strong, widths)]
     if ink.light is not None:
-        ways.append(lambda: _filled(ink.light, ink.light, ink.edge))
-    ways += [lambda: _outlined(ink.all), lambda: _hatched(ink.all)]
+        ways.append(lambda: _filled(ink.light, ink.light, wall_widths(ink.light), ink.edge))
+    ways += [
+        lambda: _outlined(ink.all),
+        lambda: _filled(ink.all | ink.strong, ink.strong, wall_widths(ink.strong, lines=2)),
+        lambda: _hatched(ink.all),
+        lambda: _nothing_but_walls(ink.strong),
+    ]
     if widths is None or (not widths.lines and widths.usual < max(ink.all.shape) * THIN):  # there are only lines
         ways.append(ways.pop(0))
     best = None
@@ -550,7 +561,7 @@ def _find_walls(ink: _Ink) -> _Found | None:
                 return plan
         if found is not None and (best is None or found.likely > best.likely):
             best = found
-        if found is not None and found.area >= PLAN * _drawn_area(ink.all):
+        if found is not None and found.is_plan and found.area >= PLAN * _drawn_area(ink.all):
             break
     return best
 
@@ -594,9 +605,8 @@ def _erased(ink: _Ink, pieces: list[Piece]) -> _Ink:
     return _Ink(*masks, line_width(masks[0]) if ink.edge else 0.0)
 
 
-def _filled(ink: np.ndarray, strong: np.ndarray, edge: float = 0.0) -> _Found | None:
+def _filled(ink: np.ndarray, strong: np.ndarray, widths: Widths | None, edge: float = 0.0) -> _Found | None:
     """Walls that are thick strokes. `edge`: how thick the lines around them are. A wall ends in the middle of them."""
-    widths = wall_widths(strong)
     if widths is None or widths.length < max(ink.shape) / 4:
         return None
     walls = wall_mask(strong, widths)
@@ -607,12 +617,28 @@ def _filled(ink: np.ndarray, strong: np.ndarray, edge: float = 0.0) -> _Found | 
     return _pieces_and_gaps(ink, walls, widths)
 
 
+def _nothing_but_walls(ink: np.ndarray) -> _Found | None:
+    """Walls that are thick and thin strokes, with no lines in the picture: nothing else is drawn, not even a letter."""
+    found = _filled(ink, ink, wall_widths(ink, lines=0))
+    if found is None:
+        return None
+    rest = np.count_nonzero(ink & ~drawn(found.pieces, ink.shape, pad=3))
+    return found if rest <= REST * np.count_nonzero(ink) else None
+
+
 def _outlined(ink: np.ndarray) -> _Found | None:
     """Walls that are two lines each."""
-    outlined = outlined_walls(ink, line_width(ink))
-    if outlined is None or outlined.widths.length < max(ink.shape) / 4:
-        return None
-    return _pieces_and_gaps(ink, *outlined, connected=True, hollow=True)
+    best = None
+    for thickest in (THICKEST, VERY_THICK):
+        outlined = outlined_walls(ink, line_width(ink), thickest)
+        if outlined is None or outlined.widths.length < max(ink.shape) / 4:
+            continue
+        found = _pieces_and_gaps(ink, *outlined, connected=True, hollow=True)
+        if found is not None and (best is None or found.likely > best.likely):
+            best = found
+        if best is not None and best.is_plan:
+            break
+    return best
 
 
 def _hatched(ink: np.ndarray) -> _Found | None:
@@ -655,7 +681,7 @@ def _pieces_and_gaps(ink, mask, widths, *, connected=False, hollow=False, most=M
     lines = lines_of(ink, mask, widths, hollow)
     known: dict[tuple, Gap] = {}  # most gaps stay the same when a wrong piece is gone
     while walls.pieces:
-        gaps = walls.gaps(max(ink.shape) / 3)
+        gaps = walls.gaps(max(ink.shape) / 2)
         for k, gap in enumerate(gaps):
             key = gap.p, gap.q, gap.piece.t, gap.partner.t, gap.in_line
             if key in known:
@@ -665,13 +691,13 @@ def _pieces_and_gaps(ink, mask, widths, *, connected=False, hollow=False, most=M
                 known[key] = gap
                 if len(known) % CHECKED == 0 and looks_right(known.values()) < 1 / CHECKED:
                     return None  # this is no plan, and it would take long to look at all of it
-        no_small_doors(gaps)
+        no_small_doors(gaps, widths.usual)
         wrong = leaves_of(gaps, walls.pieces) or loose(walls, gaps, max(ink.shape) / 12) or lining(walls.pieces, gaps)
         if not wrong:
             wrong = islands(walls, gaps) if connected else beside_plan(walls, gaps)
         if not wrong:
-            area = plan_area(walls.pieces, gaps, ink.shape)
-            return _Found(walls.pieces, gaps, widths, hollow, area, frame(walls, gaps, ink.shape))
+            area, rooms = plan_area(walls.pieces, gaps, ink.shape)
+            return _Found(walls.pieces, gaps, widths, hollow, area, rooms, frame(walls, gaps, ink.shape))
         walls.remove(wrong)
     return None
 
@@ -696,26 +722,38 @@ def _drawn_area(ink: np.ndarray) -> float:
     return whole / small**2
 
 
+def in_picture(stats: dict, points: Iterable[Point2]) -> list[Point2]:
+    """Where points of the plan (meters) are in the picture that it was read from (pixels)."""
+    ppm, (ox, oy) = stats["pixelsPerMeter"], stats["pixelOrigin"]
+    view = stats.get("straightView")
+    back = np.linalg.inv(view["matrix"]) if view else np.eye(3)
+    seen = (back @ (ox + x * ppm, oy - y * ppm, 1.0) for x, y in points)
+    return [(float(x / z), float(y / z)) for x, y, z in seen]
+
+
 def straightened(gray: np.ndarray, stats: dict) -> np.ndarray:
-    """The picture as parse_image measured it (normalized, straightened): for drawing the review image."""
+    """The picture as parse_image measured it: clean and straight."""
     image, _ = _normalize(gray)
-    degrees = (stats.get("image") or {}).get("rotatedDegrees") or 0.0
-    return _rotate(image, degrees, 255)[0] if degrees else image
+    view = stats.get("straightView")
+    return _View(np.array(view["matrix"]), tuple(view["size"])).of(image) if view else image
+
+
+def cut_out(gray: np.ndarray, stats: dict, crop: tuple[float, float, float, float], ppm: float) -> np.ndarray:
+    """What is inside `crop` (plan meters), clean and straight, with `ppm` pixels per meter. Beyond the edge of the
+    picture there is white paper."""
+    there, (ox, oy) = stats["pixelsPerMeter"], stats["pixelOrigin"]
+    x0, y0, x1, y1 = crop
+    corner = np.float32([[1, 0, -round(ox + x0 * there)], [0, 1, -round(oy - y1 * there)]])
+    size = max(1, round((x1 - x0) * there)), max(1, round((y1 - y0) * there))
+    part = cv2.warpAffine(straightened(gray, stats), corner, size, flags=cv2.INTER_NEAREST, borderValue=255)
+    size = max(1, round((x1 - x0) * ppm)), max(1, round((y1 - y0) * ppm))
+    return cv2.resize(part, size, interpolation=cv2.INTER_AREA if ppm < there else cv2.INTER_CUBIC)
 
 
 def render_source(gray: np.ndarray, stats: dict, crop: tuple[float, float, float, float], long_side: int) -> bytes:
     """PNG of the picture inside `crop` (plan meters), `long_side` px across: the review's 'drawing.png'."""
-    image = straightened(gray, stats)
-    ppm = stats["pixelsPerMeter"]
-    ox, oy = stats["pixelOrigin"]
     x0, y0, x1, y1 = crop
-    left, right = int(max(0, ox + x0 * ppm)), int(min(image.shape[1], ox + x1 * ppm))
-    top, bottom = int(max(0, oy - y1 * ppm)), int(min(image.shape[0], oy - y0 * ppm))
-    part = image[top:bottom, left:right] if right > left and bottom > top else image
-    k = long_side / max(part.shape)
-    part = cv2.resize(part, (max(1, round(part.shape[1] * k)), max(1, round(part.shape[0] * k))),
-                      interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_LINEAR)  # fmt: skip
-    ok, png = cv2.imencode(".png", part)
+    ok, png = cv2.imencode(".png", cut_out(gray, stats, crop, long_side / max(x1 - x0, y1 - y0)))
     if not ok:
         raise ImageReadError("Could not encode the picture.")
     return png.tobytes()

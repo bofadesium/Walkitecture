@@ -26,7 +26,7 @@ from app.services import furniture_detector, guardrails, plan_images, raster_pla
 from app.services.drawing_reader import DrawingReadError
 from app.services.dxf_parser import ParseError, ParseResult
 from app.services.furniture_llm import classify_unknown_furniture
-from app.services.furniture_placement import place_furniture
+from app.services.furniture_placement import FurnitureCandidate, place_furniture
 from app.services.layers import layer_patterns
 from app.services.llm import LLMUnavailable
 from app.services.llm_classify import propose_classification
@@ -121,26 +121,50 @@ async def build_image_model(
     stage: Stage = _no_stage,
     options: ParseOptions | None = None,
     pixels_per_meter: float | None = None,
-    furniture_boxes: list | None = None,
 ) -> Built:
     """A floor plan picture or PDF (raster_plan.py) to a checked building model: the same checks, AI review
-    and fixes as a DWG, without the layer steps (a picture has no layers). `data` is the file, or the picture
-    already read from it (raster_plan.read_plan_image). `pixels_per_meter` and `furniture_boxes` ((category, x0,
-    y0, x1, y1[, score]), e.g. from the furniture detector) are in that picture's pixels. Raises ParseError
-    (ImageReadError) only when the file cannot be read; a picture with no walls comes back with `error`."""
+    and fixes as a DWG, without the layer steps (a picture has no layers), and furniture from the detector (when a
+    model is configured). `data` is the file, or the picture already read from it (raster_plan.read_plan_image).
+    `pixels_per_meter` is in that picture's pixels. Raises ParseError (ImageReadError) only when the file cannot be
+    read; a picture with no walls comes back with `error`."""
     ai_run = _AiRun(ai, settings)
     effective = options or ParseOptions()
     await stage("reading")
     gray = await raster_plan.read_plan_image(data, settings) if isinstance(data, bytes) else data
     drawing = {"source": "image", "width": int(gray.shape[1]), "height": int(gray.shape[0])}
     try:
-        result = await workers.run(settings, _parse_image, gray, effective, settings, pixels_per_meter, furniture_boxes)
+        result = await workers.run(settings, _parse_image, gray, effective, settings, pixels_per_meter)
     except workers.DrawingTooComplex:
         raise
     except ParseError as exc:
         return Built(drawing, None, exc, effective, ai_run.report)
     drawing["image"] = result.stats.get("image")
+    if effective.place_furniture:
+        await _detect_furniture(gray, result, settings, stage, ai_run.report)
     return await _check(result, drawing, effective, ai_run, stage, settings, _image_pictures(gray))
+
+
+async def _detect_furniture(gray, result: ParseResult, settings: Settings, stage: Stage, report: CheckReport) -> None:
+    """Adds the furniture that the detector finds in a picture. A failure never fails the plan: it is built without."""
+    if not furniture_detector.model_available(settings):
+        report.notes.append("No furniture detector model configured (DETECTOR_MODEL_PATH): no furniture was detected.")
+        return
+    await stage("furniture")
+    building, found = result.building, []
+    try:
+        found = await workers.run(settings, furniture_detector.detect_in_plan, gray, building, result.stats, settings)
+    except Exception:  # noqa: BLE001
+        logger.exception("Furniture detector failed; building the plan without detected furniture")
+    candidates = [
+        FurnitureCandidate(
+            block=f"detected {kind}", layer="image", category=kind, matched_by="detector",
+            points=[(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+        )
+        for kind, x0, y0, x1, y1, _score in found
+    ]  # fmt: skip
+    building.furniture = place_furniture(candidates, building.walls, result.warnings, rooms=building.rooms)
+    result.stats["furnitureCount"] = len(building.furniture)
+    report.notes.append(f"Furniture detector found {len(found)} item(s).")
 
 
 class _AiRun:
@@ -187,16 +211,14 @@ def _image_pictures(gray) -> Pictures:
     return render
 
 
-def _parse_image(gray, options: ParseOptions, settings: Settings, pixels_per_meter, furniture_boxes) -> ParseResult:
+def _parse_image(gray, options: ParseOptions, settings: Settings, pixels_per_meter) -> ParseResult:
     """Worker-process entry point (run_in_executor passes no keyword arguments)."""
-    return raster_plan.parse_image(
-        gray, options, settings, pixels_per_meter=pixels_per_meter, furniture_boxes=furniture_boxes
-    )
+    return raster_plan.parse_image(gray, options, settings, pixels_per_meter=pixels_per_meter)
 
 
 def _render_image_pair(gray, building, stats: dict) -> tuple[bytes, bytes] | None:
     """The source picture and the model, both cropped to the walls, as PNGs for the review; None without walls."""
-    crop = plan_images._crop(building)
+    crop = plan_images.crop_to(building)
     if crop is None:
         return None
     picture = raster_plan.render_source(gray, stats, crop, plan_images.LONG_SIDE_PX)
@@ -276,25 +298,3 @@ async def identify_furniture(result: ParseResult, settings: Settings) -> None:
     result.stats["furnitureCount"] = len(result.building.furniture)
     result.stats["llmFurniture"] = [f.source_block for f in added]
     result.stats["unresolvedFurnitureBlocks"] = sorted({c.block for c in unresolved if c.matched_by != "llm"})
-
-
-async def build_uploaded_image(
-    data: bytes, settings: Settings, *, ai: bool, stage: Stage = _no_stage, options: ParseOptions | None = None
-) -> Built:
-    """An uploaded picture or PDF: furniture from the detector (when a model is configured), then
-    build_image_model. A detector failure never fails the plan: it is built without detected furniture."""
-    gray = await raster_plan.read_plan_image(data, settings)
-    boxes: list = []
-    if furniture_detector.model_available(settings):
-        await stage("furniture")
-        try:
-            boxes = await workers.run(settings, furniture_detector.detect_furniture, gray, settings)
-        except Exception:  # noqa: BLE001
-            logger.exception("Furniture detector failed; building the plan without detected furniture")
-    built = await build_image_model(gray, settings, ai=ai, stage=stage, options=options, furniture_boxes=boxes)
-    built.report.notes.append(
-        f"Furniture detector found {len(boxes)} item(s)."
-        if furniture_detector.model_available(settings)
-        else "No furniture detector model configured (DETECTOR_MODEL_PATH): no furniture was detected."
-    )
-    return built

@@ -12,7 +12,8 @@ import numpy as np
 
 from app.services.raster_walls import Widths, level_pieces, runs
 
-THICKEST = 1 / 25  # of the picture's longer side
+THICKEST = 1 / 25  # of the picture's longer side: walls are thinner, and kitchen counters aren't
+VERY_THICK = 1 / 14  # of it, when nothing else was found: there is only one room
 SHORTEST = 1 / 160  # of the picture's longer side: smaller areas belong to letters and furniture
 NARROW = 0.5  # share of an area that has to be as thin as a wall
 FULL = 0.95  # share of a straight strip that is free
@@ -75,11 +76,12 @@ class Outlined(NamedTuple):
     widths: Widths
 
 
-def outlined_walls(ink: np.ndarray, line: float) -> Outlined | None:
-    """The walls of which only the outlines are drawn, or None. `line`: how thick the lines are."""
+def outlined_walls(ink: np.ndarray, line: float, thickest: float = THICKEST) -> Outlined | None:
+    """The walls of which only the outlines are drawn, or None. `line`: how thick the lines are. `thickest`: how thick
+    the walls may be, compared to the picture's longer side."""
     free = ~_without_breaks(ink, line)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(free.astype(np.uint8), connectivity=4)
-    areas = _strips(free, labels, stats, max(ink.shape))
+    areas = _strips(free, labels, stats, max(ink.shape), thickest)
     joined = {k: strips for k, strips in areas.items() if _is_joined(strips)}
     straight = {k: _main(strips) for k, strips in areas.items() if k not in joined}
     joined = {k: strips for k, strips in joined.items() if not _is_ring(k, strips, labels, stats)}
@@ -128,19 +130,21 @@ def _without_breaks(ink: np.ndarray, line: float) -> np.ndarray:
     return ink | small[labels]
 
 
-def _strips(free: np.ndarray, labels: np.ndarray, stats: np.ndarray, long_side: int) -> dict[int, list[Strip]]:
+def _strips(
+    free: np.ndarray, labels: np.ndarray, stats: np.ndarray, long_side: int, thickest: float
+) -> dict[int, list[Strip]]:
     """The narrow areas that lines enclose, each as straight strips."""
     h, w = free.shape
     across, down = runs(free), runs(free.T).T
     x, y, wide, high, size = stats.T
-    thin = free & (np.minimum(across, down) <= long_side * THICKEST)
+    thin = free & (np.minimum(across, down) <= long_side * thickest)
     narrow = np.bincount(labels[thin], minlength=len(stats)) >= NARROW * size
     inside = (x > 0) & (y > 0) & (x + wide < w) & (y + high < h) & (np.maximum(wide, high) >= long_side * SHORTEST)
     inside[0] = False
     mask = (narrow & inside)[labels]
     out: dict[int, list[Strip]] = {}
     for level, part in ((True, mask & (across >= down)), (False, (mask & (across < down)).T)):
-        for x0, y0, x1, y1, t in level_pieces(part, 2, long_side * THICKEST, MOST) or ():
+        for x0, y0, x1, y1, t in level_pieces(part, 2, long_side * thickest, MOST) or ():
             middle = int((y0 + y1) / 2), int((x0 + x1) / 2)
             k = int(labels[middle if level else middle[::-1]])
             strip = Strip(level, float(y0 + y1 - t) / 2, float(y0 + y1 + t) / 2, float(x0), float(x1))

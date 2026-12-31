@@ -111,7 +111,7 @@ def share_inside(a: Box, b: Box) -> float:
 
 
 def score(detections: list[tuple], objects: list[Labeled]) -> Score:
-    """detections: (category, x0, y0, x1, y1, score) as furniture_detector.detect_furniture returns them."""
+    """detections: (category, x0, y0, x1, y1, score), in the pixels that the labels are in."""
     s = Score()
     targets = [o for o in objects if o.category is not None]
     ignores = [o for o in objects if o.category is None]

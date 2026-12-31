@@ -442,7 +442,7 @@
      7.6556,
      5.9363
     ],
-    "thickness": 0.1524,
+    "thickness": 0.1523,
     "height": 3.048,
     "openings": [
      {
@@ -458,8 +458,8 @@
      {
       "id": "door_12",
       "type": "door",
-      "offset": 3.7525,
-      "width": 1.7319,
+      "offset": 3.74,
+      "width": 1.7445,
       "height": 2.1336,
       "sillHeight": 0.0,
       "swing": null,
@@ -599,7 +599,7 @@
      9.5507,
      3.627
     ],
-    "thickness": 0.1255,
+    "thickness": 0.1318,
     "height": 3.048,
     "openings": []
    },
@@ -958,11 +958,11 @@
     "name": "Room 11",
     "polygon": [
      [
-      9.626,
+      9.6386,
       4.2859
      ],
      [
-      9.626,
+      9.6386,
       3.558
      ],
      [
@@ -1719,7 +1719,7 @@
      6.9179
     ],
     "size": [
-     2.1156,
+     2.1155,
      3.048,
      0.1255
     ],
@@ -2003,12 +2003,12 @@
     "wallId": "wall_14",
     "openingId": null,
     "position": [
-     8.6847,
+     8.6863,
      1.524,
      3.627
     ],
     "size": [
-     1.8575,
+     1.8606,
      3.048,
      0.113
     ],
@@ -2078,7 +2078,7 @@
     "size": [
      1.2685,
      3.048,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2095,7 +2095,7 @@
     "size": [
      1.5688,
      1.0668,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2112,7 +2112,7 @@
     "size": [
      1.5688,
      0.762,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2139,14 +2139,14 @@
     "wallId": "wall_18",
     "openingId": null,
     "position": [
-     3.2505,
+     3.2443,
      1.524,
      5.9363
     ],
     "size": [
-     1.004,
+     0.9915,
      3.048,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2156,14 +2156,14 @@
     "wallId": "wall_18",
     "openingId": "door_12",
     "position": [
-     4.6185,
+     4.6123,
      2.5908,
      5.9363
     ],
     "size": [
-     1.7319,
+     1.7445,
      0.9144,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2173,14 +2173,14 @@
     "wallId": "wall_18",
     "openingId": null,
     "position": [
-     5.6915,
+     5.6916,
      1.524,
      5.9363
     ],
     "size": [
-     0.4142,
+     0.4141,
      3.048,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2197,7 +2197,7 @@
     "size": [
      0.7279,
      0.9144,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2214,7 +2214,7 @@
     "size": [
      1.0918,
      3.048,
-     0.1524
+     0.1523
     ],
     "rotationY": 0.0
    },
@@ -2571,7 +2571,7 @@
     "size": [
      0.8033,
      3.048,
-     0.1255
+     0.1318
     ],
     "rotationY": 1.570796
    },
@@ -3350,11 +3350,11 @@
     "type": "door",
     "wallId": "wall_18",
     "position": [
-     4.6185,
+     4.6123,
      1.0668,
      5.9363
     ],
-    "width": 1.7319,
+    "width": 1.7445,
     "height": 2.1336,
     "sillHeight": 0.0,
     "rotationY": 0.0,
@@ -3753,8 +3753,10 @@
     "darkMode": true,
     "hollowWalls": false,
     "rotatedDegrees": 0.0,
-    "wallWidthPx": 13.12
+    "tiltedDegrees": 0.0,
+    "wallWidthPx": 13.13
    },
+   "straightView": null,
    "pixelOrigin": [
     79.605,
     1307.992
@@ -3772,8 +3774,8 @@
    "furnitureCount": 0,
    "unresolvedFurnitureBlocks": [],
    "gaps": {
-    "door": 11,
-    "doorway": 5,
+    "door": 12,
+    "doorway": 4,
     "window": 9,
     "solid": 2,
     "open": 1

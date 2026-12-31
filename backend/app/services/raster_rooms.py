@@ -5,6 +5,8 @@ is, and some plans show their windows as empty gaps, as others do with their doo
 gap: a window leads outside, and everybody can get into every room.
 """
 
+import math
+
 import cv2
 import numpy as np
 
@@ -54,24 +56,24 @@ class Spaces:
             for along in (0.5, 0.3, 0.7):
                 for step in range(4):
                     x, y = self._at(p + (q - p) * along + gap.right * side * (first + step / self.small))
-                    if 0 <= y < self.labels.shape[0] and 0 <= x < self.labels.shape[1]:
-                        if (label := int(self.labels[y, x])) != NOTHING:
-                            seen.append(label)
-                            break
+                    there = 0 <= y < self.labels.shape[0] and 0 <= x < self.labels.shape[1]
+                    if (label := int(self.labels[y, x]) if there else OUTSIDE) != NOTHING:
+                        seen.append(label)
+                        break
             found.append(max(seen, key=seen.count) if seen else NOTHING)
         return found[0], found[1]
 
 
-def plan_area(pieces: list[Piece], gaps: list[Gap], shape: tuple[int, int]) -> float:
+def plan_area(pieces: list[Piece], gaps: list[Gap], shape: tuple[int, int]) -> tuple[float, int]:
     """How much of a plan these walls are, in pixels: the area of the rooms that they, their doors and their windows
     enclose. A single one counts half, it may be a frame around the page. And walls that lead nowhere make it less
-    likely."""
+    likely. Also returns how many rooms there are."""
     rooms = Spaces(pieces, [gap for gap in gaps if gap.kind != "open"], shape).area
     if rooms.sum() == 0:
-        return 0.0
+        return 0.0, 0
     one = np.clip((rooms.max() / rooms.sum() - 0.8) / 0.2, 0, 1)
     nowhere = sum(gap.kind == "open" for gap in gaps) / max(len(gaps), 1)
-    return float(rooms.sum() * (1 - 0.5 * one) * (1 - 0.5 * nowhere))
+    return float(rooms.sum() * (1 - 0.5 * one) * (1 - 0.5 * nowhere)), int(np.count_nonzero(rooms))
 
 
 def looks_right(gaps: list[Gap]) -> float:
@@ -107,7 +109,7 @@ def settle_by_rooms(pieces: list[Piece], gaps: list[Gap], shape: tuple[int, int]
     for gap in beside:
         if _divides(gap) and all(room == OUTSIDE or large[room] for room in gap.rooms):
             gap.kind = "doorway"
-    _empty_windows(gaps, pieces, swings)
+    _empty_windows(gaps, pieces, swings, len(large), ppm)
     for gap in gaps:
         if gap.kind == "doorway" and gap.width / ppm < DOOR[0]:  # nobody gets through
             gap.kind = "solid"
@@ -119,16 +121,37 @@ def _divides(gap: Gap) -> bool:
     return NOTHING not in gap.rooms and gap.rooms[0] != gap.rooms[1]
 
 
-def _empty_windows(gaps: list[Gap], pieces: list[Piece], swings: bool) -> None:
+def _empty_windows(gaps: list[Gap], pieces: list[Piece], swings: bool, rooms: int, ppm: float) -> None:
     """Some plans show a window as an empty gap or, where walls are two lines, as an empty box."""
     outer = [gap for gap in gaps if _divides(gap) and OUTSIDE in gap.rooms]
     glass = sum(gap.kind == "window" and _has_glass(gap) for gap in outer)
     boxes = [gap for gap in outer if gap.box and not _at_a_crossing(gap, pieces)]
-    empty = [gap for gap in outer if gap.kind == "doorway"] if swings and any(gap.leaves for gap in outer) else []
+    empty = [gap for gap in outer if gap.kind == "doorway"]
+    if not swings:  # doors are empty gaps, too
+        ways_in = _entrances(empty, [gap for gap in gaps if _is_way(gap) and OUTSIDE not in gap.rooms], rooms, ppm)
+        empty = [gap for gap in empty if not any(gap is way for way in ways_in)]
+    elif not any(gap.leaves for gap in outer):
+        empty = []
     for windows in (boxes, empty):
         if len(windows) >= CLEARLY * glass:
             for gap in windows:
                 gap.kind = "window"
+
+
+def _entrances(outer: list[Gap], inner: list[Gap], rooms: int, ppm: float) -> list[Gap]:
+    """Which of the gaps in the outer walls are doors, where nothing tells them from windows: one for all rooms that one
+    gets to from there. It is as wide as a door, and most of the other rooms are behind the same one: the hallway."""
+    inside = _connected(inner, rooms)
+    doors = np.bincount([room for gap in inner for room in gap.rooms], minlength=rooms)
+    likely = {}
+    for gap in outer:
+        room = max(gap.rooms)
+        odd = max(abs(gap.width / ppm - 0.9) - 0.1, 0)
+        group = int(inside[room])
+        likely[group] = min(
+            likely.get(group, (math.inf, 0, gap)), (odd, -int(doors[room]), gap), key=lambda one: one[:2]
+        )
+    return [gap for _, _, gap in likely.values()]
 
 
 def _has_glass(gap: Gap) -> bool:
@@ -152,13 +175,23 @@ def _at_a_crossing(gap: Gap, pieces: list[Piece]) -> bool:
     return False
 
 
+def _is_way(gap: Gap) -> bool:
+    """Whether one gets through a gap from one room to another, or outside."""
+    return _divides(gap) and gap.kind in ("door", "doorway", "open")
+
+
+def _connected(ways: list[Gap], rooms: int) -> np.ndarray:
+    """A number for each room, which it shares with all that one gets to from there."""
+    group = np.arange(rooms)
+    for gap in ways:
+        group[group == group[gap.rooms[0]]] = group[gap.rooms[1]]
+    return group
+
+
 def _ways_in(gaps: list[Gap], large: list[bool], ppm: float) -> None:
     """Rooms that nobody can get into: a line across a gap in their walls is a sliding door."""
     between = [gap for gap in gaps if _divides(gap)]
-    group = np.arange(len(large))  # rooms with a way from one to the other have the same number
-
-    def unite(gap: Gap) -> None:
-        group[group == group[gap.rooms[0]]] = group[gap.rooms[1]]
+    group = _connected([gap for gap in between if _is_way(gap)], len(large))
 
     def ways_into(room: int) -> list[Gap]:
         """What may be a door on the way to a room from the others."""
@@ -171,9 +204,6 @@ def _ways_in(gaps: list[Gap], large: list[bool], ppm: float) -> None:
             and sum(group[side] == group[room] for side in gap.rooms) == 1
         ]
 
-    for gap in between:
-        if gap.kind in ("door", "doorway", "open"):
-            unite(gap)
     rooms = np.flatnonzero(large)
     while rooms.size:
         in_group = np.bincount(group[rooms], minlength=len(group))
@@ -188,7 +218,7 @@ def _ways_in(gaps: list[Gap], large: list[bool], ppm: float) -> None:
             doors = [min(ways, key=lambda gap: (gap.kind != "window", abs(gap.width / ppm - 0.9)))]
         for gap in doors:
             gap.kind = "door"
-            unite(gap)
+            group[group == group[gap.rooms[0]]] = group[gap.rooms[1]]
 
 
 def _is(gap: Gap, meters: tuple[float, float], ppm: float) -> bool:

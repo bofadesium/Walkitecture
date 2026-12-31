@@ -29,6 +29,7 @@ SURE_SWING = 0.85  # needed where there is a line, too, such as a threshold
 WHOLE_SWING = 0.95  # needed where all lines of a window are drawn, too
 NARROW = 0.5  # compared to most doors: anything narrower is no door
 GLASS = 0.92  # share of a line along the gap that is drawn
+CROOKED = 0.2, (-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)  # so much of it, and the slopes that are tried then
 
 
 @dataclass
@@ -284,12 +285,12 @@ def classify(gap: Gap, lines: Lines) -> None:
         key=lambda pair: min(half.drawn() for half in pair),
     )
     double = min(half.drawn() for half in halves)
-    glass = _glass(lines, gap.p, d, g, t)
+    glass, slope = _glass(lines, gap.p, d, g, t)
     gap.details = {"swing": single.arc, "leaf": single.leaf, "double": double, "glass": glass}
     leaves = [single] if single.drawn() >= double else halves
     is_door = max(single.drawn(), double) >= 1
     if glass >= GLASS:
-        gap.lines = _lines_along(lines, gap.p, d, g, t)
+        gap.lines = _lines_along(lines, gap.p, d, g, t, slope)
         gap.box = lines.hollow and gap.lines == (True, False, True)
         # The lines of a bed beside a window may look like a swing. A door with a line on its threshold has a good one.
         arc, leaf = (min(values) for values in zip(*(leaf[:2] for leaf in leaves), strict=True))
@@ -302,8 +303,12 @@ def classify(gap: Gap, lines: Lines) -> None:
         gap.kind = "doorway" if gap.in_line else "open"
 
 
-def no_small_doors(gaps: list[Gap]) -> None:
-    """What is much narrower than the other doors is none: a letter, for example."""
+def no_small_doors(gaps: list[Gap], thick: float) -> None:
+    """What is much narrower than the other doors is none: a letter, for example. Nor is what is narrower than most
+    walls are `thick`."""
+    for gap in gaps:
+        if gap.leaves and gap.width < thick:
+            gap.kind, gap.leaves = "open", []
     widths = [gap.leaf for gap in gaps if gap.leaves]
     for gap in gaps:
         if gap.leaves and gap.width < NARROW * np.median(widths):
@@ -358,26 +363,32 @@ def _leaf(lines: Lines, hinge: np.ndarray, n: np.ndarray, u: np.ndarray, length:
     return float(_on(lines.all, points).mean(axis=0).max())
 
 
-def _glass(lines: Lines, p, d, g: float, t: float) -> float:
-    """How much is drawn of the line from one end of the gap to the other that shows best: glass, or a sill."""
-    return float(_along(lines, p, d, g, np.arange(-t / 2 - 1, t / 2 + 1.01, 0.5)).max())
+def _glass(lines: Lines, p, d, g: float, t: float) -> tuple[float, float]:
+    """How much is drawn of the line from one end of the gap to the other that shows best: glass, or a sill. And its
+    slope, compared to the wall: a sheet of paper isn't always flat in a photo."""
+    beside = np.arange(-t / 2 - 1, t / 2 + 1.01, 0.5)
+    best = float(_along(lines, p, d, g, beside).max()), 0.0
+    if CROOKED[0] <= best[0] < GLASS:
+        best = max([best, *((float(_along(lines, p, d, g, beside, slope).max()), slope) for slope in CROOKED[1])])
+    return best
 
 
-def _lines_along(lines: Lines, p, d, g: float, t: float) -> tuple[bool, bool, bool]:
+def _lines_along(lines: Lines, p, d, g: float, t: float, slope: float) -> tuple[bool, bool, bool]:
     """Whether there is a line from one end of the gap to the other along the right side of the wall, one between its
     sides, and one along its left side."""
-    line = lines.width / 2 + 1
-    sides = [_along(lines, p, d, g, np.arange(-line, line + 0.01, 0.5) + side * t / 2).max() for side in (1, -1)]
+    line = lines.width / 2 + 1 + abs(slope) * g / 2
+    sides = [_along(lines, p, d, g, np.arange(-line, line + 0.01, 0.5) + side * t / 2, slope).max() for side in (1, -1)]
     inside = np.arange(line - t / 2 + 0.5, t / 2 - line - 0.49, 0.5)
-    middle = inside.size > 0 and _along(lines, p, d, g, inside).max() >= GLASS
+    middle = inside.size > 0 and _along(lines, p, d, g, inside, slope).max() >= GLASS
     return bool(sides[0] >= GLASS), bool(middle), bool(sides[1] >= GLASS)
 
 
-def _along(lines: Lines, p, d, g: float, beside: np.ndarray) -> np.ndarray:
+def _along(lines: Lines, p, d, g: float, beside: np.ndarray, slope: float = 0.0) -> np.ndarray:
     """How much is drawn of the lines from one end of the gap to the other, so far beside its middle."""
     n = np.array((-d[1], d[0]))
     along = np.linspace(0.04, 0.96, max(8, int(g))) * g
-    points = np.array(p) + along[:, None, None] * np.array(d) + beside[None, :, None] * n
+    off = beside[None, :] + slope * (along[:, None] - g / 2)
+    points = np.array(p) + along[:, None, None] * np.array(d) + off[..., None] * n
     return _on(lines.all, points).mean(axis=0)
 
 

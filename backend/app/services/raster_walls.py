@@ -94,41 +94,51 @@ def line_width(ink: np.ndarray) -> float:
     return float(np.median(long)) if long.size else 1.0
 
 
-def wall_widths(ink: np.ndarray) -> Widths | None:
-    """How thick the walls are, or None where there are only lines.
+def _cut_off(ink: np.ndarray) -> np.ndarray:
+    """For each pixel of the ink, whether its row of pixels goes on to the left or right edge of the picture."""
+    left = np.logical_and.accumulate(ink, axis=1)
+    return left | np.logical_and.accumulate(ink[:, ::-1], axis=1)[:, ::-1]
 
-    A straight stroke is as thick as the shorter one of the two rows of pixels, across and down, that a pixel is in.
-    """
+
+def wall_widths(ink: np.ndarray, lines: int = 1, everything: np.ndarray | None = None) -> Widths | None:
+    """How thick the walls are, or None where there are only lines. `lines`: how many kinds of strokes are the lines of
+    the drawing, from the thinnest on. Usually it is one, but there are plans with nothing but walls in them.
+    `everything`: the ink with what is lighter. In a photo, lines aren't as dark as walls, and may only be there."""
     long_side = max(ink.shape)
-    across, down = runs(ink)[ink], runs(ink.T).T[ink]
-    thick, long = np.minimum(across, down), np.maximum(across, down)
-    straight = (long >= max(long_side * LONG, 8)) & (long >= 3 * thick) & (thick <= long_side * THICKEST)
-    kinds = _kinds(thick[straight], long[straight])
-    if not kinds:
+    kinds = _strokes(ink)
+    if len(kinds) < max(1, 2 * lines - 1):
         return None
-    main = max(kinds[1:] or kinds, key=lambda kind: kind.area)
-    lines = kinds[0].width if kinds[0].width <= main.width / LINES else 1.0
+    line = kinds[lines - 1].width if lines else 1.0
+    if lines == 1 and everything is not None:
+        thinnest = _strokes(everything)[0].width
+        if kinds[0].width >= CLEAR * thinnest:
+            lines, line = 0, thinnest
+    main = max(kinds[lines:] or kinds, key=lambda kind: kind.area)
+    if lines == 1 and (ink[0].any() or ink[-1].any() or ink[:, 0].any() or ink[:, -1].any()):
+        whole = _strokes(ink, whole=True)
+        line = whole[0].width if whole else line
+    line = line if line <= main.width / LINES else 1.0
 
     def is_wall(kind: _Kind) -> bool:
         few = FEW * main.length if kind.width <= main.width else min(3 * FEW * main.length, long_side)
         return kind.length >= few and kind.long >= SHORT * main.long
 
-    if main.width < CLEAR * lines:  # there are only lines
+    if main.width < CLEAR * line:  # there are only lines
         return None
-    walls = [kind for kind in kinds if kind.width >= max(CLEAR * lines, THINNER * main.width)]
+    walls = [kind for kind in kinds if kind.width >= max(CLEAR * line, THINNER * main.width)]
     walls = [kind for kind in walls if kind is main or is_wall(kind)]
-    doubtful = [kind for kind in kinds if max(LINES * lines, THIN * main.width) <= kind.width < CLEAR * lines]
+    doubtful = [kind for kind in kinds if max(LINES * line, THIN * main.width) <= kind.width < CLEAR * line]
     doubtful = [kind for kind in doubtful if is_wall(kind)]
     if doubtful and doubtful[-1].length >= MANY * sum(wall.length for wall in walls):
         walls.insert(0, doubtful[-1])
     thinner = max((kind.most for kind in kinds if kind.width < walls[0].width), default=0.0)
     return Widths(
-        line=lines,
+        line=line,
         least=max((thinner + walls[0].least) / 2, min(thinner + 1, walls[0].least)),
         usual=main.width,
         most=max(min(kind.most, CROSSING * kind.mode) for kind in walls),
         length=sum(kind.length for kind in walls),
-        lines=kinds[0].width <= main.width / LINES,
+        lines=line > 1,
     )
 
 
@@ -146,6 +156,18 @@ class _Kind(NamedTuple):
     def length(self) -> float:
         """That of all of them together."""
         return self.area / self.width
+
+
+def _strokes(ink: np.ndarray, whole: bool = False) -> list[_Kind]:
+    """The kinds of straight strokes in the ink. A stroke is as thick as the shorter one of the two rows of pixels,
+    across and down, that a pixel is in. `whole`: without those that the edge of the picture may have cut in two."""
+    long_side = max(ink.shape)
+    across, down = runs(ink)[ink], runs(ink.T).T[ink]
+    thick, long = np.minimum(across, down), np.maximum(across, down)
+    straight = (long >= max(long_side * LONG, 8)) & (long >= 3 * thick) & (thick <= long_side * THICKEST)
+    if whole:
+        straight &= ~np.where(across <= down, _cut_off(ink)[ink], _cut_off(ink.T).T[ink])
+    return _kinds(thick[straight], long[straight])
 
 
 def _kinds(thick: np.ndarray, long: np.ndarray) -> list[_Kind]:
@@ -222,12 +244,17 @@ def wall_pieces(mask: np.ndarray, widths: Widths, limit: int) -> list[Piece]:
     return pieces
 
 
+def drawn(pieces: list[Piece], shape: tuple[int, int], pad: float = 1.0) -> np.ndarray:
+    """A mask of these pieces, `pad` pixels larger on all sides."""
+    mask = np.zeros(shape, np.uint8)
+    for piece in pieces:
+        cv2.fillConvexPoly(mask, np.round(piece.corners(pad=pad, extend=pad)).astype(np.int32), 1)
+    return mask.astype(bool)
+
+
 def covered(mask: np.ndarray, pieces: list[Piece]) -> float:
     """The share of the walls in a mask that these pieces cover. What isn't connected with one of them is no wall."""
-    drawn = np.zeros(mask.shape, np.uint8)
-    for piece in pieces:
-        cv2.fillConvexPoly(drawn, np.round(piece.corners(pad=1, extend=1)).astype(np.int32), 1)
-    inside = mask & (drawn > 0)
+    inside = mask & drawn(pieces, mask.shape)
     count, labels = cv2.connectedComponents(mask.astype(np.uint8), connectivity=8)
     walls = np.zeros(count, bool)
     walls[labels[inside]] = True

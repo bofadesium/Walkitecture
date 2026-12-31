@@ -321,17 +321,17 @@ def test_the_frame_of_a_page_is_no_wall(walls, frame):
     assert_as_drawn(read(on_a_page(walls, frame)), thicker=HATCHED if walls == "hatched" else 0.04)
 
 
-def test_furniture_and_review_picture_of_a_plan_on_a_page():
-    """What is measured on a closer look has to fit the whole picture."""
+def test_a_plan_on_a_page_is_where_the_stats_say():
+    """What is measured on a closer look has to fit the whole picture: the detector and the review go by it."""
     sheet = on_a_page("solid", 0.1)
-    corners = [value / FINE for point in ((6.5, 6.84), (8.1, 5.0)) for value in sheet.at(*point)]
-    result = read(sheet, furniture_boxes=[("bed", *corners, 0.9)])
-    [bed] = result.building.furniture
-    assert bed.position == pytest.approx((7.3, 5.92), abs=0.15)
-    straight = raster_plan.straightened(sheet.picture(), result.stats)
-    ox, oy = result.stats["pixelOrigin"]
+    picture = sheet.picture()
+    stats = read(picture).stats
     for x, y in ((0, 0), (9, 0), (9, 7), (0, 7), (5, 3.5)):
-        assert straight[round(oy - y * PPM), round(ox + x * PPM)] < 100
+        [(u, v)] = raster_plan.in_picture(stats, [(x, y)])
+        assert picture[round(v), round(u)] < 100
+        assert (u, v) == pytest.approx([value / FINE for value in sheet.at(x, y)], abs=3)
+    part = raster_plan.cut_out(picture, stats, (4, 2, 10, 8), 100)
+    assert part.shape == (600, 600) and part[100, 250] < 100 and part[450, 100] < 100
 
 
 def test_a_line_around_an_empty_room_is_no_frame():

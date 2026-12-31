@@ -3,10 +3,11 @@
     uv run python scripts/eval_detector.py ../detector/eval/floor-plan-darkmode.json \
         --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx [--draw OUT_DIR] [--json OUT]
 
-Each picture is read as an upload reads it (plan_image.load) and each model runs as on the server
-(furniture_detector.detect_furniture: 1024 px tiles, dark-mode plans inverted, the server's minimum score).
-app.services.detector_eval scores the boxes: per class, the objects found and missed, and the boxes that
-are wrong. --draw writes each picture with the boxes: green found, red wrong, orange missed.
+Each picture is read as an upload is (raster_plan.parse_image), and each model sees it as on the server
+(furniture_detector.detect_in_plan: clean and straight, at the size that the model knows furniture in, in
+1024 px tiles, with the server's minimum score). app.services.detector_eval scores the boxes: per class, the
+objects found and missed, and the boxes that are wrong. --draw writes each picture with the boxes: green
+found, red wrong, orange missed.
 """
 
 import argparse
@@ -20,9 +21,19 @@ sys.path.insert(0, str(ROOT / "backend"))
 import cv2  # noqa: E402
 
 from app.config import Settings  # noqa: E402
-from app.services import detector_eval, furniture_detector, plan_image  # noqa: E402
+from app.schemas.parse import ParseOptions  # noqa: E402
+from app.services import detector_eval, furniture_detector, plan_image, raster_plan  # noqa: E402
 
 GREEN, RED, ORANGE = (60, 170, 60), (40, 40, 220), (0, 150, 255)  # BGR
+
+
+def furniture_in(gray, plan, settings: Settings) -> list[furniture_detector.Detection]:
+    """What an upload finds, as boxes in the picture's pixels."""
+    boxes = []
+    for kind, x0, y0, x1, y1, sure in furniture_detector.detect_in_plan(gray, plan.building, plan.stats, settings):
+        xs, ys = zip(*raster_plan.in_picture(plan.stats, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), strict=True)
+        boxes.append((kind, min(xs), min(ys), max(xs), max(ys), sure))
+    return boxes
 
 
 def draw(gray, score: detector_eval.Score, out: Path) -> None:
@@ -47,15 +58,18 @@ def main() -> int:
     p.add_argument("--draw", type=Path, help="folder for the pictures with their boxes")
     p.add_argument("--json", type=Path, help="write the scores here")
     args = p.parse_args()
+    pictures = []
+    for labels in args.labels:
+        image, objects = detector_eval.load_labels(labels)
+        gray = plan_image.load((ROOT / image).read_bytes())
+        pictures.append((image, objects, gray, raster_plan.parse_image(gray, ParseOptions(), Settings())))
     results = []
     for model in args.model:
         settings = Settings(detector_model_path=str(model.resolve()))
         if args.min_score is not None:
             settings.detector_min_score = args.min_score
-        for labels in args.labels:
-            image, objects = detector_eval.load_labels(labels)
-            gray = plan_image.load((ROOT / image).read_bytes())
-            score = detector_eval.score(furniture_detector.detect_furniture(gray, settings), objects)
+        for image, objects, gray, plan in pictures:
+            score = detector_eval.score(furniture_in(gray, plan, settings), objects)
             print(f"\n{model.name} on {image}\n{score.table()}")
             results.append({"model": model.name, "image": image, **score.summary()})
             if args.draw:

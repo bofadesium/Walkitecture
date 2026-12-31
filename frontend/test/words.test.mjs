@@ -14,9 +14,29 @@ test("what the server says about a change has no IDs in it", () => {
     "Wall wall_3 is connected to wall_1, wall_2. Only free-standing walls can be moved.":
       "This wall is connected to walls. Only free-standing walls can be moved.",
     "Moved wall wall_9 by +0.25 m along its normal. Room outlines were not updated.": "Moved wall by +0.25 m.",
-    "Removed shower furniture_4: no room for it clear of doorway door_12, wall_20, wall_4.": "Removed shower: no room for it clear of doorway, walls.",
+    "Removed shower furniture_4: no room for it clear of doorway door_12, wall_20, wall_4.": "Removed shower: no room for it clear of a doorway and walls.",
     "Moved sink furniture_6 0.01 m to clear wall_5.": "Moved sink 0.01 m to clear a wall.",
     "Added wall wall_26 (0.87 m).": "Added wall (0.87 m).",
+  };
+  for (const [before, after] of Object.entries(said)) assert.equal(plainWords(before), after);
+});
+
+test("what furniture has to make room for has a name", () => {
+  const said = {
+    "Moved chair furniture_10 0.30 m to clear table furniture_11.": "Moved chair 0.30 m to clear a table.",
+    "Moved chair furniture_2 0.30 m to clear wall_3, armchair furniture_1, chair furniture_4.":
+      "Moved chair 0.30 m to clear a wall, an armchair and a chair.",
+    "Removed chair furniture_9: no room for it clear of desk furniture_1, desk furniture_2, doorway door_4.":
+      "Removed chair: no room for it clear of desks and a doorway.",
+    "Removed sink furniture_9: no room for it clear of bookshelf furniture_1, bookshelf furniture_2.": "Removed sink: no room for it clear of bookshelves.",
+    "Shrank table furniture_18 to 85% and moved it 0.28 m to clear walkway door_3-door_7, walkway door_3-door_8.":
+      "Shrank table to 85% and moved it 0.28 m to clear the way between two doors.",
+    // A wall that was moved, and what that did to the furniture, are in one message.
+    "Shifted wall wall_2 by +0.20 m. Moved bed furniture_1 0.10 m to clear wall_2. Moved chair furniture_2 0.10 m to clear bed furniture_1.":
+      "Shifted wall by +0.20 m. Moved bed 0.10 m to clear a wall. Moved chair 0.10 m to clear a bed.",
+    // So it was written in the plans that are there already.
+    "Moved chair furniture_10 0.30 m to clear furniture_11.": "Moved chair 0.30 m to clear other furniture.",
+    "Moved chair furniture_10 0.30 m to clear furniture_11, furniture_12, wall_1.": "Moved chair 0.30 m to clear other furniture and a wall.",
   };
   for (const [before, after] of Object.entries(said)) assert.equal(plainWords(before), after);
 });

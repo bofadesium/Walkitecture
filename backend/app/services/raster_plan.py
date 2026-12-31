@@ -664,11 +664,18 @@ def _filled(image, ink: np.ndarray, strong: np.ndarray, widths: Widths | None, e
 
 def _nothing_but_walls(image: np.ndarray, ink: np.ndarray) -> _Found | None:
     """Walls that are thick and thin strokes, with no lines in the picture: nothing else is drawn, not even a letter."""
-    found = _filled(image, ink, ink, wall_widths(ink, lines=0))
-    if found is None:
+    widths = wall_widths(ink, lines=0)
+    if widths is None:
         return None
-    rest = np.count_nonzero(ink & ~drawn(found.pieces, ink.shape, pad=3))
-    return found if rest <= REST * np.count_nonzero(ink) else None
+
+    def left_over(pieces: list[Piece]) -> float:
+        """How much of the ink isn't in these pieces, as a share of all that may be left over."""
+        return np.count_nonzero(ink & ~drawn(pieces, ink.shape, pad=3)) / max(REST * np.count_nonzero(ink), 1)
+
+    if left_over(wall_pieces(wall_mask(ink, widths), widths, MOST_PIECES)) > 3:  # what is in the gaps takes longer
+        return None
+    found = _filled(image, ink, ink, widths)
+    return found if found is not None and left_over(found.pieces) <= 1 else None
 
 
 def _outlined(image: np.ndarray, ink: np.ndarray) -> _Found | None:

@@ -121,6 +121,10 @@ test("messages from the server follow the units", () => {
   assert.equal(inUnits("drawn 0.90 x 2.00 m, 12.0 m² space, back 30 cm", "imperial"), "drawn 2′ 11″ x 6′ 7″, 129 ft² space, back 12″");
   assert.equal(inUnits("Moved bed_12 to wall_3 made 5 moves", "imperial"), "Moved bed_12 to wall_3 made 5 moves");
   assert.equal(inUnits("Ceiling height 3.05 m", "metric"), "Ceiling height 3.05 m");
+  // Nothing is moved by nothing.
+  assert.equal(inUnits("Moved chair 0.01 m to clear a wall.", "imperial"), "Moved chair less than 1″ to clear a wall.");
+  assert.equal(inUnits("Moved chair 0.00 m to clear a wall.", "metric"), "Moved chair less than 1 cm to clear a wall.");
+  assert.equal(inUnits("Moved chair 10.00 m, then 0.00 m²", "metric"), "Moved chair 10.00 m, then 0.00 m²");
 });
 
 test("names sit where there is room for them", () => {

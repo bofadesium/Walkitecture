@@ -15,6 +15,7 @@ from app.services.raster_walls import Widths, level_pieces, runs
 THICKEST = 1 / 25  # of the picture's longer side: walls are thinner, and kitchen counters aren't
 VERY_THICK = 1 / 14  # of it, when nothing else was found: there is only one room
 SHORTEST = 1 / 160  # of the picture's longer side: smaller areas belong to letters and furniture
+CRUMB = 1 / 40  # of it: smaller corners of walls are in line with other walls
 NARROW = 0.5  # share of an area that has to be as thin as a wall
 FULL = 0.95  # share of a straight strip that is free
 COVERED = 0.85  # share of an area that its straight strips have to make up
@@ -84,7 +85,8 @@ def outlined_walls(ink: np.ndarray, line: float, thickest: float = THICKEST) -> 
     areas = _strips(free, labels, stats, max(ink.shape), thickest)
     joined = {k: strips for k, strips in areas.items() if _is_joined(strips)}
     straight = {k: _main(strips) for k, strips in areas.items() if k not in joined}
-    joined = {k: strips for k, strips in joined.items() if not _is_ring(k, strips, labels, stats)}
+    crumbs = _crumbs(joined, areas, stats, max(ink.shape))
+    joined = {k: strips for k, strips in joined.items() if k not in crumbs and not _is_ring(k, strips, labels, stats)}
     plan = _Plan(labels, stats, line)
     for _ in range(2):  # the second time without furniture
         kinds = _thickness(plan.walls or joined)
@@ -167,6 +169,23 @@ def _is_joined(strips: list[Strip]) -> bool:
     return len({strip.level for strip in strips if strip.length >= strip.t}) == 2
 
 
+def _crumbs(joined: dict[int, list[Strip]], areas, stats: np.ndarray, long_side: int) -> set[int]:
+    """The small areas that go around a corner, but aren't in line with any that is larger. A corner of two walls is,
+    beyond the next door or window. In the pattern of a floor, there are many that aren't."""
+    small = {k for k in areas if max(stats[k, 2:4]) < long_side * CRUMB}
+    larger = np.array([strip[:3] for k, strips in areas.items() if k not in small for strip in strips]).reshape(-1, 3)
+    sides = {level: larger[larger[:, 0] == level, 1:] for level in (True, False)}
+
+    def is_in_line(strip: Strip) -> bool:
+        off = np.abs(sides[strip.level] - (strip.lo, strip.hi)).max(axis=1)
+        return bool(np.any(off <= max(1.5, SAME * strip.t)))
+
+    def is_corner(strips: list[Strip]) -> bool:
+        return any(is_in_line(strip) for strip in strips if strip.length >= strip.t)
+
+    return {k for k in joined.keys() & small if not is_corner(joined[k])}
+
+
 def _is_ring(k: int, strips: list[Strip], labels: np.ndarray, stats: np.ndarray) -> bool:
     """Whether an area mostly goes around something small: the pillows of a bed, or a sink."""
     x, y, w, h = stats[k, :4]
@@ -187,10 +206,9 @@ def _thickness(joined: dict[int, list[Strip]]) -> dict[float, float]:
     kinds: dict[float, float] = {float(thick[np.argmax(total)]): float(total.max())}
     while True:  # what is in one piece with walls is wall, too
         walls = [strip for parts in joined.values() if _alike(parts, kinds)[0] >= SOME for strip in parts]
-        lengths: dict[float, float] = {}
-        for strip in walls:
-            if strip.length >= LONG * strip.t and not strip.as_thick(kinds):
-                lengths[strip.t] = sum(s.length for s in walls if strip.as_thick([s.t]))
+        thick, long = np.array([strip.t for strip in walls]), np.array([strip.length for strip in walls])
+        others = dict.fromkeys(s.t for s in walls if s.length >= LONG * s.t and not s.as_thick(kinds))
+        lengths = {t: float(long[np.abs(thick - t) <= np.maximum(SAME * thick, 1)].sum()) for t in others}
         best = max(lengths, key=lengths.get, default=None)
         if best is None or lengths[best] < FEW * sum(kinds.values()):
             return kinds

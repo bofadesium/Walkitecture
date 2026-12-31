@@ -22,7 +22,9 @@ WIDEST = 12.0  # of the front of a bay, at most
 THICK = (0.4, 1.3)  # how thick such a side is
 REACH = 1.5  # how far beyond the end of a side the next wall is, or the corner with the next side
 AROUND = 1.5  # and how far around it no other line goes along with it. In a pattern, they do
+BESIDE = 0.1  # share of ink beside a side, at most: outside of the building, or else in the room
 GLASS = 0.4  # of the length of a side: how much of it has glass, at least
+FACES = 0.7  # of the places on the face of a front: so many are drawn, at least
 STUB = 1.2  # what is shorter, and in a corner between two sides, is a part of the post there
 THINNER = 0.6  # than the sides: such a stub isn't as thick as a wall
 
@@ -62,7 +64,8 @@ def with_bays(pieces: list[Piece], lines: Lines, widths: Widths) -> list[Piece]:
     corners = [corner for pair in pairs if (corner := _meet(*pair, thick)) is not None]
     whole = [piece for piece in pieces if not _is_small(piece, thick)]
     corners += [side.ends[k] for side, k in ends if _ends_at(side, k, whole, thick)]
-    fronts = [front for pair in pairs if (front := _front(*pair, lines, thick)) is not None]
+    straight = _straight(lines)
+    fronts = [front for pair in pairs if (front := _front(*pair, lines, straight, thick)) is not None]
     pieces = _without_stubs(pieces, [*corners, *(end for front in fronts for end in front.ends)], thick)
     for side, k in ends:
         _ends_at(side, k, pieces, thick)
@@ -167,7 +170,9 @@ def _without_stubs(pieces: list[Piece], corners: list[np.ndarray], thick: float)
     return [piece for piece in pieces if not is_stub(piece)]
 
 
-def _front(one: tuple[_Side, int], other: tuple[_Side, int], lines: Lines, thick: float) -> _Side | None:
+def _front(
+    one: tuple[_Side, int], other: tuple[_Side, int], lines: Lines, straight: list[np.ndarray], thick: float
+) -> _Side | None:
     """The window between two sides of a bay. It is level or upright, and may begin a bit beyond their ends."""
     (side, k), (next_side, j) = one, other
     p, q, d, e = side.ends[k], next_side.ends[j], side.toward(k), next_side.toward(j)
@@ -176,15 +181,17 @@ def _front(one: tuple[_Side, int], other: tuple[_Side, int], lines: Lines, thick
         return None
     if not LENGTH * thick <= math.dist(p, q) <= WIDEST * thick:
         return None
-    found, least = [], -lines.width - CLOSE
+    least = -lines.width - CLOSE
     t = (side.t + next_side.t) / 2
     posts = [_mitre(t, abs(toward[1 - off])) for toward in (d, e)]
-    for beyond in np.arange(least, REACH * thick + 1):
-        start = p + d * beyond
-        end = q + e * (start[off] - q[off]) / e[off]
-        front = _Side([start, end], t, [CLOSE, CLOSE], posts)
-        if least <= dot(end - q, e) <= REACH * thick and _is_window(front, lines):
-            found.append(front)
+    starts = p + d * np.arange(least, REACH * thick + 1)[:, None]
+    ends = q + e * (starts[:, off] - q[off])[:, None] / e[off]
+    beyond = (ends - q) @ e
+    likely = (beyond >= least) & (beyond <= REACH * thick)
+    likely &= _have_faces(starts, ends, off, t, posts, straight[off], lines.width)
+    places = zip(starts[likely], ends[likely], strict=True)
+    fronts = [_Side(list(place), t, [CLOSE, CLOSE], posts) for place in places]
+    found = [front for front in fronts if _is_window(front, lines)]
     if not found:
         return None
     front = found[len(found) // 2]
@@ -194,12 +201,32 @@ def _front(one: tuple[_Side, int], other: tuple[_Side, int], lines: Lines, thick
     return front
 
 
+def _straight(lines: Lines) -> list[np.ndarray]:
+    """What is upright, and what is level. The patterns of floors are often slanted."""
+    ink, run = lines.all.astype(np.uint8), max(8, round(4 * lines.width))
+    boxes = ((run, 1), (1, run))
+    return [cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones(box, np.uint8)).astype(bool) for box in boxes]
+
+
+def _have_faces(starts, ends, off: int, t: float, posts: list[float], drawn: np.ndarray, line: float) -> np.ndarray:
+    """Which of many fronts may be windows for `_is_window`. That looks at every pixel of both faces, and this only at a
+    few. `off`: the direction across the fronts, 0 or 1."""
+    along = ends[0] - starts[0]
+    along, across = along / math.hypot(*along), np.eye(2)[off]
+    first, last = starts + posts[0] * along, ends - posts[1] * along
+    reach = math.ceil(line / 2 + 1)
+    places = first + np.linspace(0.1, 0.9, 13)[:, None, None] * (last - first)
+    places = places + np.arange(-reach, reach + 1)[:, None, None, None] * across
+    faces = (on(drawn, places + side * t / 2 * across).any(axis=0).mean(axis=0) for side in (1, -1))
+    return np.all([(last - first) @ along > CLOSE, *(share >= FACES for share in faces)], axis=0)
+
+
 def _is_window(front: _Side, lines: Lines) -> bool:
     """Whether both faces of a front are drawn, all the way from corner to corner. If there is no glass between them, it
     may still be the outline of a wall."""
     one, other = _posts(front)
     gap = Gap(one, True, other, True, one.b, other.b)
-    _, (right, _, left) = lines_along(gap, lines) if gap.width > CLOSE else (0.0, (False, False, False))
+    _, (right, _, left) = lines_along(gap, lines, both=True) if gap.width > CLOSE else (0.0, (False, False, False))
     return right and left
 
 
@@ -210,8 +237,6 @@ def _sides(lines: Lines, thick: float) -> list[_Side]:
     """The slanted sides, as far as both of their faces are drawn."""
     found: list[_Side] = []
     slanted = _slanted_lines(lines.thin, LENGTH * thick)
-    if len(slanted) > MOST:  # a pattern
-        return []
     for one, other in combinations(slanted, 2):
         d, n = one.d, np.array((-one.d[1], one.d[0]))
         apart = dot(n, other.middle - one.middle)
@@ -227,7 +252,7 @@ def _sides(lines: Lines, thick: float) -> list[_Side]:
         middle = one.middle + n * apart / 2  # in a corner, one face is longer than the other
         ends = [middle + d * (faces[0][k] + faces[1][k]) / 2 for k in (0, 1)]
         side = _Side(ends, abs(apart), faces=(one, other))
-        if not _in_pattern(slanted, side, AROUND * thick):
+        if not _in_pattern(slanted, side, AROUND * thick) and _stands_free(side, lines, thick):
             found.append(side)
     out: list[_Side] = []
     for side in sorted(found, key=lambda one: -one.t):  # its glass may be two lines, too
@@ -294,7 +319,19 @@ def _slanted_lines(thin: np.ndarray, shortest: float) -> list[_Line]:
     for line in sorted(whole, key=lambda one: -one.length):
         if line.length >= shortest and not any(longer.is_same(line) for longer in slanted):
             slanted.append(line)
+        if len(slanted) > MOST:  # a pattern
+            return []
     return slanted
+
+
+def _stands_free(side: _Side, lines: Lines, thick: float) -> bool:
+    """Whether next to nothing is drawn beside a side of a bay, as outside of the building. In the room, there may be a
+    floor with a pattern, and in that pattern there are many short lines that go together like this."""
+    d, length = side.toward(1), math.dist(*side.ends)
+    n = np.array((-d[1], d[0]))
+    along = side.ends[0] + np.linspace(0.1, 0.9, max(8, int(length / 2)))[:, None, None] * length * d
+    away = side.t / 2 + lines.width + 2 + np.arange(thick)[None, :, None]
+    return min(on(lines.all, along + sign * away * n).mean() for sign in (1, -1)) <= BESIDE
 
 
 def _in_pattern(slanted: list[_Line], side: _Side, around: float) -> bool:

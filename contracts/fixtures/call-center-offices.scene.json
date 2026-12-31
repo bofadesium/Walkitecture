@@ -5098,8 +5098,8 @@
    "F3 furniture_conflict: chair furniture_13 (block '18140101', drawn 0.76 x 0.77 m at (9.1384, 9.4153)) cuts into furniture_14. -> accept",
    "Removed chair furniture_8: no room for it clear of walkway door_12-door_19.",
    "Removed chair furniture_7: no room for it clear of walkway door_12-door_19, doorway door_19.",
-   "Moved chair furniture_10 0.30 m to clear furniture_11.",
-   "Moved chair furniture_13 0.30 m to clear furniture_14."
+   "Moved chair furniture_10 0.30 m to clear chair furniture_11.",
+   "Moved chair furniture_13 0.30 m to clear chair furniture_14."
   ]
  }
 }

@@ -254,10 +254,12 @@ drawing. In pixels until the scale is known:
    area of the rooms (`plan_area`), and how many of the gaps between the walls make sense (`looks_right`). How thick
    walls are is read from the ink: strokes are grouped by their thickness, and there may be several kinds, such as outer
    walls and partitions. Of two lines each, walls are what goes around corners and is equally thick everywhere, and what
-   goes on from there. To find walls with a pattern, the gaps between its lines are closed, wider and wider ones, until
-   the plan gets no better (`_hatched`). That also joins the lines of tiles or furniture that are close to each other,
-   but two such lines are thinner than a wall. The search ends early only with walls that are right for sure
-   (`_Found.is_plan`). Then once more with only the plan in the picture (`_closer`), because a page may be much larger.
+   goes on from there. In a herringbone floor, any two boards that meet are such a corner, so small ones only count in
+   line with a larger piece (`_crumbs`). To find walls with a pattern, the gaps between its lines are closed, wider and
+   wider ones, until the plan gets no better (`_hatched`). That also joins the lines of tiles or furniture that are close
+   to each other, but two such lines are thinner than a wall. The search ends early only with walls that are right for
+   sure (`_Found.is_plan`). Then once more with only the plan in the picture (`_closer`), because a page may be much
+   larger.
 3. **What is no wall** (`raster_strays.py`): the leaves of open doors, the back of a bed along a wall, a sofa, a frame
    around the page with its title block, a logo.
 4. **Gaps** (`raster_gaps.py`). From every end of a wall it goes straight ahead to the next one. A quarter circle around
@@ -268,7 +270,8 @@ drawing. In pixels until the scale is known:
    (`_is_a_line`). Some gaps don't go from one wall to the next: a door may fill a hallway from side to side, or have a
    window beside it. There a short post is put in (`raster_posts.py`), which also makes a wall longer that is only gray
    for a while, below a watermark. And the slanted sides of a bay window are found by the two faces of the wall, which
-   lead from one side to the next (`raster_bays.py`).
+   lead from one side to the next (`raster_bays.py`). Any two slanted lines may be such sides, so the faces are looked for
+   at all positions at once, and only what has both gets a closer look.
 5. **Rooms** (`raster_rooms.py`) tell what a gap itself doesn't: a window leads outside, and there is a way into every
    room. So a line across a gap between two rooms is a sliding door if there is no other way in; an empty gap in an outer
    wall is a window, if doors are drawn with their swing, and otherwise all but one are, the way into the building; and

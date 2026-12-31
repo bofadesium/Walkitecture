@@ -29,6 +29,7 @@ LEAF = 0.85  # share of an open leaf that is drawn
 AJAR = 0.4  # of its length: how far a leaf reaches out of the wall, at least, that isn't drawn wide open
 EMPTY = 0.25  # share of ink between such a leaf and the wall, at most
 FREE = 0.5  # and beside the quarter circle of a door
+LITTLE = 0.2  # of its length in pixels: with fewer thin lines beside a gap, there is no door
 AROUND = 0.3  # of its length: how far around that circle are the others that it has to differ from
 CLEARLY = 0.4  # so much more is drawn of it than of those, if a part is missing
 AWAY = math.radians(30)  # there isn't a wall any more beside that circle, as at its beginning
@@ -110,6 +111,7 @@ class Lines(NamedTuple):
     walls: np.ndarray
     thin: np.ndarray  # lines, and not walls or other filled shapes; a pixel wider than drawn on each side
     all: np.ndarray  # as wide as drawn
+    sums: np.ndarray  # how many pixels of these thin lines are above and to the left of each place
     width: float  # how thick a line is
     hollow: bool  # the walls are two lines each
 
@@ -120,7 +122,7 @@ def lines_of(image: np.ndarray, ink: np.ndarray, walls: np.ndarray, widths: Widt
     filled = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
     filled = cv2.dilate(filled | walls.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     thin = cv2.dilate((ink & ~filled).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-    return Lines(image, walls, thin, ink, widths.line, hollow)
+    return Lines(image, walls, thin, ink, cv2.integral(thin.astype(np.uint8)), widths.line, hollow)
 
 
 # --- Finding them --------------------------------------------------------------------------------
@@ -364,6 +366,9 @@ def swing(lines: Lines, jamb, toward, away, g: float, t: float, radii: tuple[flo
     turn = np.cos(angles)[:, None] * toward + np.sin(angles)[:, None] * away  # (angles, 2)
     inset = np.array((0.0, 0.03, 0.06)) * g
     best = Swing()
+    reach = radius[-1] + inset[-1] + 1
+    if _amount(lines, jamb + away * t / 2, jamb + toward * reach + away * (t / 2 + reach)) < LITTLE * radius[0]:
+        return best
     for off in np.linspace(t / 2, -t / 2, 5 if t >= 16 else 3):
         out = off + radius[:, None] * np.sin(angles) > t / 2 + 2  # (radii, angles)
         if out[-1].mean() < SEEN[radii]:
@@ -385,6 +390,13 @@ def swing(lines: Lines, jamb, toward, away, g: float, t: float, radii: tuple[flo
             far = off + radius[:, None] * np.sin(angles) - t / 2 >= AJAR * radius[:, None]
             best = max(best, _ajar(lines, hinges, radius, turn, seen, out, far), key=Swing.drawn)
     return best
+
+
+def _amount(lines: Lines, one: np.ndarray, other: np.ndarray) -> int:
+    """How many pixels of thin lines there are in the box between two corners."""
+    first, last, size = np.floor(np.minimum(one, other)), np.ceil(np.maximum(one, other)), lines.thin.shape[::-1]
+    (x0, y0), (x1, y1) = np.clip(np.stack((first, last)), 0, size).astype(int)
+    return int(lines.sums[y1, x1]) - int(lines.sums[y0, x1]) - int(lines.sums[y1, x0]) + int(lines.sums[y0, x0])
 
 
 def _is_a_line(lines: Lines, hinge: np.ndarray, length: float, turn: np.ndarray, share: float) -> bool:
@@ -470,16 +482,19 @@ def _in_pattern(lines: Lines, p, d, g: float, t: float, slope: float) -> bool:
     return min(outside) >= 1 and sum(outside) >= 3
 
 
-def lines_along(gap: Gap, lines: Lines) -> tuple[float, tuple[bool, bool, bool]]:
+def lines_along(gap: Gap, lines: Lines, both: bool = False) -> tuple[float, tuple[bool, bool, bool]]:
     """How much is drawn of the best line from one end of a gap to the other. And if that is enough: whether there is
-    one along the right side of the wall, one between its sides, and one along its left side."""
+    one along the right side of the wall, one between its sides, and one along its left side. `both`: it is only asked
+    whether there are lines along both sides."""
     p, g, t = gap.p, gap.width, gap.thick
     d = np.array(((gap.q[0] - p[0]) / g, (gap.q[1] - p[1]) / g))
     glass, slope = _glass(lines, p, d, g, t)
-    if glass < GLASS or _in_pattern(lines, p, d, g, t, slope):
-        return glass if glass < GLASS else 0.0, (False, False, False)
+    if glass < GLASS:
+        return glass, (False, False, False)
     line = lines.width / 2 + 1 + abs(slope) * g / 2
     sides = [_along(lines, p, d, g, np.arange(-line, line + 0.01, 0.5) + side * t / 2, slope).max() for side in (1, -1)]
+    if (both and min(sides) < GLASS) or _in_pattern(lines, p, d, g, t, slope):  # this takes long
+        return 0.0, (False, False, False)
     inside = np.arange(line - t / 2 + 0.5, t / 2 - line - 0.49, 0.5)
     middle = inside.size > 0 and _along(lines, p, d, g, inside, slope).max() >= GLASS
     return glass, (bool(sides[0] >= GLASS), bool(middle), bool(sides[1] >= GLASS))

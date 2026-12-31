@@ -314,11 +314,11 @@ def level_pieces(level: np.ndarray, least: float, most: float, limit: int) -> li
         top, bottom = part.argmax(axis=0), h - part[::-1].argmax(axis=0)
         for x0, x1 in _even_parts(top, bottom, least):
             upper, lower = top[x0:x1], bottom[x0:x1]
-            t = float(np.median(lower - upper))
+            t = _middle(lower - upper)
             if t < least or t > most:
                 continue
             middle = (upper + lower) / 2
-            y0 = y1 = float(np.median(middle))
+            y0 = y1 = _middle(middle)
             if x1 - x0 > 5 * t:
                 rise, start = np.polyfit(np.arange(x1 - x0), middle, 1)
                 if abs(rise) > SLANTED:
@@ -346,7 +346,7 @@ def _even_parts(top: np.ndarray, bottom: np.ndarray, least: float) -> list[tuple
         return [(0, size)]
 
     def band(part: tuple[int, int]) -> tuple[float, float]:
-        return float(np.median(top[slice(*part)])), float(np.median(bottom[slice(*part)]))
+        return _middle(top[slice(*part)]), _middle(bottom[slice(*part)])
 
     def same(one: tuple[float, float], other: tuple[float, float]) -> bool:
         step = max(STEP * min(one[1] - one[0], other[1] - other[0]), 2)
@@ -367,6 +367,12 @@ def _even_parts(top: np.ndarray, bottom: np.ndarray, least: float) -> list[tuple
             out.append(part)
         k += 1
     return out
+
+
+def _middle(values: np.ndarray) -> float:
+    """The median. For a few values, that of numpy takes ten times as long."""
+    ordered = np.sort(values)
+    return (float(ordered[(len(ordered) - 1) // 2]) + float(ordered[len(ordered) // 2])) / 2
 
 
 def _median(values: np.ndarray, r: int) -> np.ndarray:

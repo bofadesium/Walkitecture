@@ -152,6 +152,18 @@ def test_edits_cannot_push_a_wall_into_furniture():
 SOFA = "couch_medium_by_quaternius.glb"
 
 
+def test_a_sentence_about_furniture_says_what_was_in_the_way():
+    desk = item("furniture_1", "desk", DESK, (2.0, 3.55), 1.4, 0.7)
+    beds = [item(f"furniture_{n}", "bed", BED, (6.0 + n / 20, 2.0), 1.93, 2.03) for n in (2, 3)]
+    chair = item("furniture_4", "chair", CHAIR, (2.0, 3.25), 0.5, 0.55, facing=(0.0, 1.0))
+    _, fixes = guardrails.settle(two_rooms(furniture=[desk, *beds, chair]))
+    said = {fix.item_id: fix.summary for fix in fixes}
+    assert said["furniture_3"] == "Removed bed furniture_3: no room for it clear of bed furniture_2."
+    assert said["furniture_4"].startswith("Moved chair furniture_4 ")
+    assert said["furniture_4"].endswith(" m to clear desk furniture_1.")
+    assert fixes[-1].conflicts == ["furniture_1"]  # only the sentence has names
+
+
 def test_furniture_beside_a_door_moves_out_of_its_way():
     chair = item("c", "chair", CHAIR, (2.0, 0.6), 0.5, 0.55)  # 15 cm into the floor in front of door_1 (x 1-1.9)
     building = two_rooms(furniture=[chair])

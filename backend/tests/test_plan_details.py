@@ -12,9 +12,9 @@ import cv2
 import numpy as np
 import pytest
 
-from app.services import raster_page, raster_plan
-from app.services.raster_gaps import Gap, Neighbors
-from app.services.raster_walls import Piece
+from app.services import raster_bays, raster_page, raster_plan
+from app.services.raster_gaps import Gap, Neighbors, lines_of
+from app.services.raster_walls import Piece, Widths
 from tests.test_plan_pictures import (
     AROUND,
     OPENINGS,
@@ -97,6 +97,27 @@ def test_tiles_beside_hatched_walls(apart, ink):
     for room in ((5.05, 0.15, 8.85, 3.95), (0.15, 0.15, 4.95, 2.95)):
         lay(sheet, room, (room[0] + 0.05, room[1] + 0.05), apart, ink)
     result = read(sheet)
+    assert len(result.building.rooms) == 4
+    assert len(found_openings(result)) == len(OPENINGS)
+
+
+@pytest.mark.parametrize("walls", ["gray", "outlined"])
+@pytest.mark.parametrize(("long", "wide", "ink"), [(0.24, 0.09, 190), (0.24, 0.12, 120)])
+def test_a_herringbone_floor(walls, long, wide, ink):
+    """Its boards go up and down in turns. Two of them that meet aren't the corner of two walls, and the lines between
+    them are no sides of a bay."""
+    sheet = draw(walls, ppm=60)
+    for x0, y0, x1, y1 in ((5.05, 0.15, 8.85, 3.95), (0.15, 3.05, 4.95, 6.85)):
+        floor = np.full_like(sheet.pixels, 255)
+        for column, x in enumerate(np.arange(x0, x1, long)):
+            up = long * (column % 2 or -1)
+            for y in np.arange(y0 - long, y1 + long, wide):
+                cv2.line(floor, sheet.at(x, y), sheet.at(x + long, y + up), ink, round(0.012 * sheet.k), cv2.LINE_AA)
+            cv2.line(floor, sheet.at(x, y0), sheet.at(x, y1), ink, round(0.012 * sheet.k), cv2.LINE_AA)
+        (left, top), (right, bottom) = sheet.at(x0, y1), sheet.at(x1, y0)
+        room = np.s_[top : bottom + 1, left : right + 1]
+        sheet.pixels[room] = np.minimum(sheet.pixels[room], floor[room])
+    result = read(sheet, 60)
     assert len(result.building.rooms) == 4
     assert len(found_openings(result)) == len(OPENINGS)
 
@@ -341,3 +362,25 @@ def test_a_bay_window(walls, post, corners):
     bay = sum((b[0] - a[0]) * (a[1] + b[1] - 14) / 2 for a, b in pairwise(beside(corners, -0.15)))
     assert max(area(room) for room in result.building.rooms) == pytest.approx(ROOMS[0] + bay, abs=1.2)
     assert len(result.building.rooms) == 4
+
+
+def test_a_hall_with_many_slanted_lines_doesnt_take_minutes(monkeypatch):
+    """Any two of the slanted lines on its floor and its shelves may be sides of a bay, with a window between them. In a
+    large picture, there are thousands of places for that one, and only a few of them are worth a closer look."""
+    size, looked = 2400, []
+    hall = np.full((size, size), 255, np.uint8)
+    for k in range(-size, size, 80):
+        cv2.line(hall, (k, 0), (k + size, size), 0)
+        cv2.line(hall, (k + size, 0), (k, size), 0)
+    hall[:, np.arange(size) // 300 % 2 == 0] = 255
+    for x in range(30, size - 200, 600):
+        for y in range(100, size - 400, 380):
+            cv2.rectangle(hall, (x, y), (x + 200, y + 360), 0, 2)
+            cv2.line(hall, (x, y), (x + 100, y + 360), 0, 2)
+            cv2.line(hall, (x + 100, y), (x + 200, y + 360), 0, 2)
+    ink, widths = hall < 128, Widths(2.0, 40.0, 100.0, 150.0, 20000.0)
+    lines = lines_of(hall, ink, np.zeros_like(ink), widths, hollow=True)
+    assert len(raster_bays._sides(lines, 150.0)) > 20
+    monkeypatch.setattr(raster_bays, "_is_window", lambda *_: bool(looked.append(1)))
+    assert raster_bays.with_bays([], lines, widths) == []
+    assert len(looked) < 100

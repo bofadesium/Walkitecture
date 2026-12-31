@@ -2,6 +2,21 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Large drawings in time, herringbone floors, and what the furniture made room for
+
+- **A large picture with many slanted lines is read in time.** Any two of them could be the sides of a bay window, and every
+  place between them had a close look. The drawing of a warehouse took more than the five minutes that an upload has. Now it takes
+  one.
+- **A herringbone floor is a floor.** Two boards that meet looked like the corner of two walls, and the lines between them like the
+  sides of a bay. A screenshot from a floor plan editor had no room at all. All three are there now, with their doors and windows.
+- **The page says what the furniture made room for.** "Moved chair 0.30 m to clear." is "Moved chair 0.30 m to clear a table." now,
+  and what moved by less than a centimeter no longer moved "0.00 m".
+- How it works: `_front`, `_have_faces` and `_stands_free` in `raster_bays.py`, `_crumbs` in `raster_outlines.py`; `in_the_way` in
+  `guardrails/furniture.py`, `inTheWay` in `edit/plainWords.ts` and `inUnits` in `viewer/units.ts`.
+- Tested: 1,533 server tests, 6 of them new, 4 of which fail without the change; ruff, 148 unit tests, ESLint, type check and build.
+  Of 984 made-up plans in 41 ways of drawing, 937 come out as drawn, before 936, and the eight real pictures as before. Of 24 with
+  a herringbone floor, 21 do, before 16. Beside hatched walls, such a floor still becomes walls and doors in most of them.
+
 ## 2026-12-31 — The floor plans of estate agents, with bay windows and half-open doors
 
 - **Bay windows are there.** Their slanted sides are often drawn as lines only. In a picture, they left a hole in the outer wall, and the

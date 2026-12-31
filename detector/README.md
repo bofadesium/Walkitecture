@@ -74,6 +74,33 @@ prefer the ones that label everything, and use `--map "Name=-"` for labels you d
 
 **Your own DWG/DXF plans** (above) also label these classes whenever the parser recognises their blocks.
 
+### Shaded "presentation" plans
+
+Plans made to sell a house often draw furniture as grey shapes on a wood or tile floor, not as lines. Models that
+learned from line drawings miss most of it: on `examples/floor-plan-darkmode.png`, v1 finds 6 and v2 finds 4 of its
+39 pieces of furniture, and none of its beds, sofas, chairs and tables. `shade_aug.py` makes shaded copies of
+labeled line drawings, so their boxes stay right: what the lines of each piece enclose is filled with grey (its
+parts in other greys), its lines turn light, dark or disappear, floors get planks or tiles, some beds, sofas and
+tables a rug. It picks plans with beds, sofas, chairs or tables first.
+
+```bash
+python detector/shade_aug.py /path/to/dataset /path/to/shaded --share 0.4 --match 'fpc_*'
+python detector/shade_aug.py /path/to/dataset /path/to/shaded --share 0.2 --match 'synth*' --seed 1
+# shaded copies of the real test drawings, to score on (never to train on)
+python detector/shade_aug.py /path/to/dataset /path/to/shaded-test --share 1 --match 'fpc_*' --splits test --seed 2
+```
+
+### Mixing datasets
+
+`mix_dataset.py` lists the images of several dataset folders for one training run, a share of each, without
+copying them. `DIR:SHARE:PATTERN` takes that share of the names that match the pattern (`!synth*`: all but those).
+The test split is the first folder's, all of it, so that test scores compare between rounds. Round 3 used all real
+drawings, about one generated plan per real one, and the shaded copies:
+
+```bash
+python detector/mix_dataset.py /path/to/round3 '/path/to/dataset:1:fpc_*' '/path/to/dataset:0.5:synth*' /path/to/shaded
+```
+
 ## 2. Train on the Jetson Orin Nano
 
 JetPack 6 with NVIDIA's PyTorch wheel for Jetson, then:
@@ -97,3 +124,19 @@ nohup python detector/train_loop.py /path/to/dataset/data.yaml \
 Each round fine-tunes the best model so far for 30 more epochs and keeps the result only if its validation score
 improves; the test score is logged but never used to choose, so it stays honest. The best model is always in `detector/runs/furniture/champion/`, and `loop.csv` has every
 round's score. To stop after the current round: `touch detector/runs/furniture/STOP`.
+
+## 4. Check a model on a picture
+
+`detector/eval/` has hand-made boxes for plan pictures that we may not train on, such as
+`examples/floor-plan-darkmode.png`. `eval_detector.py` runs models as an upload does (the same tiles, the same
+inversion of dark-mode plans, the server's minimum score) and counts per class what they found, missed and got wrong.
+A box counts when it overlaps an object of its class by IoU 0.5 or more.
+
+```bash
+cd backend
+uv run python scripts/eval_detector.py ../detector/eval/floor-plan-darkmode.json \
+  --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v2.onnx --draw /tmp/eval
+```
+
+`--draw` writes each picture with its boxes: green found, red wrong, orange missed. To compare models on a dataset
+split instead, such as the shaded test drawings: `python detector/score.py /path/to/shaded-test/data.yaml A.pt B.pt`.

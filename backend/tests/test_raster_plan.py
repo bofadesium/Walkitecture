@@ -295,7 +295,7 @@ def test_dark_mode_example_picture():
     stats = result.stats
     assert stats["image"]["darkMode"] and stats["scaleSource"] == "doors"
     assert stats["extent"] == pytest.approx([10.97, 15.95], rel=0.06)
-    assert stats["doorCount"] >= 8 and stats["windowCount"] >= 10
+    assert stats["doorCount"] >= 8 and stats["windowCount"] >= 9
     assert len(result.building.rooms) >= 8
     # The great room + kitchen + dining (open plan, 15 + 11.5 ft by 17.5 ft... ~ 50 m²) is the biggest room.
     assert max(room_areas(result)) == pytest.approx(52, rel=0.15)

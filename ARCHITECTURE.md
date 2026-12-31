@@ -98,7 +98,7 @@ synchronously with explicit parse options and without the AI steps; the demo pla
 | --- | --- | --- |
 | 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` in the sandbox (D16); DXF cached in `plans.dxf_file` |
 | 2 Describe | `services/drawing_reader.py` (+ `classify.py`, `layers.py`) | **Descriptive drawing JSON** in `plans.drawing`: DXF version, units, extents, summary by category, layers (types + categories), blocks (insert count, category, entity types), and every model-space entity with raw geometry (drawing units), `category`, and the `reason` it was chosen |
-| 3 Build | `services/dxf_parser.py` (+ `plain_lines.py`, `round_walls.py`, `window_walls.py`, `room_labels.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
+| 3 Build | `services/dxf_parser.py` (+ `plain_lines.py`, `round_walls.py`, `window_walls.py`, `room_labels.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored Of a picture or PDF, `raster_plan.py` makes the same model, without stage 2 (§4.6) |
 | 4 Scene | `services/babylon_scene.py` | **Babylon scene spec** in `plans.scene`, regenerated after every edit |
 
 Classification signals, strongest first (`classify.py`): block names in English, Spanish, Italian, French, German,
@@ -233,6 +233,37 @@ every manual edit and scene replacement (a wall moved into a sofa pushes the sof
 Everything is stored in the building model, so re-rendering keeps the corrections; `plans.report` (`PlanDetail.report`)
 records the AI use, the classification summary, findings with decisions, changes, and notes, and the plan page shows a
 summary in its activity log.
+
+### 4.6 Pictures and PDFs — implemented (`services/raster_plan.py`)
+
+A picture has no layers and no lines, only dark and light. The building model is made with classic image processing; only
+the furniture comes from a trained model (`furniture_detector.py`, `detector/`). All later stages are the same as for a
+drawing. In pixels until the scale is known:
+
+1. **Ink.** The file is decoded in the sandbox (D16), as shades of gray. Light on dark is inverted, the shadow in a photo
+   is evened out, and a picture that is turned by up to 20° is straightened. Below 1600 px it is enlarged, up to three
+   times.
+2. **Walls** (`raster_walls.py`) are thick strokes, gray areas, two lines each (`raster_outlines.py`), or areas with a
+   pattern of lines in them. `_find_walls` tries these one after the other, and what gives the most of a plan counts: the
+   area of the rooms (`plan_area`), and how many of the gaps between the walls make sense (`looks_right`). How thick
+   walls are is read from the ink: strokes are grouped by their thickness, and there may be several kinds, such as outer
+   walls and partitions. Of two lines each, walls are what goes around corners and is equally thick everywhere, and what
+   goes on from there. Then once more with only the plan in the picture (`_closer`), because a page may be much larger.
+3. **What is no wall** (`raster_strays.py`): the leaves of open doors, the back of a bed along a wall, a sofa, a frame
+   around the page with its title block, a logo.
+4. **Gaps** (`raster_gaps.py`). From every end of a wall it goes straight ahead to the next one. A quarter circle around
+   a hinge at either side, with or without the leaf, is a door; a line across the gap, inside the wall, is glass; where
+   there is nothing, it is a doorway.
+5. **Rooms** (`raster_rooms.py`) tell what a gap itself doesn't: a window leads outside, and there is a way into every
+   room. So a line across a gap between two rooms is a sliding door if there is no other way in; an empty gap in an outer
+   wall is a window, if doors are drawn with their swing; and lines along the inner side of the wall only are the back
+   of a sofa.
+6. **Scale.** At the right one, most doors are 0.7, 0.8 or 0.9 m wide (`_by_doors`): 2 to 3 % off on average, more in a
+   small flat with few doors. Without doors, walls are 0.15 m thick. It can also be given.
+
+`is_no_plan` refuses pages of text and photos, where the pieces are short, enclose nothing and end anywhere. Rooms have
+no names, unless the AI review reads them in the picture. Round walls are not found, nor are slanted ones of two lines
+each.
 
 ## 5. Canonical building model
 
@@ -460,6 +491,11 @@ backend/app/
     window_walls.py       its walls that are nothing but windows
     plain_lines.py        multilines, objects of other programs and filled areas as lines
     room_labels.py        its rooms' names: texts of one or several lines, tags
+    raster_plan.py        picture or PDF → building model (§4.6)
+    raster_walls.py, raster_outlines.py  its walls: thick strokes and areas, two lines each
+    raster_gaps.py, raster_rooms.py      what is in the gaps between them, and what the rooms tell about that
+    raster_strays.py      what looks like a wall and is none
+    furniture_detector.py furniture in a picture, by the trained model in detector/
     furniture_catalog.py, furniture_placement.py, furniture_llm.py, glb_bounds.py
     babylon_scene.py      model → scene spec (walls, openings, furniture, map end)
     doors.py              door leaves: hinge side and swing that clear furniture and each other
@@ -684,7 +720,7 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 | Today's AI calls used up | like "LLM unavailable" below, until midnight UTC |
 | Picture with too many pixels, or a file that unpacks to too much | plan saved with `status=failed` and what to do about it |
 | Converter fails or times out | plan saved with `status=failed` and an `error` message; re-parse or delete |
-| No walls found | fallback: layer `0` linework when wall layers are sparse; warning; `failed` if still empty |
+| No walls found | fallback: layer `0` linework when wall layers are sparse; warning; `failed` if still empty. For a picture: `failed`, with the ways in which walls may be drawn |
 | Furniture block not identified | LLM category if a key is set, otherwise listed in `parseStats.unresolvedFurnitureBlocks` |
 | LLM unavailable | rules only; edits use the rule-based interpreter; classify/review return `503 llm_unavailable` |
 | Invalid edit | `422` with `problems[]`; model unchanged |

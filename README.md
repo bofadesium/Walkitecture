@@ -221,8 +221,10 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full pipeline, schemas, API, da
 ## Input: drawings, PDFs and pictures
 
 Uploads can be DWG, DXF, PDF, PNG, JPEG or WebP, up to 25 MB. Walls, doors, windows and rooms in a PDF or picture are
-read from the image, and the sizes are estimated from the doors, so a CAD drawing is the more exact input. A DWG stores precise endpoints, polygon vertices, block references with position and rotation, layer names, and
-drawing units—no pixel-based estimation needed. But a DWG is **not automatically a semantic building model**:
+read from the image. The walls may be thick lines, gray or hatched areas, or two lines each. The sizes are estimated
+from the doors, so a CAD drawing is the more exact input. A DWG stores precise endpoints, polygon vertices, block
+references with position and rotation, layer names, and drawing units—no pixel-based estimation needed. But a DWG is
+**not automatically a semantic building model**:
 
 - Two parallel lines may be a wall; physical thickness is inferred from the gap.
 - `lineweight` is a display property, not wall thickness.

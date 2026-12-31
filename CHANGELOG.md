@@ -2,6 +2,24 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Floor plans in pictures and PDFs are read the way they are drawn
+
+- **A plan uploaded as a picture, a photo or a PDF keeps its walls, doors and windows.** In most plans, the walls between the rooms are
+  thinner than the outer ones. One of the two kinds was left out, and windows became doors.
+- **Walls don't have to be black.** Gray ones, hatched ones and those of two lines with nothing in between are walls, too.
+- **Doors and windows are known in all the usual ways to draw them:** a window as three lines, one line, a box or only a gap, a door
+  with its swing or without, in a frame or as a sliding door. What a gap doesn't tell, the rooms do: a window leads outside, and
+  there is a way into every room.
+- **What else is on the page is left out,** such as a frame, a title block, a logo, or a sofa with thick lines.
+- **A page of text no longer ends with "Unexpected error".** For what isn't a plan, the message says how walls can be drawn.
+- **The example picture has all its 16 doors, 9 windows and 12 rooms now.** It had 12, 13 and 10.
+- How it works: `raster_walls.py`, `raster_outlines.py`, `raster_gaps.py`, `raster_rooms.py` and `raster_strays.py` (new), which
+  `raster_plan.py` puts together. ARCHITECTURE.md §4.6 (new) says how.
+- Tested: 1,294 server tests, 64 of them new, 60 of which fail without the change. Of 60 made-up flats as pictures, all come out as
+  drawn with solid, gray and outlined walls, 54 to 58 of them as blurry photos, and nine of ten with hatched walls. Before, one of
+  30 did. 280 damaged plans and 510 other pictures don't crash it. Round walls aren't found in pictures. No real scan or phone
+  photo of a plan was at hand, only the example and four drawings that were turned into pictures.
+
 ## 2026-12-30 — One object of another program no longer fails a drawing, and walls that aren't drawn as lines are walls
 
 - **A CAD drawing with a single object that only another program can read ended with "Unexpected error",** whatever else was in it.

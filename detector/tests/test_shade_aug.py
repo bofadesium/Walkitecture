@@ -118,6 +118,16 @@ def test_a_rug_ends_at_the_walls_of_its_room():
     assert rugs >= 3
 
 
+def test_a_living_rooms_seats_share_one_rug_and_a_bed_beside_them_has_its_own():
+    sofa, armchair = ("sofa", (100, 300, 260, 350)), ("sofa", (40, 200, 85, 250))
+    table = ("table", (130, 220, 230, 280))
+    other_sofa, bed = ("sofa", (100, 150, 260, 200)), ("bed", (300, 150, 380, 300))
+    far_table = ("table", (600, 600, 680, 650))
+    spots = sa.rug_spots([sofa, bed, armchair, table, other_sofa, far_table], near=30)
+    assert sorted(spots) == [("bed", (300, 150, 380, 300)), ("seats", (40, 150, 260, 350)),
+                             ("table", (600, 600, 680, 650))]  # fmt: skip
+
+
 def test_same_seed_same_picture():
     img, labels = _plan()
     a = sa.shade(img, labels, random.Random("x"))

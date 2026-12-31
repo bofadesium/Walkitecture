@@ -137,6 +137,33 @@ def _rug(floor: np.ndarray, rect, box) -> np.ndarray:
     return np.isin(parts, beside[beside > 0])
 
 
+def rug_spots(labels, near: float) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """Where a rug may lie: under a bed, a table or a sofa, and under a living room's seats as one, a sofa with the
+    armchairs, sofas and tables that stand less than `near` px from it: ("seats", the box around them all)."""
+    spots = [(cls, list(box)) for cls, box in labels if cls in RUG_UNDER]
+    group = list(range(len(spots)))
+
+    def top(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+
+    for i, (ci, a) in enumerate(spots):
+        for j, (cj, b) in enumerate(spots[:i]):
+            gap = max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3])
+            if "sofa" in (ci, cj) and "bed" not in (ci, cj) and gap < near:
+                group[top(i)] = top(j)
+    out = {}
+    for i, (cls, box) in enumerate(spots):
+        g = top(i)
+        if g in out:
+            b = out[g][1]
+            out[g] = ("seats", (min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3])))
+        else:
+            out[g] = (cls, tuple(box))
+    return list(out.values())
+
+
 def a_look(rng: random.Random) -> dict:
     """How a plan draws its furniture: one way for all of it, as presentation plans do."""
     return {
@@ -211,11 +238,12 @@ def shade(gray: np.ndarray, labels, rng: random.Random) -> np.ndarray:
         room = rooms == i
         img[room] = texture(img.shape, rng.uniform(165, 235), scale, rng, nrng)[room]
     painted = np.zeros(img.shape, bool)
-    for cls, (x0, y0, x1, y1) in labels:
-        if cls in RUG_UNDER and rng.random() < 0.3:
+    for cls, (x0, y0, x1, y1) in rug_spots(labels, 1.5 * scale):
+        if rng.random() < (0.5 if cls == "seats" else 0.3):
             bw, bh = x1 - x0, y1 - y0
-            rx0, rx1 = int(x0 - bw * rng.uniform(0.1, 0.6)), int(x1 + bw * rng.uniform(0.1, 0.6))
-            ry0, ry1 = int(y0 - bh * rng.uniform(0.1, 0.6)), int(y1 + bh * rng.uniform(0.1, 0.6))
+            lo, hi = (0.03, 0.2) if cls == "seats" else (0.1, 0.6)  # a rug under seats reaches a little beyond them
+            rx0, rx1 = int(x0 - bw * rng.uniform(lo, hi)), int(x1 + bw * rng.uniform(lo, hi))
+            ry0, ry1 = int(y0 - bh * rng.uniform(lo, hi)), int(y1 + bh * rng.uniform(lo, hi))
             rug = np.zeros(img.shape, bool)
             rug[max(0, ry0) : max(0, ry1), max(0, rx0) : max(0, rx1)] = _rug(floor, (rx0, ry0, rx1, ry1), (x0, y0, x1, y1))
             if rug.any():

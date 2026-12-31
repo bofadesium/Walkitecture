@@ -2,6 +2,30 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Generated houses have sofas, and bathrooms with a sink, a toilet and a shower or tub
+
+This is about the pictures the furniture detector trains on. Nothing changes in the app.
+
+- **Living rooms have sofas.** None of the 1,500 houses drawn for the next round of training had one: the generator had
+  no drawing of a sofa. Now every living room gets one, often with a second one across from it or at a right angle, or
+  armchairs, some of them turned 45° as presentation plans draw them, around a coffee table, and now and then side
+  tables. A room too small for that gets a sofa against a wall, some with a chaise at one end. Sofas and armchairs are
+  labeled sofa, which the app makes an armchair up to 1.3 m. In the same 150 houses there are 271 of them where there
+  were none, and all 164 living rooms have one.
+- **Bathrooms have a toilet, a sink and a shower or a bathtub.** The sink and the shower were left out of some, and
+  didn't fit in others. Of 344 bathrooms, 328 have a sink now (232 before), 323 a shower or bathtub (203) and 336 a
+  toilet (344). A house's pieces get more tries to find a place, also in the corners of a room.
+- **A vanity is one sink**, the whole counter, as `detector/eval/` counts a double vanity. Each basin was one.
+- **In shaded copies, one rug lies under a living room's seats,** not one under each sofa.
+- **An oval table no longer stops the generator.** When its round ends came less than 2 px apart, Pillow failed: on the
+  Jetson's 10.2, and on 13 too. Such a shape is drawn with its ends meeting now; every other one as before.
+- Without `--whole-house`, `synth_furniture.py` draws exactly what it drew before: 30 plans came out byte for byte the
+  same, with Pillow 10.2 and 13.
+- How it works: `make_sofagroup`, `_couch`, `draw_sofa`, `place_free`, `ALWAYS` and `_Draw.rounded_rectangle` in
+  `synth_furniture.py`; `rug_spots` in `shade_aug.py`.
+- Tested: 113 detector tests on Pillow 13 and on the Jetson's 10.2, 44 of them new. They and the changed test of whole
+  houses fail with the code before. Looked at 200 sofa groups and at a house and its shaded copies.
+
 ## 2026-12-31 — Generated houses are planned as a whole, and their shaded copies look more like real ones
 
 This is about the pictures the furniture detector trains on. Nothing changes in the app.

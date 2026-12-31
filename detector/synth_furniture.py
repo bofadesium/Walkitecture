@@ -69,8 +69,15 @@ class _Draw(ImageDraw.ImageDraw):
     def rectangle(self, xy, *args, **kwargs):
         return super().rectangle(_box(xy), *args, **_width(kwargs))
 
-    def rounded_rectangle(self, xy, *args, **kwargs):
-        return super().rounded_rectangle(_box(xy), *args, **_width(kwargs))
+    def rounded_rectangle(self, xy, radius=0, *args, **kwargs):
+        box, kwargs = _box(xy), _width(kwargs)
+        try:
+            return super().rounded_rectangle(box, radius, *args, **kwargs)
+        except ValueError:  # Pillow fails when the round ends come less than 2 px apart: let them meet
+            for side in (box[2] - box[0], box[3] - box[1]):
+                if 0 < side - 2 * radius < 2:
+                    radius = side / 2
+            return super().rounded_rectangle(box, radius, *args, **kwargs)
 
     def ellipse(self, xy, *args, **kwargs):
         return super().ellipse(_box(xy), *args, **_width(kwargs))
@@ -437,6 +444,77 @@ def draw_seat(d, pen, cx, cy, s, away, style):
         d.polygon(turned([(-h, -h), (h, -h), (h, h), (-h, h)]), outline=0, width=pen.lw)
 
 
+LOOKS = ("plain", "curved", "curved", "inset", "soft", "tufted")  # how a sofa's cushions are drawn
+
+
+def _couch(pen, w, h, seats, look, chaise=0.0, chaise_w=0.0) -> list:
+    """A sofa, or an armchair with one seat, w wide and h deep with its back up (-y) and its middle at (0, 0), as
+    lines: (points, closed, width). With a chaise it is an L: the seat at its right end reaches `chaise` further
+    forward."""
+    r = pen.rng
+    hw, hh, front = w / 2, h / 2, h / 2 + chaise
+    by = -hh + h * r.uniform(0.18, 0.3)  # where the back ends and the seat begins
+    arm = min(w * (0.2 if seats == 1 else 0.1), pen.m(r.uniform(0.1, 0.22)))
+    xl, xr = -hw + arm, hw - arm
+    if chaise:
+        outline = [(-hw, -hh), (hw, -hh), (hw, front), (hw - chaise_w, front), (hw - chaise_w, hh), (-hw, hh)]
+    elif look == "soft":
+        k = min(w, h) * 0.1
+        outline = [(-hw + k, -hh), (hw - k, -hh), (hw, -hh + k), (hw, hh - k), (hw - k, hh), (-hw + k, hh),
+                   (-hw, hh - k), (-hw, -hh + k)]  # fmt: skip
+    else:
+        outline = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+    lines = [(outline, True, pen.lw)]
+    if r.random() < 0.5:  # arms from the back to the front, and the back between them
+        lines += [([(xl, -hh), (xl, hh)], False, pen.thin), ([(xr, -hh), (xr, front)], False, pen.thin),
+                  ([(xl, by), (xr, by)], False, pen.thin)]  # fmt: skip
+    else:  # the back across the whole width, and the arms in front of it
+        lines += [([(-hw, by), (hw, by)], False, pen.thin), ([(xl, by), (xl, hh)], False, pen.thin),
+                  ([(xr, by), (xr, front)], False, pen.thin)]  # fmt: skip
+    if chaise:
+        cuts = [xl + (hw - chaise_w - xl) * i / (seats - 1) for i in range(seats)] + [xr]
+    else:
+        cuts = [xl + (xr - xl) * i / seats for i in range(seats + 1)]
+    for i, (a, b) in enumerate(zip(cuts[:-1], cuts[1:], strict=True)):
+        fy = front if chaise and i == seats - 1 else hh  # the front of this seat
+        if i:
+            lines.append(([(a, by), (a, hh)], False, pen.thin))
+            if look == "tufted":  # the back's cushions too
+                lines.append(([(a, -hh), (a, by)], False, pen.thin))
+        if look == "curved":  # the seat cushion's front edge, curved
+            sag = (fy - by) * r.uniform(0.12, 0.25)
+            lines.append(([(a + (b - a) * k / 12, fy - sag * math.sin(math.pi * k / 12)) for k in range(13)], False,
+                          pen.thin))  # fmt: skip
+        elif look == "inset":  # the seat cushion as a box of its own
+            e = min(b - a, fy - by) * 0.1
+            lines.append(([(a + e, by + e), (b - e, by + e), (b - e, fy - e), (a + e, fy - e)], True, pen.thin))
+    return lines
+
+
+def draw_couch(d, cx, cy, away, lines) -> None:
+    """Draw `_couch`'s lines with their middle at (cx, cy) and the back on the side `away` points to (radians, 0 =
+    right)."""
+    t = away + math.pi / 2
+    c, s = math.cos(t), math.sin(t)
+    for pts, closed, width in lines:
+        xy = [(cx + px * c - py * s, cy + px * s + py * c) for px, py in pts]
+        if closed:
+            d.polygon(xy, outline=0, width=width)
+        else:
+            d.line(xy, fill=0, width=width, joint="curve" if len(xy) > 2 else None)
+
+
+def draw_sofa(d, pen, x, y, w, h):
+    """A sofa with its back to the wall: two or three seats, and now and then a chaise at one end that makes it an L
+    reaching further into the room. Its box is all of it."""
+    r = pen.rng
+    seats = 2 if w < pen.m(1.8) else r.choice([2, 3, 3])
+    chaise = pen.m(r.uniform(0.5, 0.8)) if seats == 3 and r.random() < 0.3 else 0.0
+    draw_couch(d, x + w / 2, y + h / 2, -math.pi / 2, _couch(pen, w, h, seats, r.choice(LOOKS), chaise,
+                                                              w * r.uniform(0.3, 0.4)))  # fmt: skip
+    return (x, y, x + w, y + h + chaise)
+
+
 def _table_shape(d, shape, box, **kw):
     if shape == "round":
         d.ellipse(box, **kw)
@@ -524,7 +602,8 @@ def make_island(pen) -> Piece:
 
 
 def make_vanity(pen) -> Piece:
-    """A bathroom counter against the wall with one or two basins. Only the basins are labeled (sink)."""
+    """A bathroom counter against the wall with one or two basins, labeled as one sink: the whole fixture, as
+    detector/eval counts a double vanity."""
     r = pen.rng
     w, h = pen.m(r.uniform(0.6, 1.8)), pen.m(r.uniform(0.45, 0.6))
     pad = pen.lw * 2
@@ -532,22 +611,90 @@ def make_vanity(pen) -> Piece:
     d.rectangle((pad, pad, pad + w, pad + h), outline=0, width=pen.lw)
     n = 2 if w > pen.m(1.3) and r.random() < 0.6 else 1
     bw, bh = min(w / n * 0.8, pen.m(r.uniform(0.4, 0.55))), h * r.uniform(0.55, 0.7)
-    boxes = []
     for i in range(n):
         cx = pad + w * (i + 0.5) / n
-        by = pad + (h - bh) * r.uniform(0.35, 0.65)
-        boxes.append(("sink", draw_basin(d, pen, cx - bw / 2, by, bw, bh)))
-    return _crop(img, boxes, pad)
+        draw_basin(d, pen, cx - bw / 2, pad + (h - bh) * r.uniform(0.35, 0.65), bw, bh)
+    return _crop(img, [("sink", (pad, pad, pad + w, pad + h))], pad)
+
+
+def make_sofagroup(pen) -> Piece:
+    """A living room's seats around a coffee table, standing free as presentation plans draw them: a sofa, and a
+    second one across from it or at a right angle, or armchairs, square to the table or at 45°, now and then side
+    tables at the sofa's ends. Sofas and armchairs are labeled sofa (the app makes a sofa of up to 1.3 m an
+    armchair), coffee and side tables table."""
+    r = pen.rng
+    look = r.choice(LOOKS)
+    depth, gap = pen.m(r.uniform(0.8, 1.0)), pen.m(r.uniform(0.35, 0.55))
+    round_table = r.random() < 0.25
+    if round_table:
+        tw = th = pen.m(r.uniform(0.7, 1.0))
+    else:
+        tw, th = pen.m(r.uniform(0.9, 1.4)), pen.m(r.uniform(0.5, 0.8))
+    sofa_w, other_w = pen.m(r.uniform(1.7, 2.4)), pen.m(r.uniform(1.4, 2.2))
+    aw, ad = pen.m(r.uniform(0.75, 0.95)), pen.m(r.uniform(0.75, 0.9))
+    plan = r.choice(["one", "facing", "corner", "corner"])
+    side = r.choice([-1, 1])  # the corner sofa's side
+    o = math.ceil(sofa_w + other_w + depth + ad + gap + pen.m(0.5))  # the table's middle, on a canvas twice that
+    img = Image.new("L", (2 * o, 2 * o), 255)
+    boxes = []
+    near = 2 * round(pen.m(0.04)) + 1  # how close two pieces may come, in px (odd)
+
+    def put(label, draw) -> None:
+        """Draw one piece unless it would touch one drawn before. Their boxes may overlap: an armchair at 45° has
+        a box larger than itself."""
+        layer = Image.new("L", img.size, 255)
+        draw(_Draw(layer))
+        bb = ImageChops.invert(layer).getbbox()
+        grown = layer.filter(ImageFilter.MinFilter(near))
+        if bb and not ImageChops.invert(ImageChops.lighter(grown, img)).point(lambda v: 255 * (v > 127)).getbbox():
+            img.paste(ImageChops.darker(img, layer))
+            boxes.append((label, bb))
+
+    def couch(cx, cy, away, w, h, seats):
+        return lambda d: draw_couch(d, o + cx, o + cy, away, _couch(pen, w, h, seats, look))
+
+    if r.random() < 0.85:
+        table = (o - tw / 2, o - th / 2, o + tw / 2, o + th / 2)
+        put("table", lambda d: _table_shape(d, "round" if round_table else "rect", table, outline=0, width=pen.lw))
+    e = pen.m(0.05)
+    sx = side * (tw / 2 + gap - e - sofa_w / 2) if plan == "corner" else 0.0  # the main sofa's middle
+    sy = th / 2 + gap + depth / 2
+    put("sofa", couch(sx, sy, math.pi / 2, sofa_w, depth, 3 if sofa_w > pen.m(1.9) else 2))
+    if plan == "facing":
+        put("sofa", couch(0, -sy, -math.pi / 2, other_w, depth, 3 if other_w > pen.m(1.9) else 2))
+    elif plan == "corner":
+        put("sofa", couch(side * (tw / 2 + gap + depth / 2), th / 2 + gap - e - other_w / 2, 0 if side > 0 else math.pi,
+                          other_w, depth, 3 if other_w > pen.m(1.9) else 2))  # fmt: skip
+    q = (gap * 0.7 + ad / 2) / math.sqrt(2)
+    spots = [(-(tw / 2 + gap + ad / 2), 0.0), (tw / 2 + gap + ad / 2, 0.0), (-(tw / 2 + q), -(th / 2 + q)),
+             (tw / 2 + q, -(th / 2 + q)), (0.0, -(th / 2 + gap + ad / 2))]  # fmt: skip
+    r.shuffle(spots)
+    for cx, cy in spots[: r.choice([0, 1, 2, 2]) if plan != "corner" else r.choice([0, 1, 1])]:
+        put("sofa", couch(cx, cy, math.atan2(cy, cx), aw, ad, 1))
+    if r.random() < 0.4:  # side tables at the main sofa's ends
+        st, shape = pen.m(r.uniform(0.45, 0.6)), "round" if r.random() < 0.3 else "rect"
+        for end in (-1, 1):
+            x = sx + end * (sofa_w / 2 + pen.m(0.08) + st / 2)
+            box = (o + x - st / 2, o + sy - st / 2, o + x + st / 2, o + sy + st / 2)
+            put("table", lambda d, box=box: _table_shape(d, shape, box, outline=0, width=pen.lw))
+    return _trim(img, boxes, pen.lw * 2)
+
+
+def _trim(img: Image.Image, boxes, pad) -> Piece:
+    """Cut a drawing down to its ink and `pad` around it, moving its boxes along."""
+    x0, y0, x1, y1 = ImageChops.invert(img).getbbox()
+    x0, y0, x1, y1 = max(0, x0 - pad), max(0, y0 - pad), min(img.width, x1 + pad), min(img.height, y1 + pad)
+    return Piece(img.crop((x0, y0, x1, y1)), [(c, (b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0)) for c, b in boxes])
 
 
 DRAW = {"desk": draw_desk, "dresser": draw_dresser, "nightstand": draw_nightstand, "bookshelf": draw_bookshelf,
         "fridge": draw_fridge, "bed": draw_bed, "closet": draw_closet, "table": draw_table, "toilet": draw_toilet,
-        "shower": draw_shower, "bathtub": draw_bathtub}  # fmt: skip
+        "shower": draw_shower, "bathtub": draw_bathtub, "sofa": draw_sofa}  # fmt: skip
 SIZES = {  # (width along the wall, depth) ranges in metres
     "desk": ((1.0, 1.8), (0.5, 0.8)), "dresser": ((0.8, 1.6), (0.4, 0.6)), "nightstand": ((0.35, 0.6), (0.35, 0.5)),
     "bookshelf": ((0.6, 2.4), (0.25, 0.4)), "fridge": ((0.6, 0.9), (0.6, 0.75)), "closet": ((0.9, 2.4), (0.55, 0.65)),
     "table": ((0.8, 1.8), (0.7, 1.0)), "toilet": ((0.38, 0.5), (0.62, 0.76)), "shower": ((0.8, 1.6), (0.8, 1.0)),
-    "bathtub": ((1.5, 1.8), (0.7, 0.8)),
+    "bathtub": ((1.5, 1.8), (0.7, 0.8)), "sofa": ((1.5, 2.4), (0.8, 0.95)),
 }  # fmt: skip
 
 
@@ -635,6 +782,8 @@ def make_piece(kind: str, pen: Pen, symbols: Symbols, svg_share: float) -> Piece
         return make_island(pen)
     if kind == "vanity":
         return make_vanity(pen)
+    if kind == "sofagroup":
+        return make_sofagroup(pen)
     if kind == "wet":
         kind = r.choice(["shower", "shower", "bathtub"])
     if kind == "deskgroup":
@@ -655,7 +804,8 @@ def make_piece(kind: str, pen: Pen, symbols: Symbols, svg_share: float) -> Piece
     (w0, w1), (h0, h1) = SIZES[kind]
     w, h = pen.m(r.uniform(w0, w1)), pen.m(r.uniform(h0, h1))
     pad = pen.lw * 2
-    extra = w if kind == "fridge" else h * 0.6 if kind == "closet" and pen.house else 0  # a door swing, folding doors
+    # a door swing, folding doors, a chaise
+    extra = w if kind == "fridge" else h * 0.6 if kind == "closet" and pen.house else h if kind == "sofa" else 0
     img, d = _canvas(w, h + extra, pad)
     pen.wrote_text = False
     box = DRAW[kind](d, pen, pad, pad, w, h)
@@ -740,11 +890,12 @@ HOUSE_FURNITURE = {
     "bedroom": ["bedgroup", "closet", "dresser", "deskgroup", "bookshelf", "nightstand"],
     "office": ["deskgroup", "bookshelf", "bookshelf", "dresser"],
     "kitchen": ["counter", "island", "fridge", "diningset"],  # an eat-in kitchen
-    "living": ["bookshelf", "dresser", "table", "deskgroup", "diningset"],  # a great room
-    "bath": ["toilet", "vanity", "wet"],
+    "living": ["sofagroup", "bookshelf", "dresser", "table", "deskgroup", "diningset"],  # a great room
+    "bath": ["toilet", "vanity", "wet"],  # all three, in any order: the last one fits least often
     "dining": ["diningset", "dresser", "bookshelf"],
 }
-FREE_STANDING = {"diningset", "island"}
+ALWAYS = {"bath": 3}  # how many of its first pieces a house's room always gets, in any order, if not 1
+FREE_STANDING = {"diningset", "island", "sofagroup"}
 BOLD = (24, 32, 1000)  # a room name's stroke is its size over one of these: bold, semibold or regular
 
 
@@ -790,6 +941,7 @@ class Page:
         self.img, self.draw = img, _Draw(img)
         self.labels: list[tuple[str, tuple[float, float, float, float]]] = list(labels or [])
         self.taken: list[tuple[float, float, float, float]] = list(taken or [])
+        self.rooms: list[Room] = []  # a drawn plan's rooms
 
     def place(self, piece: Piece, x: float, y: float) -> None:
         x, y = round(x), round(y)
@@ -864,49 +1016,41 @@ def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symb
             page.taken.append((min(wx, wx + sx * dw) - 2, dy - 2, max(wx, wx + sx * dw) + 2, dy + dw + 2))
     # Furniture against the walls.
     for rm in rooms:
+        always = 1
         if whole_house:
-            first, *wanted = HOUSE_FURNITURE[rm.kind]
+            always = ALWAYS.get(rm.kind, 1)
+            fixed, wanted = HOUSE_FURNITURE[rm.kind][:always], HOUSE_FURNITURE[rm.kind][always:]
             rng.shuffle(wanted)
-            wanted.insert(0, first)
+            if always > 1:
+                rng.shuffle(fixed)
+            wanted = fixed + wanted
         else:
             wanted = list(ROOM_FURNITURE[rm.kind])
             rng.shuffle(wanted)
             if rm.kind == "bedroom":
                 wanted.remove("bedgroup")
                 wanted.insert(0, "bedgroup")
-        for kind in wanted[: rng.randint(2, len(wanted))]:
+        for kind in wanted[: max(always, rng.randint(2, len(wanted)))]:
             if kind == "counter":
                 place_counter(rng, page, rm, pen, symbols, svg_share)
                 continue
             if kind in FREE_STANDING:
-                side = rng.choice(["top", "bottom", "left", "right"])
-                piece = orient(make_piece(kind, pen, symbols, svg_share), side, False)
-                pw, ph = piece.image.size
-                m = pen.m(0.2)
-                for _ in range(20):
-                    if pw + 2 * m > rm.x1 - rm.x0 or ph + 2 * m > rm.y1 - rm.y0:
-                        break
-                    x, y = rng.uniform(rm.x0 + m, rm.x1 - pw - m), rng.uniform(rm.y0 + m, rm.y1 - ph - m)
-                    if page.free((x, y, x + pw, y + ph), pen.m(0.1)):
-                        page.place(piece, x, y)
-                        tables = [b for c, b in piece.boxes if c == "table"]
-                        if tables:
-                            b = tables[0]
-                            rm.centre = (x + (b[0] + b[2]) / 2, y + (b[1] + b[3]) / 2)
-                        break
-                continue
-            for _ in range(12):
+                if place_free(rng, page, rm, kind, pen, symbols, svg_share) or kind != "sofagroup":
+                    continue
+                kind = "sofa"  # no room for the group: a sofa against a wall
+            for _ in range(40 if whole_house else 12):
                 side = rng.choice(["top", "bottom", "left", "right"])
                 piece = orient(make_piece(kind, pen, symbols, svg_share), side, rng.random() < 0.5)
                 pw, ph = piece.image.size
                 if pw > rm.x1 - rm.x0 or ph > rm.y1 - rm.y0:
                     continue
                 gap = pen.m(rng.choice([0, 0, 0.02, 0.05]))
+                corner = whole_house and rng.random() < 0.5  # in a corner, as a bathroom is fitted out
                 if side in ("top", "bottom"):
-                    x = rng.uniform(rm.x0, rm.x1 - pw)
+                    x = rng.choice([rm.x0, rm.x1 - pw]) if corner else rng.uniform(rm.x0, rm.x1 - pw)
                     y = rm.y0 + gap if side == "top" else rm.y1 - ph - gap
                 else:
-                    y = rng.uniform(rm.y0, rm.y1 - ph)
+                    y = rng.choice([rm.y0, rm.y1 - ph]) if corner else rng.uniform(rm.y0, rm.y1 - ph)
                     x = rm.x0 + gap if side == "left" else rm.x1 - pw - gap
                 region = (x, y, x + pw, y + ph)
                 if page.free(region, pen.m(0.05)):
@@ -927,7 +1071,28 @@ def draw_plan(rng: random.Random, size: tuple[int, int], pen: Pen, symbols: Symb
                     area = f"{(rm.x1 - rm.x0) * (rm.y1 - rm.y0) / pen.ppm**2:.1f} {rng.choice(['m2', 'sqm', 'M2'])}"
                     d.text((cx, tb[3] + 2), area, fill=0, font=_font(font.size * 0.7), anchor="mt")
     draw_dimensions(rng, d, pen, bx0, by0, bx1, by1)
+    page.rooms = rooms
     return page
+
+
+def place_free(rng, page: Page, rm: Room, kind: str, pen: Pen, symbols: Symbols, svg_share: float) -> bool:
+    """A group that stands free in the room, such as a dining table with its chairs: whether it found a place."""
+    side = rng.choice(["top", "bottom", "left", "right"])
+    piece = orient(make_piece(kind, pen, symbols, svg_share), side, False)
+    pw, ph = piece.image.size
+    m = pen.m(0.2)
+    for _ in range(20):
+        if pw + 2 * m > rm.x1 - rm.x0 or ph + 2 * m > rm.y1 - rm.y0:
+            return False
+        x, y = rng.uniform(rm.x0 + m, rm.x1 - pw - m), rng.uniform(rm.y0 + m, rm.y1 - ph - m)
+        if page.free((x, y, x + pw, y + ph), pen.m(0.1)):
+            page.place(piece, x, y)
+            tables = [b for c, b in piece.boxes if c == "table"]
+            if kind == "diningset" and tables:
+                b = tables[0]
+                rm.centre = (x + (b[0] + b[2]) / 2, y + (b[1] + b[3]) / 2)
+            return True
+    return False
 
 
 def write_room_name(rng, page: Page, rm: Room, pen: Pen) -> None:

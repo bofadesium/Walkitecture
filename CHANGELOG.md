@@ -2,6 +2,46 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Generated houses with bathrooms, kitchens and dining tables, to train the detector on
+
+- **`synth_furniture.py --whole-house` draws houses the way American presentation plans do,** which is where v3 misses
+  most: bathrooms with toilets, vanities, and showers drawn as a box with an X, kitchens with a stove and a sink in the
+  counter and an island with bar stools, dining tables with their chairs as plain boxes, closets with a dashed rod and
+  folding doors, and room names with their size in feet written across the bed or the table. All of it is labeled
+  but counters and islands, which have no class.
+- **v3 hardly knows these.** On 40 such houses it finds 9% of the sinks, 5% of the showers, 18% of the stoves, 65% of
+  the toilets and 63% of the tables. The training loop on the Jetson gets them next, line-drawn and shaded.
+- Without `--whole-house` it draws exactly what it drew before. Nothing changes in the app.
+- How it works: `make_diningset`, `make_island`, `make_vanity`, `draw_shower`, `draw_stove` and `write_room_name` in
+  `synth_furniture.py`; the commands are in `detector/README.md`.
+- Tested: 62 detector tests, 22 of them new: the boxes of 10 houses fit what they label, and chairs pushed under a
+  table are labeled by the part one sees. Without `--whole-house`, 30 plans came out byte for byte as before.
+
+## 2026-12-31 — Furniture in plans drawn to sell a house is found
+
+- **Uploads of such plans get three times as much furniture.** These plans draw furniture as grey shapes on a wood or
+  tile floor. On `examples/floor-plan-darkmode.png` the detector now finds 18 of its 39 pieces of furniture, where it
+  found 6: both sofas, all 6 nightstands, 2 of the 3 beds and 4 armchairs. Its 3D plan has 21 pieces instead of 4. The
+  detector still misses the dining chairs, the dining table, the closets and the bathrooms' showers and sinks, and 3 of
+  its boxes are wrong: a bedroom's bed becomes a table, for example.
+- **One piece of furniture where the detector sees two.** When it calls one spot two things, such as a sofa and a bed,
+  only the likelier one stays. In the example, the great room had a bed in the middle instead of its sofa. On 300
+  generated plans this takes away 52 wrong boxes and 24 right ones, where the wrong one was the likelier.
+- **The new detector, v3** (`detector/models/furniture-v3.onnx`), is v2 trained for 40 more epochs on 7,374 pictures:
+  2,587 real drawings, 2,680 generated plans and 2,107 shaded copies of them. On shaded copies of the 1,538 real test
+  drawings it scores 0.890 mAP50, against 0.692 for v1. Those copies come from the same tool as its training pictures,
+  so they flatter it. On the drawings as they are it scores 0.873, against 0.886 for v1, which is still better on tables.
+- It is the default of the backend and the Docker image now. `DETECTOR_MODEL_PATH` still picks another one.
+- `train.py` saves its final test under `detector/runs/`. It went to Ultralytics' global folder, which on the Jetson
+  belongs to another project.
+- How it works: `BUNDLED_DETECTOR_MODEL` in `config.py`, `one_per_object` in `furniture_detector.py`; the scores are in
+  `detector/models/README.md`.
+- Tested: 1,062 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff, 40 detector tests. Of the two
+  that run the bundled model, one now scores it against the hand-made boxes, the other checks the example's 3D plan.
+  Without one piece per spot, 3 tests fail: 2 new ones, and the one on the example, which now allows fewer wrong boxes.
+  Before that change, `eval_detector.py` gave v1, v2 and v3 the same scores here as on the Jetson. The example was
+  uploaded with v1, with v3 and with v3 and one piece per spot, and looked at from above in the viewer.
+
 ## 2026-12-30 — Training pictures with shaded furniture, and a score on a real plan picture
 
 - **The furniture detector can learn shaded plans.** Plans made to sell a house draw furniture as grey shapes on a wood

@@ -13,9 +13,9 @@ export interface HungDoor {
   blocked?: boolean;
 }
 
-const INK: Rgb = [0.933, 0.961, 1]; // --ink in styles.css
-const REDLINE: Rgb = [1, 0.541, 0.478]; // --redline: something is in the way
-const EDGE: Rgb = [0.039, 0.169, 0.322]; // --blueprint-deep: lines show on light floors too
+export const INK: Rgb = [0.933, 0.961, 1]; // --ink in styles.css
+export const REDLINE: Rgb = [1, 0.541, 0.478]; // --redline: something is in the way
+export const EDGE: Rgb = [0.039, 0.169, 0.322]; // --blueprint-deep: lines show on light floors too
 /** Line widths on the screen (CSS px). */
 const PX = { arc: 1.8, leaf: 4, edge: 1.3 };
 const FILL = { usual: 0.2, marked: 0.62 };
@@ -46,22 +46,9 @@ export class Swings {
     name: string,
     private readonly pixelsPerMeter: () => number,
   ) {
-    const mesh = (part: string, alpha: boolean) => {
-      const made = new Mesh(`${name}:${part}`, scene);
-      const material = new StandardMaterial(`${name}:${part}`, scene);
-      material.disableLighting = true;
-      material.emissiveColor.setAll(1);
-      material.backFaceCulling = false;
-      made.material = material;
-      made.isPickable = false;
-      made.hasVertexAlpha = alpha;
-      made.alwaysSelectAsActiveMesh = true;
-      made.setEnabled(false);
-      return made;
-    };
-    this.areas = mesh("areas", true);
+    this.areas = flatMesh(scene, `${name}:areas`, true);
     this.areas.alphaIndex = 0; // under the rooms' names
-    this.lines = mesh("lines", false);
+    this.lines = flatMesh(scene, `${name}:lines`, false);
     this.observer = scene.onBeforeRenderObservable.add(() => this.draw());
   }
 
@@ -142,8 +129,23 @@ function drawDoor({ hinge: [x, , z], rotationY, swing, size: [width] }: Leaf, pa
   }
 }
 
+/** A mesh for what a `Pen` draws: in its own colors, whatever the light, and nothing one can point at. */
+export function flatMesh(scene: Scene, name: string, seeThrough: boolean): Mesh {
+  const mesh = new Mesh(name, scene);
+  const material = new StandardMaterial(name, scene);
+  material.disableLighting = true;
+  material.emissiveColor.setAll(1);
+  material.backFaceCulling = false;
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.hasVertexAlpha = seeThrough;
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.setEnabled(false);
+  return mesh;
+}
+
 /** Collects flat shapes at one height. */
-class Pen {
+export class Pen {
   private readonly positions: number[] = [];
   private readonly colors: number[] = [];
   private readonly indices: number[] = [];

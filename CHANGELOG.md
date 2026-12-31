@@ -2,7 +2,7 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
-## 2026-12-30 — Scan your home into a floor plan and a 3D model, and a place for the video on the front page
+## 2026-12-31 — Scan your home into a floor plan and a 3D model, and a place for the video on the front page
 
 - **Scan your home** (`/scan`, and **Scan** at the top of the front page). It says how to record a house with RealityScan and turn
   the pictures into a Gaussian splat (COLMAP export, then Brush, LichtFeld Studio or Postshot). A splat (PLY or SPLAT) or the
@@ -16,9 +16,49 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - The scan is read in the browser and is not uploaded. Only the plan goes to the server, and only with **Walk it in 3D**.
 - How it works: `scan/floorPlan.ts`, `scan/clouds.ts`, `scan/drawPlan.ts`, `scan/SplatView.tsx` and `scan/ScanPage.tsx` (all new);
   Babylon.js's own Gaussian splat loader.
-- Tested: 130 unit tests, 8 of them new: a made-up two-room house, turned 23°, upside down and in another unit, comes out 10 × 7 m
+- Tested: 138 unit tests, 8 of them new: a made-up two-room house, turned 23°, upside down and in another unit, comes out 10 × 7 m
   with all its walls, an open door and 70 m² of floor. A PLY splat of the same house loads with Babylon.js and gives the same plan.
   ESLint, type check and build. Not yet tried in a browser.
+
+## 2026-12-31 — Generated houses with bathrooms, kitchens and dining tables, to train the detector on
+
+- **`synth_furniture.py --whole-house` draws houses the way American presentation plans do,** which is where v3 misses
+  most: bathrooms with toilets, vanities, and showers drawn as a box with an X, kitchens with a stove and a sink in the
+  counter and an island with bar stools, dining tables with their chairs as plain boxes, closets with a dashed rod and
+  folding doors, and room names with their size in feet written across the bed or the table. All of it is labeled
+  but counters and islands, which have no class.
+- **v3 hardly knows these.** On 40 such houses it finds 9% of the sinks, 5% of the showers, 18% of the stoves, 65% of
+  the toilets and 63% of the tables. The training loop on the Jetson gets them next, line-drawn and shaded.
+- Without `--whole-house` it draws exactly what it drew before. Nothing changes in the app.
+- How it works: `make_diningset`, `make_island`, `make_vanity`, `draw_shower`, `draw_stove` and `write_room_name` in
+  `synth_furniture.py`; the commands are in `detector/README.md`.
+- Tested: 62 detector tests, 22 of them new: the boxes of 10 houses fit what they label, and chairs pushed under a
+  table are labeled by the part one sees. Without `--whole-house`, 30 plans came out byte for byte as before.
+
+## 2026-12-31 — Furniture in plans drawn to sell a house is found
+
+- **Uploads of such plans get three times as much furniture.** These plans draw furniture as grey shapes on a wood or
+  tile floor. On `examples/floor-plan-darkmode.png` the detector now finds 18 of its 39 pieces of furniture, where it
+  found 6: both sofas, all 6 nightstands, 2 of the 3 beds and 4 armchairs. Its 3D plan has 21 pieces instead of 4. The
+  detector still misses the dining chairs, the dining table, the closets and the bathrooms' showers and sinks, and 3 of
+  its boxes are wrong: a bedroom's bed becomes a table, for example.
+- **One piece of furniture where the detector sees two.** When it calls one spot two things, such as a sofa and a bed,
+  only the likelier one stays. In the example, the great room had a bed in the middle instead of its sofa. On 300
+  generated plans this takes away 52 wrong boxes and 24 right ones, where the wrong one was the likelier.
+- **The new detector, v3** (`detector/models/furniture-v3.onnx`), is v2 trained for 40 more epochs on 7,374 pictures:
+  2,587 real drawings, 2,680 generated plans and 2,107 shaded copies of them. On shaded copies of the 1,538 real test
+  drawings it scores 0.890 mAP50, against 0.692 for v1. Those copies come from the same tool as its training pictures,
+  so they flatter it. On the drawings as they are it scores 0.873, against 0.886 for v1, which is still better on tables.
+- It is the default of the backend and the Docker image now. `DETECTOR_MODEL_PATH` still picks another one.
+- `train.py` saves its final test under `detector/runs/`. It went to Ultralytics' global folder, which on the Jetson
+  belongs to another project.
+- How it works: `BUNDLED_DETECTOR_MODEL` in `config.py`, `one_per_object` in `furniture_detector.py`; the scores are in
+  `detector/models/README.md`.
+- Tested: 1,062 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff, 40 detector tests. Of the two
+  that run the bundled model, one now scores it against the hand-made boxes, the other checks the example's 3D plan.
+  Without one piece per spot, 3 tests fail: 2 new ones, and the one on the example, which now allows fewer wrong boxes.
+  Before that change, `eval_detector.py` gave v1, v2 and v3 the same scores here as on the Jetson. The example was
+  uploaded with v1, with v3 and with v3 and one piece per spot, and looked at from above in the viewer.
 
 ## 2026-12-30 — Training pictures with shaded furniture, and a score on a real plan picture
 
@@ -263,6 +303,26 @@ This is about uploads without an AI key, where the names of a drawing's blocks t
 - Tested: 588 backend tests (46 new ones; 3 skipped as below), ruff, 113 unit tests, ESLint, type check and build, and
   `npm run e2e:setbacks`, where the tunnel is busy now, too. 580,000 random sentences don't crash the chat. Not tried with a real AI key.
 
+## 2026-12-30 — The README describes the app as it is now, and says what is not live yet
+
+- **New section "Where to see it":** the live site still shows the first version, from November 8, and the released PICO app the
+  one from December 21. The README says what is missing in each. The steps for the judges no longer use the `demo` login, which
+  the live site refuses, and say that drawing a plan needs app 1.3.
+- **New section "In the viewer":** the keys and fingers, room names and sizes, your height, materials, surroundings and sound.
+  Most of it stood under "PICO headsets", or nowhere.
+- **New pictures at the top:** a cabin that goes from its drawing to a walk through it, a house from above and the list of room
+  sizes. The recordings there were from November and 86 MB together; these are 3 MB. The old files are still in `examples/`.
+- **Corrected:** the building model's version is 1, two edit operations were missing, a DWG's DXF is kept on the server, units
+  and scale can only be changed through the API, and the door model's license isn't confirmed yet.
+- **In PICO app 1.2 nobody can choose a file to upload,** so the judges' steps say to upload in a browser and then log in to the
+  app, and in PICO Browser for the walk. That was found in the app's code, not tried on a headset. Version 1.3 has the fix.
+- **With today's fixes in it:** number keys answer story mode's questions in a headset without a controller, the chat asks back when
+  a request isn't clear, a room's tag gives it its name, phone photos are turned the right way, layers are understood in seven
+  languages, round walls are walls, pages that a busy tunnel refuses load again, and there is `npm run e2e:setbacks`.
+- Tested: every link and heading that the README points to exists, and the diagram draws. The site was built, and the new
+  pictures were taken from it, those of the sample house and office as they are read now. Only documentation changed, so the
+  other tests were not run here; they run on the pull request.
+
 ## 2026-12-30 — A bug hunt: chat edits, uploads, lost logins and changes, and the headset
 
 - **Chat edits do what they say, also without an AI key.** "Delete the sofa" deleted the wall that happened to be selected, "50%
@@ -287,6 +347,28 @@ This is about uploads without an AI key, where the names of a drawing's blocks t
   of `npm run e2e:play` (`headset` now plays a job with the keys alone), the layout, outdoors and finishes tests, the headset
   test in a 740 × 300 window, and the smoke test with a backend and database. The last two of the smaller ones have no test of
   their own. Not tried on a real PICO, in the PICO Emulator or on a real phone.
+
+## 2026-12-28 — Doors keep the floor in front of them free, and open when you walk through
+
+- **Every door has a clear zone on both sides:** as wide as the door, and as deep as it swings. In creative mode it shows as a
+  dashed outline while you hold something. Where the thing would stand in it, it turns red and says "The door needs this space."
+- **Nothing can be put there.** Furniture close to a door moves aside by itself, walls can't be put up in front of one, and a
+  new door slides along its wall to where people can walk up to it. Before, only 30 cm stayed free. When you move a wall with a
+  door in it, the furniture makes room. In a plan from before, whatever stands in a zone shows in red.
+- **Doors open by themselves when you walk through them,** and shut behind you, with keys, on a phone and in a headset. Walking
+  past doesn't open them. Until now you had to aim at every door and press E. E and the trigger still work, and a door you open
+  that way stays open.
+- **An open door no longer stops you.** One left open could block the door next to it, as in the family house.
+- Uploaded plans already kept this zone free. The kitchen door of the office shows red: the drawing has a wall right behind it.
+- How it works: `viewer/doorZones.ts` (the zone, and who walks through), `viewer/zones.ts` (draws it), `Doors.letThrough` in
+  `viewer/load/doors.ts`; for creative mode `play/plans/doors.ts` and `play/creative/fit.ts` (ARCHITECTURE.md, D20).
+- Tested: 111 unit tests (8 new ones in `test/doors.test.mjs`), ESLint, type check and build. On the built site, all eight parts
+  of `npm run e2e:play`, which now walk through a door without a key with the keyboard, a finger and the emulated headset's
+  stick, and the layout, finishes and outdoors tests, and the headset test in a 740 × 300 window. The smoke test was not run
+  (it needs the backend and database). Not tried on a real phone or headset yet.
+- Merged main into this work three times, up to the redrawn sample house and office above. No door has furniture in its zone in
+  those either. On all of it together, 130 unit tests, ESLint, type check, build and every browser test except the smoke test
+  pass.
 
 ## 2026-12-28 — Room names in English, inside their rooms, that a sink doesn't change
 

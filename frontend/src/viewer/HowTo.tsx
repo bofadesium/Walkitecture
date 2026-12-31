@@ -40,9 +40,6 @@ export default function HowTo({ viewer, locked }: { viewer: Viewer; locked: bool
       <li>
         <kbd>Shift</kbd> Run
       </li>
-      <li>
-        <kbd>E</kbd> Open a door
-      </li>
       {locked && (
         <li>
           <kbd>Esc</kbd> Get the mouse back

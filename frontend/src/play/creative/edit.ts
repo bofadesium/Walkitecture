@@ -1,10 +1,11 @@
 import type { Point } from "../../viewer/roomSizes.ts";
 import type { FurnitureSpec, SceneResponse } from "../../viewer/types";
 import { footprint, lengthOfWall, type Opening, type Plan, type Wall, wallBox } from "../plans/build.ts";
-import type { Swing } from "../plans/doors.ts";
+import { zoneDepth } from "../../viewer/doorZones.ts";
+import { checkedZones, isWalkedThrough, type Swing } from "../plans/doors.ts";
 import { put } from "../plans/furnish.ts";
 import { add, dot, left, overlap, sub, unit } from "../plans/geometry.ts";
-import { freeWall, LARGEST, LEAST_WALL, reachAlong, type Trouble } from "./fit.ts";
+import { freeWall, LARGEST, LEAST_WALL, NEEDED, reachAlong, type Trouble } from "./fit.ts";
 
 /* Changes to a plan. Every one returns a new plan and leaves the old one as it is, so that undo can go back to it. */
 
@@ -125,6 +126,9 @@ export function withWallMoved(plan: Plan, id: string, by: number): { plan: Plan;
   if (walls.some((wall) => wall.id !== id && Math.abs(dot(unit(sub(wall.end as Point, wall.start as Point)), normal)) < 0.05 && overlap(wallBox(wall), ground) > 0.05)) {
     trouble ??= "There's another wall in the way.";
   }
+  // Zones come in the order of the walls, before and after.
+  const before = checkedZones(plan);
+  if (checkedZones(next).some(({ by: thing }, i) => thing && !before[i].by)) trouble ??= NEEDED;
   const points = walls.flatMap((wall) => [wall.start, wall.end] as Point[]);
   for (const axis of [0, 1]) {
     const values = points.map((point) => point[axis]);
@@ -133,7 +137,10 @@ export function withWallMoved(plan: Plan, id: string, by: number): { plan: Plan;
   return { plan: next, trouble };
 }
 
-/** The furniture on the side a wall moves to, out of its way: each piece takes along the ones it would run into. */
+/**
+ * The furniture on the side a wall moves to, out of its way and out of the clear floor of its doors: each piece takes along
+ * the ones it would run into.
+ */
 function pushed(furniture: FurnitureSpec[], wall: Wall, by: number): FurnitureSpec[] {
   const start = wall.start as Point;
   const along = unit(sub(wall.end as Point, start));
@@ -144,7 +151,11 @@ function pushed(furniture: FurnitureSpec[], wall: Wall, by: number): FurnitureSp
     const away = dot(from, ahead);
     const [across, s] = [reachAlong(item, along), dot(from, along)];
     if (away < 0 || s < -across || s > lengthOfWall(wall) + across) return 0;
-    return Math.max(0, wall.thickness / 2 + reachAlong(item, ahead) + CLEAR - (away - Math.abs(by)));
+    const gap = away - wall.thickness / 2 - reachAlong(item, ahead);
+    const door = wall.openings.filter(isWalkedThrough).find(({ offset, width }) => s + across > offset && s - across < offset + width);
+    // What already stood too near to a door comes no nearer.
+    const keeps = door ? Math.max(CLEAR, Math.min(gap, zoneDepth(door.width))) : CLEAR;
+    return Math.max(0, keeps + Math.abs(by) - gap);
   });
   const shifted = (i: number) => (shifts[i] ? put(furniture[i], add(place(furniture[i]), ahead, shifts[i]), furniture[i].facing as Point) : furniture[i]);
   for (let changed = true, round = 0; changed && round < furniture.length; round++) {

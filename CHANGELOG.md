@@ -2,6 +2,10 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — A third furniture detector, trained on shaded plans too
+
+- `detector/models/furniture-v3.onnx` (new) is v2 trained for 40 more epochs on the round 3 pictures: 2,587 real drawings, 2,680 generated plans and 2,107 shaded copies. Nothing changes in the app yet.
+
 ## 2026-12-30 — Training pictures with shaded furniture, and a score on a real plan picture
 
 - **The furniture detector can learn shaded plans.** Plans made to sell a house draw furniture as grey shapes on a wood

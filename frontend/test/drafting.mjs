@@ -89,7 +89,7 @@ export const SOLVED = {
         ["chair", 8.2, 4.6], ["chair", 9.8, 4.6], ["chair", 9, 3.9], ["chair", 9, 5.4],
         ["window", 3.8, 10.6], ["window", 10, 10.6],
         ["desk", 2.8, 8.9], ["desk", 7.4, 8.9], ["desk", 1.4, 2.6], ["office_chair", 1.4, 3.3],
-        ["couch_medium", 7.1, 5], ["chair", 3.3, 6.9],
+        ["couch_medium", 5.9, 5.4], ["chair", 3.3, 6.9],
       ),
   "a-little-house-for-pilar": () =>
     new Draft("empty-room")
@@ -98,7 +98,7 @@ export const SOLVED = {
       .walls([3, 2.25], [6, 2.25])
       .put(
         ["window", 4.5, 5], ["door", 3, 3.8], ["door", 3, 1.2], ["door", 3.7, 2.25],
-        ["bed_single", 5.4, 3.8], ["toilet", 5.6, 1.6], ["bathroom_sink", 5.7, 0.9], ["shower", 4, 0.5],
+        ["bed_single", 5.3, 4.5], ["toilet", 5.6, 1.6], ["bathroom_sink", 5.7, 0.9], ["shower", 4.6, 0.5],
         ["kitchen_fridge", 0.4, 0.5], ["kitchen_sink", 0.4, 1.2], ["kitchen_cabinet", 0.4, 1.8],
         ["table_round", 1, 3], ["chair", 1, 2.3], ["chair", 1.8, 3], ["couch_small", 1.5, 4.5],
       ),

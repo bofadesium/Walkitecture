@@ -8,8 +8,8 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   CAD drawings, pictures and PDFs. A rule of our own picked both before, and only one door in four opened as drawn. A door still
   opens another way if nobody could get past its open leaf, as in a narrow hallway. A plan that is there already gets its doors
   right when it is uploaded again.
-- **Double doors have both leaves,** which open and close together. They were only a hole in the wall, or two separate doors if they
-  are drawn as two. The sample office has three double doors.
+- **Double doors have both leaves,** which open and close together, also by themselves for whoever walks through. They were only a
+  hole in the wall, or two separate doors if they are drawn as two. The sample office has three double doors.
 - **Pictures with double doors come out at the right size.** With hardly any other doors in it, a plan became too large or too small,
   and a smaller door beside double ones was left out.
 - **A doorway that is drawn without a door has none in 3D.** In the sample office, one can walk right into the kitchen now.
@@ -23,6 +23,8 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   39 do; the other two are front doors that open into a hallway. In a browser: every test without a backend, the headset test in a
   740 × 300 window, and the smoke test with a backend, a database and an uploaded picture. The layout test walks through a double
   door now.
+- Merged main (doors that open for whoever walks through) into this work. On both together, 147 unit tests, ESLint, type check, build
+  and every browser test without a backend pass. The layout test also checks that each shut leaf of a double door stops the walker.
 
 ## 2026-12-31 — A walk starts where there is something to see, and a finger on a door's button can walk
 
@@ -350,6 +352,28 @@ This is about uploads without an AI key, where the names of a drawing's blocks t
   of `npm run e2e:play` (`headset` now plays a job with the keys alone), the layout, outdoors and finishes tests, the headset
   test in a 740 × 300 window, and the smoke test with a backend and database. The last two of the smaller ones have no test of
   their own. Not tried on a real PICO, in the PICO Emulator or on a real phone.
+
+## 2026-12-28 — Doors keep the floor in front of them free, and open when you walk through
+
+- **Every door has a clear zone on both sides:** as wide as the door, and as deep as it swings. In creative mode it shows as a
+  dashed outline while you hold something. Where the thing would stand in it, it turns red and says "The door needs this space."
+- **Nothing can be put there.** Furniture close to a door moves aside by itself, walls can't be put up in front of one, and a
+  new door slides along its wall to where people can walk up to it. Before, only 30 cm stayed free. When you move a wall with a
+  door in it, the furniture makes room. In a plan from before, whatever stands in a zone shows in red.
+- **Doors open by themselves when you walk through them,** and shut behind you, with keys, on a phone and in a headset. Walking
+  past doesn't open them. Until now you had to aim at every door and press E. E and the trigger still work, and a door you open
+  that way stays open.
+- **An open door no longer stops you.** One left open could block the door next to it, as in the family house.
+- Uploaded plans already kept this zone free. The kitchen door of the office shows red: the drawing has a wall right behind it.
+- How it works: `viewer/doorZones.ts` (the zone, and who walks through), `viewer/zones.ts` (draws it), `Doors.letThrough` in
+  `viewer/load/doors.ts`; for creative mode `play/plans/doors.ts` and `play/creative/fit.ts` (ARCHITECTURE.md, D20).
+- Tested: 111 unit tests (8 new ones in `test/doors.test.mjs`), ESLint, type check and build. On the built site, all eight parts
+  of `npm run e2e:play`, which now walk through a door without a key with the keyboard, a finger and the emulated headset's
+  stick, and the layout, finishes and outdoors tests, and the headset test in a 740 × 300 window. The smoke test was not run
+  (it needs the backend and database). Not tried on a real phone or headset yet.
+- Merged main into this work three times, up to the redrawn sample house and office above. No door has furniture in its zone in
+  those either. On all of it together, 130 unit tests, ESLint, type check, build and every browser test except the smoke test
+  pass.
 
 ## 2026-12-28 — Room names in English, inside their rooms, that a sink doesn't change
 

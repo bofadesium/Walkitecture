@@ -307,7 +307,7 @@ export default function ViewerPage({
       )}
       {mode === "first-person" && door && !touch && (
         <div className="door-hint" role="status">
-          Press <kbd>E</kbd> to {door.open ? "close" : "open"} the door
+          {door.open ? "Press" : "Walk on, or press"} <kbd>E</kbd> to {door.open ? "close" : "open"} the door
         </div>
       )}
       {touch && scene && takesMouse && !xr && mode === "first-person" && !dragged && !hasOverlays && !drawer && (

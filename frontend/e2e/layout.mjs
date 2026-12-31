@@ -4,7 +4,7 @@
 //   npm run e2e:layout -- <baseUrl>              e.g. npm run e2e:layout -- http://localhost:5173
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
-// Checks: the public sample opens on a view with furniture in it, and both leaves of its double door open; seen from above,
+// Checks: the public sample opens on a view with furniture in it, and both leaves of its double door open and shut; from above,
 // no panel covers the plan; the keys show until someone has walked; on a phone the view stays clear until a menu or the sheet
 // is opened, touch instructions show until the first drag, a drag walks and turns, and a tap selects; room sizes show in the
 // rooms and in the list, and switch between meters and feet; Log in shows at every phone width; the line between the drawing
@@ -168,16 +168,21 @@ async function sample() {
   await close();
 }
 
-/** The way from the reception into the offices is a double door. */
+/** The way from the reception into the offices is a double door: both leaves open and shut together. */
 async function doubleDoor() {
   const { page, shot, close } = await open("/viewer?fixture=call-center-offices", 1000, 700);
   const door = await page.evaluate(() => {
-    const { cameras: { walker }, spec } = window.__viewer;
-    const { id, position: [x, , z], rotationY: yaw, leaf, secondLeaf } = spec.openings.filter((o) => o.secondLeaf).sort((a, b) => b.width - a.width)[0];
-    [walker.position.x, walker.position.z] = [x - 1.3 * Math.sin(yaw), z - 1.3 * Math.cos(yaw)];
-    walker.rotation.set(0, yaw, 0);
-    return { id, x, z, yaw, turned: [leaf, secondLeaf].map(({ rotationY, swing }) => rotationY + swing) };
+    const { id, position: [x, , z], rotationY: yaw, leaf, secondLeaf } = window.__viewer.spec.openings.filter((o) => o.secondLeaf).sort((a, b) => b.width - a.width)[0];
+    return { x, z, yaw, leaves: [leaf, secondLeaf].map(({ rotationY, swing }, i) => ({ name: `${id}${i ? ":second" : ""}:pivot`, shut: rotationY, swing })) };
   });
+  /** Puts the walker 1.3 m in front of the door, `aside` of its middle (m). */
+  const stand = (aside = 0) =>
+    page.evaluate(({ x, z, yaw }, aside) => {
+      const { walker } = window.__viewer.cameras;
+      const [nx, nz] = [Math.sin(yaw), Math.cos(yaw)];
+      [walker.position.x, walker.position.z] = [x - 1.3 * nx + aside * nz, z - 1.3 * nz - aside * nx];
+      walker.rotation.set(0, yaw, 0);
+    }, door, aside);
   /** How far behind the door the walker is (m), once it is at least `least` or a while has gone by. */
   const behind = (least) =>
     page.evaluate(async ({ x, z, yaw }, enough) => {
@@ -186,19 +191,41 @@ async function doubleDoor() {
       for (let i = 0; i < 200 && now() < enough; i++) await new Promise((r) => setTimeout(r, 100));
       return now();
     }, door, least);
-  await page.keyboard.down("w");
-  await behind(-0.5);
-  await sleep(1500);
-  const before = await behind(-Infinity);
-  check(before > -0.5 && before < -0.2, `the closed double door leaves the walker ${before.toFixed(2)} m behind it`);
+  /** Waits until both leaves have opened (1) or shut (0). */
+  const both = (open, problem) =>
+    page
+      .waitForFunction(
+        (leaves, part) => leaves.every(({ name, shut, swing }) => Math.abs(window.__viewer.scene.getTransformNodeByName(name).rotation.y - shut - part * swing) < 0.02),
+        { timeout: 10000 }, door.leaves, open,
+      )
+      .catch(() => problems.push(`the double door: ${problem}`));
+
+  await stand();
+  await page.waitForFunction(() => window.__viewer.doorFocus, { timeout: 10000 });
   await page.keyboard.press("e");
-  const after = await behind(0.6);
-  await page.keyboard.up("w");
-  const turned = await page.evaluate(({ id }) => [id, `${id}:second`].map((name) => window.__viewer.scene.getTransformNodeByName(`${name}:pivot`)?.rotation.y), door);
-  check(after > 0.5, `nobody gets through the open double door: ${after.toFixed(2)} m behind it`);
-  check(turned.every((angle, i) => Math.abs(angle - door.turned[i]) < 0.02), `the leaves of the double door are at ${turned}, not ${door.turned}`);
+  await both(1, "E doesn't open both leaves");
   await shot("layout-double-door");
-  log(`the double door: closed, it stops the walker; E opens both leaves, and one walks through`);
+  await page.keyboard.press("e");
+  await both(0, "E doesn't shut both leaves");
+  await page.evaluate(() => (window.__viewer.doors.letThrough = () => {})); // a shut door stays shut
+  for (const aside of [0.45, -0.45]) {
+    await stand(aside);
+    await page.keyboard.down("w");
+    await behind(-0.5);
+    await sleep(1500);
+    const before = await behind(-Infinity);
+    await page.keyboard.up("w");
+    check(before > -0.5 && before < -0.2, `a shut leaf of the double door leaves the walker ${before.toFixed(2)} m behind it`);
+  }
+  await page.evaluate(() => delete window.__viewer.doors.letThrough);
+  await stand();
+  await page.keyboard.down("w");
+  await both(1, "its leaves don't open for someone who walks up to it");
+  const after = await behind(1.3);
+  await page.keyboard.up("w");
+  check(after > 1.2, `nobody gets through the double door: ${after.toFixed(2)} m behind it`);
+  await both(0, "its leaves stay open behind someone");
+  log("both leaves of a double door open and shut with E, stop the walker while they are shut, and open for whoever walks through");
   await close();
 }
 

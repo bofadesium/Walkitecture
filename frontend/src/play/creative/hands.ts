@@ -1,13 +1,14 @@
 import type { Aim } from "../../viewer/engine";
 import type { Preview } from "../../viewer/ghost";
-import type { Point } from "../../viewer/roomSizes.ts";
+import type { Point, Strip } from "../../viewer/roomSizes.ts";
 import type { FurnitureSpec, MeshMeta } from "../../viewer/types";
+import type { ShownZone } from "../../viewer/zones";
 import { footprint, lengthOfWall, type Opening, type Plan, sceneOf, type Wall, wallBox } from "../plans/build.ts";
 import { HOLES, type Library, PIECES, pieceOf } from "../plans/catalogue.ts";
-import { blockedDoors, fixedSwing, type Leaf, nextSwing, sameSwing, type Swing, swingOf, swingTowards } from "../plans/doors.ts";
-import { distance, sub, turn } from "../plans/geometry.ts";
+import { blockedDoors, checkedZones, crowds, fixedSwing, type Leaf, nextSwing, sameSwing, type Swing, swingOf, swingTowards } from "../plans/doors.ts";
+import { distance, openingBox, sub, turn } from "../plans/geometry.ts";
 import { freshId, usualThickness, without, withFurniture, withOpening, withSwing, withWall, withWallMoved } from "./edit.ts";
-import { fitFurniture, fitOpening, type Grip, gripOf, openingBox, startTrouble, type Trouble, wallEnd, wallShift, wallStart, wallTrouble } from "./fit.ts";
+import { fitFurniture, fitOpening, type Grip, gripOf, startTrouble, type Trouble, wallEnd, wallShift, wallStart, wallTrouble } from "./fit.ts";
 
 /** What someone holds. `from`: the plan it was picked up from, for putting it back. */
 export type Held =
@@ -32,6 +33,8 @@ export interface Placement {
   meters: number | null;
   /** What they hold after putting it down. */
   next: Held | null;
+  /** The floor that doors need, for whatever could stand in it. */
+  zones: ShownZone[];
   /** A door: the way it swings there, and what is in its way, which doesn't keep it from going there. */
   swing?: { wall: string; way: Swing; hits: string | null } | null;
 }
@@ -157,13 +160,17 @@ export function turned(held: Held, placement: Placement | null = null): Held {
   return held.kind === "hole" && swing ? { ...held, swing: { wall: swing.wall, way: nextSwing(swing.way) } } : held;
 }
 
+/** The floor that the doors of a plan need. `box`: something held over it. */
+const zonesIn = (plan: Plan, box?: Strip): ShownZone[] =>
+  checkedZones(plan).map((zone) => ({ strip: zone.strip, crowded: !!zone.by || (!!box && crowds(box, zone)) }));
+
 /** Where what is held would go. `plan`: the plan without it. `step`: the grid for walls (m). */
 export function placementOf(held: Held, aim: Aim, plan: Plan, step: number): Placement | null {
   switch (held.kind) {
     case "piece": {
       const { item, trouble } = fitFurniture(held.item, sub(aim.spot, held.at), held.grip, plan);
       const preview: Preview = { item, outline: footprint(item), ok: !trouble };
-      return { preview, trouble, plan: trouble ? null : withFurniture(plan, item), meters: null, next: null };
+      return { preview, trouble, plan: trouble ? null : withFurniture(plan, item), meters: null, next: null, zones: zonesIn(plan, footprint(item)) };
     }
     case "hole": {
       const fitted = fitOpening(held.hole, aim.onWalls, plan);
@@ -177,14 +184,15 @@ export function placementOf(held: Held, aim: Aim, plan: Plan, step: number): Pla
       const put = held.swing?.wall === wall.id ? withSwing(inWall, opening.id, held.swing.way) : inWall;
       const door = doorsOf(put).find(({ id }) => id === opening.id);
       const swing = door && { wall: wall.id, way: swingOf(door.leaf, wall), hits: door.hits };
-      return { preview: { block, door: door && { ...door, blocked: !!door.hits }, ok: !trouble }, trouble, plan: trouble ? null : put, meters: null, next: null, swing };
+      const zones = opening.type === "door" ? zonesIn(put) : [];
+      return { preview: { block, door: door && { ...door, blocked: !!door.hits }, ok: !trouble }, trouble, plan: trouble ? null : put, meters: null, next: null, zones, swing };
     }
     case "leaf": {
       const wall = wallWith(held.id, plan);
       const way = swingTowards(aim.onWalls, wall, wall.openings.find(({ id }) => id === held.id)!);
       const swung = withSwing(plan, held.id, way);
       const { hits } = doorsOf(swung).find(({ id }) => id === held.id)!;
-      return { preview: { ok: true }, trouble: null, plan: sameSwing(way, held.was) ? null : swung, meters: null, next: null, swing: { wall: wall.id, way, hits } };
+      return { preview: { ok: true }, trouble: null, plan: sameSwing(way, held.was) ? null : swung, meters: null, next: null, zones: [], swing: { wall: wall.id, way, hits } };
     }
     case "pencil": {
       const thickness = usualThickness(plan);
@@ -192,7 +200,7 @@ export function placementOf(held: Held, aim: Aim, plan: Plan, step: number): Pla
         const [x, z] = wallStart(aim.onWalls, plan, step);
         const trouble = startTrouble([x, z], plan, thickness);
         const post = { strip: { x, z, length: POST, thickness: POST, angle: 0 }, from: 0, to: plan.ceiling + 0.03 };
-        return { preview: { block: post, ok: !trouble }, trouble, plan: null, meters: null, next: trouble ? held : { ...held, start: [x, z] } };
+        return { preview: { block: post, ok: !trouble }, trouble, plan: null, meters: null, next: trouble ? held : { ...held, start: [x, z] }, zones: zonesIn(plan) };
       }
       const end = wallEnd(held.start, aim.onWalls, plan, step);
       const trouble = wallTrouble(held.start, end, plan, thickness);
@@ -202,7 +210,7 @@ export function placementOf(held: Held, aim: Aim, plan: Plan, step: number): Pla
       return {
         preview: { block: { strip, from: 0, to: plan.ceiling + 0.03 }, ok: !trouble }, trouble,
         plan: trouble ? null : withWall(plan, held.start, end), meters: distance(held.start, end),
-        next: trouble ? held : { ...held, start: closed ? null : end },
+        next: trouble ? held : { ...held, start: closed ? null : end }, zones: zonesIn(plan, strip),
       };
     }
     case "wall": {
@@ -210,7 +218,7 @@ export function placementOf(held: Held, aim: Aim, plan: Plan, step: number): Pla
       const { plan: moved, trouble } = by ? withWallMoved(plan, held.wall.id, by) : { plan, trouble: null };
       const strip = wallBox(moved.walls.find(({ id }) => id === held.wall.id)!);
       const block = { strip: { ...strip, thickness: strip.thickness + 0.04 }, from: 0, to: plan.ceiling + 0.03 };
-      return { preview: { block, ok: !trouble }, trouble, plan: trouble || !by ? null : moved, meters: Math.abs(by), next: null };
+      return { preview: { block, ok: !trouble }, trouble, plan: trouble || !by ? null : moved, meters: Math.abs(by), next: null, zones: zonesIn(moved) };
     }
   }
 }

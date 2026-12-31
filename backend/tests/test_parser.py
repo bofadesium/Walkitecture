@@ -409,6 +409,27 @@ def test_a_door_in_a_thick_outer_wall_beside_an_inner_wall(settings, inner, draw
 
 
 @pytest.mark.parametrize("drawn", ["block", "polyline", "stretched", "lines"])
+@pytest.mark.parametrize("frame", [10, 60, 100])
+def test_a_door_in_a_frame_between_a_thin_wall_and_a_thick_one(settings, frame, drawn):
+    """The thin wall ends beside the frame, a few centimeters before the door, which is a bit beside its line, too. The
+    open leaf lies along the thick wall, and the door became a hole in that."""
+    boxes = [(0, 0, 200, 5000), (6000, 0, 6200, 5000), (0, 0, 6200, 200), (0, 4800, 6200, 5000)]
+    doc = ezdxf.new("R2010")
+    doc.units = InsertUnits.Millimeters
+    msp = doc.modelspace()
+    for a, b in _wall_lines([*boxes, (200, 2500, 5210 - frame, 2600)], []):
+        msp.add_line(a, b, dxfattribs={"layer": "A-WALL"})
+    _add_door(msp, (5960, 2450), 750, (-1, 0), (0, -1), drawn)
+
+    walls = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings).building.walls
+    [thin] = [w for w in walls if w.openings]
+    assert len(walls) == 5 and thin.thickness == 0.1
+    [(kind, *place)] = _openings_at(walls)
+    assert kind == "door" and place == pytest.approx((5.585, 2.55, 0.75), abs=0.06)
+    assert max(thin.start[0], thin.end[0]) == pytest.approx(6.1, abs=0.01)  # no slit beside the door
+
+
+@pytest.mark.parametrize("drawn", ["block", "polyline", "stretched", "lines"])
 @pytest.mark.parametrize("wide", [1200, 2400, 3800])
 def test_a_wide_opening_between_two_rooms_stays_open(settings, wide, drawn):
     """A door around the corner opens into it, along the wall that isn't there. The opening was walled up."""

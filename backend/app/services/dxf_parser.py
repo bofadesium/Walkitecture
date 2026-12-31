@@ -1286,7 +1286,7 @@ def _door_line(swings: list[_Swing], walls: list[Wall], lines: _Lines | None = N
     outline alone hung doors on the wrong wall. None when the block has no usable arc.
 
     Beside a corner, the open leaf lies along the next wall, and both ends of the arc are on a wall's line. The door's
-    wall has a gap there, then, and the other one doesn't."""
+    wall has a gap there, then, or ends beside the door's frame, and the other one doesn't."""
     best: tuple[tuple[bool, float, bool, float], Wall] | None = None
     for hinge, closed, leaf, leaf_drawn in swings:
         for end in (closed, leaf):
@@ -1303,6 +1303,9 @@ def _door_line(swings: list[_Swing], walls: list[Wall], lines: _Lines | None = N
                 if beyond > MAX_BRIDGE_GAP:
                     continue
                 gap = beyond == 0 and lines is not None and not lines.close(wall, hinge, end)
+                if 0 < beyond <= FRAME:  # the wall ends at one side of the door, and the next one is at the other
+                    _, far = max((max(t - wall.length, -t), p) for t, p in zip(ts, (hinge, end), strict=True))
+                    gap = _wall_across(far, d, walls) is not None
                 outside = sum(max(0.0, offset - wall.thickness / 2) for offset in offsets)
                 score = (not gap, round(beyond + outside, 2), leaf_drawn and end is leaf, sum(offsets))
                 if best is None or score < best[0]:
@@ -1411,12 +1414,12 @@ def _extend_into_openings(walls: list[Wall], opening_sets: list[tuple[str, list[
                 outward = d if at_end else scale(d, -1.0)
                 path = (add(old, scale(outward, 0.05)), add(new, scale(outward, -0.05)))
                 others = [o for o in walls if o is not wall]
-                meets = any(point_segment_distance(new, o.start, o.end) <= o.thickness / 2 + JAMB_REACH for o in others)
+                met = [o for o in others if point_segment_distance(new, o.start, o.end) <= o.thickness / 2 + JAMB_REACH]
                 blocked = any(segments_intersect(*path, o.start, o.end) for o in others)
-                if meets and not blocked:
+                if met and not blocked:
                     score = (-len(near), stretch)
                     if best is None or score < best[0]:
-                        best = (score, wall, at_end, new)
+                        best = (score, wall, at_end, _up_to(new, outward, met))
         if best:
             _, wall, at_end, new = best
             if at_end:
@@ -1425,6 +1428,17 @@ def _extend_into_openings(walls: list[Wall], opening_sets: list[tuple[str, list[
                 wall.start = _r(new)
             extended += 1
     return extended
+
+
+def _up_to(end: Point2, d: Point2, walls: list[Wall]) -> Point2:
+    """Where a wall that goes in direction d ends, which has a door up to `end`: there, or at the middle of the next
+    wall if there is still a bit of space, as for the door's frame."""
+    for wall in walls:
+        middle = line_intersection(end, add(end, d), wall.start, wall.end)
+        if middle and 0.01 < dot(sub(middle, end), d) - wall.thickness / 2 <= JAMB_REACH:
+            if point_segment_distance(middle, wall.start, wall.end) <= 0.01:
+                return middle
+    return end
 
 
 def _host_wall(points: list[Point2], walls: list[Wall]) -> Wall | None:

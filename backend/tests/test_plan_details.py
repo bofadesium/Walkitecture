@@ -13,7 +13,8 @@ import numpy as np
 import pytest
 
 from app.services import raster_bays, raster_page, raster_plan
-from app.services.raster_gaps import Gap, Neighbors, lines_of
+from app.services.raster_gaps import Gap, Neighbors
+from app.services.raster_lines import lines_of
 from app.services.raster_walls import Piece, Widths
 from tests.test_plan_pictures import (
     AROUND,

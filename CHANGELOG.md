@@ -2,6 +2,23 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2026-12-31 — Architects' plans as pictures: hatched walls, dashed doors, and a size that is closer to the truth
+
+- **Walls are told apart by their hatch.** Architects fill walls with slanted lines. Beside them, the boards of a floor or the lines of
+  furniture became walls, too. Now a wall is what has these slanted lines in it, also in a small picture.
+- **Doors whose swing is drawn with a dashed line are found,** also where one fills a hallway from wall to wall, or has a threshold.
+  They are known by their dashes, which are all as long as each other. In pictures of the sample office in seven ways, 92 of 147 doors
+  are there, before 71.
+- **A plan comes out closer to its real size.** That is taken from the width of the doors, and the frame of a door counted as a part
+  of it. In an architect's plan, all rooms were 14% too small, now 7%. And ten tiny marks that look like doors no longer make a photo of
+  a plan four times too large.
+- **In the sample office, the door of "Call center 1" is in its own wall.** It was in the one beside it, where nobody drew a door. In the
+  sample apartments, a slit of 15 cm beside a door is closed.
+- How it works: `raster_hatch.py` (new) finds hatched walls. `raster_swings.py` and `raster_lines.py` (new) have what was in
+  `raster_gaps.py` about swings and lines; `evenly` and `exact_leaf` in the first one are about dashes and leaves. For CAD drawings,
+  `_door_line` and `_up_to` in `dxf_parser.py`. ARCHITECTURE.md §4.6 says more.
+- Tested: TODO
+
 ## 2026-12-31 — Phones on their side, German keyboards, and an upload that calls nobody back
 
 - **A phone on its side shows the plan.** In creative mode the template lay over all of it, and with "Edit this plan" open, hardly

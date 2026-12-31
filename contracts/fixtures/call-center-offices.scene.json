@@ -216,7 +216,7 @@
      6.1
     ],
     "end": [
-     13.5645,
+     13.6645,
      6.1
     ],
     "thickness": 0.2,
@@ -390,21 +390,7 @@
     ],
     "thickness": 0.2,
     "height": 3.048,
-    "openings": [
-     {
-      "id": "door_11",
-      "type": "door",
-      "offset": 1.6532,
-      "width": 0.7038,
-      "height": 2.1336,
-      "sillHeight": 0.0,
-      "swing": {
-       "atStart": false,
-       "side": 1
-      },
-      "leaves": 1
-     }
-    ]
+    "openings": []
    },
    {
     "id": "wall_13",
@@ -420,7 +406,7 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_12",
+      "id": "door_11",
       "type": "door",
       "offset": 2.05,
       "width": 0.794,
@@ -476,7 +462,7 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_13",
+      "id": "door_12",
       "type": "door",
       "offset": 0.7008,
       "width": 1.2887,
@@ -504,7 +490,7 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_14",
+      "id": "door_13",
       "type": "door",
       "offset": 1.5,
       "width": 1.0,
@@ -529,7 +515,7 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_15",
+      "id": "door_14",
       "type": "door",
       "offset": 5.6668,
       "width": 0.7038,
@@ -542,7 +528,7 @@
       "leaves": 1
      },
      {
-      "id": "door_16",
+      "id": "door_15",
       "type": "door",
       "offset": 6.6703,
       "width": 0.6907,
@@ -555,7 +541,7 @@
       "leaves": 1
      },
      {
-      "id": "door_17",
+      "id": "door_16",
       "type": "door",
       "offset": 12.4251,
       "width": 0.6907,
@@ -583,7 +569,7 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_18",
+      "id": "door_17",
       "type": "door",
       "offset": 0.0549,
       "width": 0.7933,
@@ -611,7 +597,7 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_19",
+      "id": "door_18",
       "type": "door",
       "offset": 0.7519,
       "width": 0.7038,
@@ -639,7 +625,7 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_20",
+      "id": "door_19",
       "type": "door",
       "offset": 1.9684,
       "width": 0.7038,
@@ -738,12 +724,26 @@
      2.55
     ],
     "end": [
-     12.9645,
+     13.8645,
      2.55
     ],
     "thickness": 0.1,
     "height": 3.048,
-    "openings": []
+    "openings": [
+     {
+      "id": "door_20",
+      "type": "door",
+      "offset": 6.3314,
+      "width": 0.7043,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
+     }
+    ]
    },
    {
     "id": "wall_27",
@@ -2412,44 +2412,10 @@
     "position": [
      13.8645,
      1.524,
-     0.9266
+     1.65
     ],
     "size": [
-     1.6532,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_12:header:door_11",
-    "kind": "header",
-    "wallId": "wall_12",
-    "openingId": "door_11",
-    "position": [
-     13.8645,
-     2.5908,
-     2.1051
-    ],
-    "size": [
-     0.7038,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_12:wall:1",
-    "kind": "wall",
-    "wallId": "wall_12",
-    "openingId": null,
-    "position": [
-     13.8645,
-     1.524,
-     2.8285
-    ],
-    "size": [
-     0.743,
+     3.1,
      3.048,
      0.2
     ],
@@ -2473,10 +2439,10 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_13:header:door_12",
+    "id": "wall_13:header:door_11",
     "kind": "header",
     "wallId": "wall_13",
-    "openingId": "door_12",
+    "openingId": "door_11",
     "position": [
      13.6645,
      2.5908,
@@ -2558,10 +2524,10 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_16:header:door_13",
+    "id": "wall_16:header:door_12",
     "kind": "header",
     "wallId": "wall_16",
-    "openingId": "door_13",
+    "openingId": "door_12",
     "position": [
      13.0645,
      2.5908,
@@ -2609,10 +2575,10 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_17:header:door_14",
+    "id": "wall_17:header:door_13",
     "kind": "header",
     "wallId": "wall_17",
-    "openingId": "door_14",
+    "openingId": "door_13",
     "position": [
      15.8645,
      2.5908,
@@ -2660,10 +2626,10 @@
     "rotationY": -3.141593
    },
    {
-    "id": "wall_18:header:door_15",
+    "id": "wall_18:header:door_14",
     "kind": "header",
     "wallId": "wall_18",
-    "openingId": "door_15",
+    "openingId": "door_14",
     "position": [
      11.9458,
      2.5908,
@@ -2694,10 +2660,10 @@
     "rotationY": -3.141593
    },
    {
-    "id": "wall_18:header:door_16",
+    "id": "wall_18:header:door_15",
     "kind": "header",
     "wallId": "wall_18",
-    "openingId": "door_16",
+    "openingId": "door_15",
     "position": [
      10.9489,
      2.5908,
@@ -2728,10 +2694,10 @@
     "rotationY": -3.141593
    },
    {
-    "id": "wall_18:header:door_17",
+    "id": "wall_18:header:door_16",
     "kind": "header",
     "wallId": "wall_18",
-    "openingId": "door_17",
+    "openingId": "door_16",
     "position": [
      5.1941,
      2.5908,
@@ -2779,10 +2745,10 @@
     "rotationY": 1.570796
    },
    {
-    "id": "wall_19:header:door_18",
+    "id": "wall_19:header:door_17",
     "kind": "header",
     "wallId": "wall_19",
-    "openingId": "door_18",
+    "openingId": "door_17",
     "position": [
      0.6,
      2.5908,
@@ -2830,10 +2796,10 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_20:header:door_19",
+    "id": "wall_20:header:door_18",
     "kind": "header",
     "wallId": "wall_20",
-    "openingId": "door_19",
+    "openingId": "door_18",
     "position": [
      14.1683,
      2.5908,
@@ -2881,10 +2847,10 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_21:header:door_20",
+    "id": "wall_21:header:door_19",
     "kind": "header",
     "wallId": "wall_21",
-    "openingId": "door_20",
+    "openingId": "door_19",
     "position": [
      16.1848,
      2.5908,
@@ -3124,12 +3090,46 @@
     "wallId": "wall_26",
     "openingId": null,
     "position": [
-     9.8223,
+     9.8457,
      1.524,
      2.55
     ],
     "size": [
-     6.2845,
+     6.3314,
+     3.048,
+     0.1
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_26:header:door_20",
+    "kind": "header",
+    "wallId": "wall_26",
+    "openingId": "door_20",
+    "position": [
+     13.3636,
+     2.5908,
+     2.55
+    ],
+    "size": [
+     0.7043,
+     0.9144,
+     0.1
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_26:wall:1",
+    "kind": "wall",
+    "wallId": "wall_26",
+    "openingId": null,
+    "position": [
+     13.7901,
+     1.524,
+     2.55
+    ],
+    "size": [
+     0.1488,
      3.048,
      0.1
     ],
@@ -3831,47 +3831,6 @@
    {
     "id": "door_11",
     "type": "door",
-    "wallId": "wall_12",
-    "position": [
-     13.8645,
-     1.0668,
-     2.1051
-    ],
-    "width": 0.7038,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      13.8645,
-      0.0,
-      2.457
-     ],
-     "rotationY": 1.5708,
-     "swing": 1.5359,
-     "modelPosition": [
-      0.5207,
-      1.2179,
-      0.0015
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.7568,
-      1.1113,
-      0.7568
-     ],
-     "size": [
-      0.7038,
-      2.1336,
-      0.045
-     ]
-    },
-    "secondLeaf": null
-   },
-   {
-    "id": "door_12",
-    "type": "door",
     "wallId": "wall_13",
     "position": [
      13.6645,
@@ -3911,7 +3870,7 @@
     "secondLeaf": null
    },
    {
-    "id": "door_13",
+    "id": "door_12",
     "type": "door",
     "wallId": "wall_16",
     "position": [
@@ -3977,7 +3936,7 @@
     }
    },
    {
-    "id": "door_14",
+    "id": "door_13",
     "type": "door",
     "wallId": "wall_17",
     "position": [
@@ -3993,7 +3952,7 @@
     "secondLeaf": null
    },
    {
-    "id": "door_15",
+    "id": "door_14",
     "type": "door",
     "wallId": "wall_18",
     "position": [
@@ -4034,7 +3993,7 @@
     "secondLeaf": null
    },
    {
-    "id": "door_16",
+    "id": "door_15",
     "type": "door",
     "wallId": "wall_18",
     "position": [
@@ -4075,7 +4034,7 @@
     "secondLeaf": null
    },
    {
-    "id": "door_17",
+    "id": "door_16",
     "type": "door",
     "wallId": "wall_18",
     "position": [
@@ -4116,7 +4075,7 @@
     "secondLeaf": null
    },
    {
-    "id": "door_18",
+    "id": "door_17",
     "type": "door",
     "wallId": "wall_19",
     "position": [
@@ -4157,7 +4116,7 @@
     "secondLeaf": null
    },
    {
-    "id": "door_19",
+    "id": "door_18",
     "type": "door",
     "wallId": "wall_20",
     "position": [
@@ -4198,7 +4157,7 @@
     "secondLeaf": null
    },
    {
-    "id": "door_20",
+    "id": "door_19",
     "type": "door",
     "wallId": "wall_21",
     "position": [
@@ -4268,6 +4227,47 @@
     "sillHeight": 0.762,
     "rotationY": -1.570796,
     "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "door_20",
+    "type": "door",
+    "wallId": "wall_26",
+    "position": [
+     13.3636,
+     1.0668,
+     2.55
+    ],
+    "width": 0.7043,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": 0.0,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      13.7157,
+      0.0,
+      2.55
+     ],
+     "rotationY": 3.1416,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.521,
+      1.2179,
+      0.0015
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.7573,
+      1.1113,
+      0.7573
+     ],
+     "size": [
+      0.7043,
+      2.1336,
+      0.045
+     ]
+    },
     "secondLeaf": null
    },
    {
@@ -5096,8 +5096,8 @@
    "F1 interior_window: Window window_9 (0.59 m) on wall_10 is between two indoor spaces: offices and an unnamed 67.7 m² space. -> keep",
    "F2 furniture_conflict: chair furniture_10 (block '18140101', drawn 0.76 x 0.77 m at (4.6831, 9.4153)) cuts into furniture_11. -> accept",
    "F3 furniture_conflict: chair furniture_13 (block '18140101', drawn 0.76 x 0.77 m at (9.1384, 9.4153)) cuts into furniture_14. -> accept",
-   "Removed chair furniture_8: no room for it clear of walkway door_12-door_19.",
-   "Removed chair furniture_7: no room for it clear of walkway door_12-door_19, doorway door_19.",
+   "Removed chair furniture_8: no room for it clear of walkway door_11-door_18.",
+   "Removed chair furniture_7: no room for it clear of walkway door_11-door_18, doorway door_18.",
    "Moved chair furniture_10 0.30 m to clear chair furniture_11.",
    "Moved chair furniture_13 0.30 m to clear chair furniture_14."
   ]

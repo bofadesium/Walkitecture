@@ -6,7 +6,8 @@ import math
 
 import numpy as np
 
-from app.services.raster_gaps import OPENINGS, PARALLEL, Gap, Neighbors, Pieces, cross, dot
+from app.services.raster_gaps import OPENINGS, PARALLEL, Gap, Neighbors, Pieces
+from app.services.raster_lines import cross, dot
 from app.services.raster_rooms import Spaces
 from app.services.raster_walls import Piece
 

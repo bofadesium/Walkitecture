@@ -9,11 +9,11 @@ Classic image processing, no trained model, so it works on any plan picture toda
              rotated. A small picture is enlarged.
 * Walls    - thick strokes, gray areas, two lines each, or areas with a pattern of lines in them. These ways
              are tried one after the other, and the one that gives the most of a plan is taken. How thick
-             walls are is read from the ink itself (raster_walls.py, raster_outlines.py). What looks like a
-             wall and is none is taken away: furniture, open doors, a frame around the page
+             walls are is read from the ink itself (raster_walls.py, raster_outlines.py, raster_hatch.py). What
+             looks like a wall and is none is taken away: furniture, open doors, a frame around the page
              (raster_strays.py). Then all of this once more, with only the plan in the picture.
-* Openings - gaps between wall pieces (raster_gaps.py). A quarter-circle swing in the gap means a door (two
-             half-width swings: a double door); a line across the gap inside the wall means a window; an
+* Openings - gaps between wall pieces (raster_gaps.py). A quarter-circle swing in the gap (raster_swings.py) means a
+             door (two half-width swings: a double door); a line across the gap inside the wall means a window; an
              empty gap of door size is a doorway; a small one is closed; a very wide one stays open (open
              plan). A door that fills a hallway and the slanted windows of a bay have no gap of their own:
              raster_posts.py and raster_bays.py make one. Then the rooms on both sides of a gap tell a
@@ -57,7 +57,9 @@ from app.services.dxf_parser import (
 )
 from app.services.geometry import MIN_WALL_LENGTH, validate_building
 from app.services.raster_bays import cut_at_bays, with_bays
-from app.services.raster_gaps import Gap, Neighbors, classify, join, lines_of, mend, no_small_doors
+from app.services.raster_gaps import Gap, Neighbors, classify, join, measure, mend, more_doors, no_small_doors
+from app.services.raster_hatch import patterned_walls, slanted_walls
+from app.services.raster_lines import lines_of
 from app.services.raster_outlines import THICKEST, VERY_THICK, outlined_walls
 from app.services.raster_posts import lengthen, posts
 from app.services.raster_rooms import is_no_plan, looks_right, plan_area, settle_by_rooms
@@ -70,6 +72,7 @@ DECODE_TIMEOUT_S = 60.0  # the biggest allowed picture takes a few seconds
 DOOR_WIDTH = 0.8  # m: a typical door, used to find the scale from the door swings
 DOOR_WIDTHS = ((0.62, 0.05), (0.72, 0.25), (0.8, 0.35), (0.9, 0.3), (1.0, 0.05))  # m, and how common each is
 LIKE_A_DOOR = (0.55, 1.4)  # m: anything narrower or wider doesn't help to find the scale
+TINY = 25  # px: a door that isn't larger than a letter may be anything
 WALL_THICKNESS = 0.15  # m: a typical interior wall, the scale fallback
 PLAUSIBLE_EXTENT = (4.0, 200.0)  # m across the walls
 DOORWAY = (0.55, 2.6)  # m: an empty gap this wide is a doorway; narrower is closed, wider stays open
@@ -84,15 +87,15 @@ WALLS = (0.025, 0.25)  # of the picture's area: a shade of gray that walls may b
 THIN = 1 / 150  # of the picture's longer side: where all strokes are that thin, they are no walls
 PLAN = 0.4  # of the area that anything is drawn in: enough for the rooms of a plan
 SURE = 1.0  # what raster_rooms.looks_right says of the right walls, where doors are drawn with their swing
+HATCHED = 0.4  # and where walls are hatched, too: hardly anything else is
 PLAIN = 0.25  # and where they aren't: 0.2 or less for other lines
 FRAMED = 0.25  # of the area inside a line around everything else: where less is drawn, that line is a wall
 SMALLEST = 0.05  # of the area inside a frame around the page: the plan is larger
-HATCHES = 1 / 550, 1 / 370, 1 / 245, 1 / 165, 1 / 110  # of the picture's longer side: how far apart its lines may be
 MOST_PIECES = 3000  # pieces of wall: a floor with 400 rooms has 700
 CHECKED = 250  # gaps: enough to see whether there are any doors in them
 MANY = 800  # pieces of wall: where there are more, the lines of a hatch aren't closed yet
+CLEARER = 1.15  # times as likely: walls that need larger gaps between lines closed. These may be in furniture, too
 CERTAIN = 5  # what looks_right says of walls that nothing else was joined with. More than that is no better
-LETTER = 1 / 40  # of the picture's longer side: a letter is smaller
 REST = 0.01  # of the ink: so little of it may be left over where nothing but walls is drawn
 SKETCH = 1000  # px: the longer side of the copy that tells how much a picture is turned
 ZOOMED = 1600  # px: the longer side of a picture is made this long, if it is shorter
@@ -192,7 +195,7 @@ def _ink(image: np.ndarray, zoom: float) -> _Ink:
         areas = cv2.dilate(cv2.morphologyEx(areas, cv2.MORPH_OPEN, square), square)
         ink = ink & ~areas.astype(bool)
         around = cv2.dilate(areas, np.ones((5, 5), np.uint8)) > areas
-        edge = line_width(ink) if ink[around].mean() > 0.5 else 0.0
+        edge = line_width(ink) if around.any() and ink[around].mean() > 0.5 else 0.0
     values = image[ink & even]
     if values.size < 100:
         return _Ink(image, ink, ink, light, edge)
@@ -342,6 +345,8 @@ def _about(doors: list[Gap], thin: float, ppm: np.ndarray) -> float:
     likely = -((np.log(thin / ppm / WALL_THICKNESS) / 0.4) ** 2) / 2
     for gap in doors:
         true = 0.9 if len(gap.leaves) == 1 else 0.7
+        if gap.leaf < TINY:
+            true = 0.5
         if max(gap.piece.length, gap.partner.length if gap.in_line else 0) < gap.width:
             true = 0.4
         likely += np.log(true * np.exp(-((np.log(gap.leaf / ppm / DOOR_WIDTH) / 0.17) ** 2) / 2) + 1 - true)
@@ -517,8 +522,7 @@ def parse_image(
         warnings.append(f"Validation: {problem.message}")
     if scale_source.startswith("walls"):
         warnings.append(
-            "No door swings to measure the scale from: sizes are estimated from the wall thickness. Give the "
-            "picture's scale for exact sizes."
+            "No door swings to measure the scale from: sizes are estimated from the wall thickness and may be off."
         )
 
     wall_xs = [p[0] for w in walls for p in (w.start, w.end)]
@@ -569,6 +573,7 @@ class _Found(NamedTuple):
     area: float  # how much of a plan they are (raster_rooms.plan_area)
     rooms: int
     frame: list[Piece]  # around the page, if there is one that is as thick as a wall
+    hatched: bool = False  # with slanted lines
 
     @property
     def likely(self) -> float:
@@ -579,7 +584,8 @@ class _Found(NamedTuple):
     def is_plan(self) -> bool:
         """Whether these are walls for sure, if they are large enough. A single room may be a frame."""
         swings = any(gap.leaves for gap in self.gaps)
-        return self.rooms > 1 and looks_right(self.gaps) >= (SURE if swings else PLAIN)
+        enough = PLAIN if not swings else HATCHED if self.hatched else SURE
+        return self.rooms > 1 and looks_right(self.gaps) >= enough
 
 
 def _find_walls(ink: _Ink) -> _Found | None:
@@ -590,9 +596,10 @@ def _find_walls(ink: _Ink) -> _Found | None:
     if ink.light is not None:
         ways.append(lambda: _filled(ink.image, ink.all | ink.light, ink.light, wall_widths(ink.light), ink.edge))
     ways += [
+        lambda: _hatched(ink.image, ink.all),
         lambda: _outlined(ink.image, ink.all),
         lambda: _filled(ink.image, ink.all | ink.strong, ink.strong, wall_widths(ink.strong, lines=2)),
-        lambda: _hatched(ink.image, ink.all),
+        lambda: _patterned(ink.image, ink.all),
         lambda: _nothing_but_walls(ink.image, ink.strong),
     ]
     if widths is None or (not widths.lines and widths.usual < max(ink.all.shape) * THIN):  # there are only lines
@@ -698,38 +705,39 @@ def _outlined(image: np.ndarray, ink: np.ndarray) -> _Found | None:
 
 
 def _hatched(image: np.ndarray, ink: np.ndarray) -> _Found | None:
-    """Walls with a pattern of lines in them. The gaps between these lines are closed, as few of the others as
-    possible."""
-    long_side = max(ink.shape)
-    _, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
-    letters = np.maximum(stats[:, 2], stats[:, 3]) < long_side * LETTER
-    lines = (ink & ~letters[labels]).astype(np.uint8)
-    best, likely = None, -1.0
-    for part in HATCHES:
-        size = math.ceil(long_side * part)
-        closed = cv2.morphologyEx(lines, cv2.MORPH_CLOSE, np.ones((size, size), np.uint8)).astype(bool)
-        widths = wall_widths(closed)
-        if widths is None or widths.length < long_side / 4:
-            continue
+    """Walls with slanted lines in them."""
+    best, likely = None, 0.0
+    for walls, widths in slanted_walls(image, ink):
+        found = _pieces_and_gaps(image, ink, walls, widths, connected=True, most=MANY)
+        if (score := _score(found, walls) * widths.length**2) > CLEARER * likely:  # nothing else has this pattern
+            best, likely = found._replace(hatched=True), score
+        elif best is not None and best.area >= PLAN * _drawn_area(ink):
+            break
+    return best
+
+
+def _patterned(image: np.ndarray, ink: np.ndarray) -> _Found | None:
+    """Walls with any pattern of lines in them."""
+    best, likely = None, 0.0
+    for ways in patterned_walls(ink):
         better = False
-        # In furniture and on a floor, there are lines that are close to each other, too. Two of them are no wall.
-        for least in (widths.least, size + 2 * widths.line):
-            if least < widths.least:
-                continue
-            walls = wall_mask(closed, widths._replace(least=least))
-            found = _pieces_and_gaps(image, ink, walls, widths._replace(least=least), connected=True, most=MANY)
-            if found is None:
-                continue
-            # Straight pieces cover whole walls. Of a pattern that is only closed in some places, much is left over.
-            looks = min(looks_right(found.gaps), CERTAIN)
-            score = found.area * looks * covered(walls, found.pieces) ** 4
-            if score > likely:
+        for walls, widths in ways:
+            found = _pieces_and_gaps(image, ink, walls, widths, connected=True, most=MANY)
+            if (score := _score(found, walls)) > likely:
                 best, likely, better = found, score, True
-            if looks == CERTAIN:
+            if found is not None and looks_right(found.gaps) >= CERTAIN:
                 break
         if best is not None and not better and best.area >= PLAN * _drawn_area(ink):
             break
     return best
+
+
+def _score(found: _Found | None, walls: np.ndarray) -> float:
+    """How likely it is that the gaps between the lines of a pattern are closed in these walls, and as few others as
+    possible. Straight pieces cover whole walls. Of a pattern that is only closed in some places, much is left over."""
+    if found is None:
+        return 0.0
+    return found.area * min(looks_right(found.gaps), CERTAIN) * covered(walls, found.pieces) ** 4
 
 
 def _pieces_and_gaps(image, ink, mask, widths, *, connected=False, hollow=False, most=MOST_PIECES) -> _Found | None:
@@ -766,10 +774,13 @@ def _pieces_and_gaps(image, ink, mask, widths, *, connected=False, hollow=False,
                 continue
         if not wrong and not complete:
             complete = True
-            if more := posts(gaps, walls, lines):
+            doors = more_doors(gaps, lines)
+            known |= {(gap.p, gap.q, gap.piece.t, gap.partner.t, gap.in_line): gap for gap in doors}
+            if (more := posts(gaps, walls, lines)) or doors:
                 walls.add(more)
                 continue
         if not wrong:
+            measure(gaps, lines)
             area, rooms = plan_area(walls.pieces, gaps, ink.shape)
             return _Found(walls.pieces, gaps, widths, hollow, area, rooms, frame(walls, gaps, ink.shape))
         walls.remove(wrong)

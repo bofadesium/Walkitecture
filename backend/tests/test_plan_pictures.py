@@ -79,11 +79,12 @@ def draw(
     openings=OPENINGS,
     leaf=1.0,
     extra=(),
+    hatch=0.08,
     **paper,
 ):
     """The flat. `walls`: solid, gray (with or without a line around), outlined, hatched. `windows`: lines, a box, one
     line or nothing. `doors`: with their swing, only with their leaf, or nothing. `leaf`: how wide a door is in its
-    gap. `extra`: more walls."""
+    gap. `extra`: more walls. `hatch`: how far the lines in hatched walls are from each other."""
     sheet = Paper(9, 7, around, **paper)
     solid = np.zeros_like(sheet.pixels)
     on_solid = lambda x0, y0, x1, y1, ink: cv2.rectangle(solid, sheet.at(x0, y1), sheet.at(x1, y0), ink, -1)  # noqa: E731
@@ -96,7 +97,7 @@ def draw(
         sheet.pixels[solid > 0] = 0 if walls == "solid" else 160
     if walls == "hatched":
         lines = np.zeros_like(solid)
-        for start in range(-lines.shape[0], lines.shape[1], round(0.08 * sheet.k)):
+        for start in range(-lines.shape[0], lines.shape[1], round(hatch * sheet.k)):
             cv2.line(lines, (start, lines.shape[0]), (start + lines.shape[0], 0), 255, round(sheet.k / 80), cv2.LINE_AA)
         sheet.pixels[:] = np.minimum(sheet.pixels, 255 - np.minimum(lines, solid))
     if walls in ("gray", "hatched", "outlined"):
@@ -358,8 +359,8 @@ def test_a_door_in_a_frame():
     sheet = draw(leaf=0.88)
     sheet.lines((-0.15, 4.55), (-0.15, 5.45))
     assert_as_drawn(read(sheet))
-    # Without a scale: a door that is said to be 80 cm wide is so between its leaf and its frame.
-    assert read(sheet, None).stats["pixelsPerMeter"] == pytest.approx(PPM, rel=0.08)
+    # Without a scale: a door that is said to be 80 cm wide isn't much wider than its leaf.
+    assert read(sheet, None).stats["pixelsPerMeter"] == pytest.approx(PPM, rel=0.1)
 
 
 @pytest.mark.parametrize("walls", ["solid", "gray", "outlined"])

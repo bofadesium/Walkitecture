@@ -16,31 +16,18 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from app.services.raster_gaps import (
-    CLOSE,
-    GLASS,
-    OPENINGS,
-    PARALLEL,
-    PART,
-    Gap,
-    Lines,
-    Neighbors,
-    Pieces,
-    brightness,
-    classify,
-    cross,
-    dot,
-    on,
-    paper_beside,
-    swing,
-)
+from app.services.raster_gaps import CLOSE, GLASS, OPENINGS, PARALLEL, Gap, Neighbors, Pieces, classify, dashes_of
+from app.services.raster_lines import Lines, brightness, cross, dot, on, paper_beside
+from app.services.raster_swings import DASHED, PART, evenly, swing
 from app.services.raster_walls import Piece
 
 WIDTH = (0.8, 1.8)  # of the other doors' leaves: how far apart the two walls are
 STEP = 2  # px: how close to each other the places are that are looked at
 ABOUT = np.radians(np.linspace(10, 60, 14))  # a leaf that isn't drawn wide open leaves out the rest
+WHOLE = np.radians(np.linspace(10, 80, 30))  # where there are dashes, it is drawn wide open
 RADII = (0.8, 0.86, 0.92, 0.98, 1.04)  # of the distance between the walls: how long a leaf may be
 LIKELY = 0.7  # share of that arc that is drawn: worth a closer look
+LIKE_DASHES = 0.6  # how well it fits the dashes of the other doors: worth one, too
 CLEAR = 0.85  # share of the whole swing that is drawn, and of the leaf: no wall ends there, so nothing else tells
 SAME = 0.35  # of a leaf's length: doors whose middles are closer to each other are the same
 MOST = 400  # places to look at more closely: a plan has a few
@@ -62,7 +49,7 @@ def posts(gaps: list[Gap], walls: Neighbors, lines: Lines) -> list[Piece]:
     usual = float(np.median(leaves))
     doors = _Doors(gaps, SAME * usual)
     more = [post for gap in gaps if gap.kind != "solid" for post in _beside_window(gap, lines, usual, doors)]
-    return more + _between_walls(walls, lines, usual, doors)
+    return more + _between_walls(walls, lines, usual, doors, dashes_of(gaps))
 
 
 def lengthen(gaps: list[Gap], lines: Lines) -> bool:
@@ -127,7 +114,7 @@ def _beside_window(gap: Gap, lines: Lines, usual: float, known: _Doors) -> Itera
     doors = [
         (swing(lines, *jamb, gap.right * side, gap.width, gap.thick, PART), *jamb) for jamb in jambs for side in (1, -1)
     ]
-    door, jamb, toward = max(doors, key=lambda found: found[0].drawn())
+    door, jamb, toward = max(doors, key=lambda found: found[0].rank())
     if min(door.arc, door.leaf) < CLEAR or not LEAF[0] * usual <= math.dist(*door.line) <= LEAF[1] * usual:
         return
     latch = jamb + toward * (dot(np.array(door.line[0]) - jamb, toward) + math.dist(*door.line) + 1)
@@ -170,8 +157,9 @@ def _is_gray(lines: Lines, end: np.ndarray, d: np.ndarray, t: float, g: float) -
 # --- Between two walls ---------------------------------------------------------------------------
 
 
-def _between_walls(walls: Neighbors, lines: Lines, usual: float, known: _Doors) -> list[Piece]:
-    """The posts of doors between two walls that face each other. The swing of its leaf tells where such a door is."""
+def _between_walls(walls: Neighbors, lines: Lines, usual: float, known: _Doors, dashes: float) -> list[Piece]:
+    """The posts of doors between two walls that face each other. The swing of its leaf tells where such a door is.
+    `dashes`: how far these are from each other in the swings of the other doors, if there are any."""
     found = []
     everything = Pieces(walls.pieces)
     thin = float(np.quantile(everything.t, 0.25))
@@ -190,14 +178,14 @@ def _between_walls(walls: Neighbors, lines: Lines, usual: float, known: _Doors) 
             t = min(thin, piece.t, other.t)
             for jambs, toward in ((here, right), (there, -right)):
                 for side in (1, -1):
-                    share = _arcs(lines, jambs, toward, side * d, width)
-                    best = int(np.argmax(share))
-                    # The hinge is at the side of the wall that the door opens to.
-                    middle = np.clip(along[best] - side * t / 2, *sorted((first[k], last[k])))
-                    if share[best] >= LIKELY and abs(middle - along[best]) <= t:
-                        places.append((float(share[best]), jambs[best] + (middle - along[best]) * d, toward, t))
+                    share = _arcs(lines, jambs, toward, side * d, width, dashes)
+                    for best in _peaks(share, LIKE_DASHES if dashes else LIKELY, round(SAME * usual / STEP)):
+                        # The hinge is at the side of the wall that the door opens to.
+                        middle = np.clip(along[best] - side * t / 2, *sorted((first[k], last[k])))
+                        if abs(middle - along[best]) <= t:
+                            places.append((float(share[best]), jambs[best] + (middle - along[best]) * d, toward, t))
     for _, jamb, toward, t in sorted(places, key=lambda place: -place[0])[:MOST]:
-        post, gap = _post(lines, walls, jamb, toward, t)
+        post, gap = _post(lines, walls, jamb, toward, t, dashes)
         if gap is None or not gap.leaves or min(gap.details["swing"], gap.details["leaf"]) < CLEAR:
             continue
         if known.is_new(gap):
@@ -205,15 +193,32 @@ def _between_walls(walls: Neighbors, lines: Lines, usual: float, known: _Doors) 
     return found
 
 
-def _arcs(lines: Lines, jambs: np.ndarray, toward: np.ndarray, away: np.ndarray, width: float) -> np.ndarray:
-    """For each place along a wall: how much is drawn of the best arc around a hinge there."""
-    turn = np.cos(ABOUT)[:, None] * toward + np.sin(ABOUT)[:, None] * away
+def _peaks(share: np.ndarray, least: float, apart: int) -> Iterator[int]:
+    """The places with the largest shares, if these are large enough. They are more than so far from each other."""
+    left = share.copy()
+    while left[best := int(np.argmax(left))] >= least:
+        yield best
+        left[max(best - apart, 0) : best + apart + 1] = 0.0
+
+
+def _arcs(lines: Lines, jambs: np.ndarray, toward, away, width: float, dashes: float) -> np.ndarray:
+    """For each place along a wall: how much is drawn of the best arc around a hinge there, or how well it fits
+    dashes that are so far from each other."""
+    about = WHOLE if dashes else ABOUT
+    turn = np.cos(about)[:, None] * toward + np.sin(about)[:, None] * away
     radii = np.array(RADII) * width
-    points = jambs[:, None, None] + radii[None, :, None, None] * turn  # (places, radii, angles, 2)
-    return on(lines.thin, points).mean(axis=2).max(axis=1)
+    seen = on(lines.thin, jambs[:, None, None] + radii[None, :, None, None] * turn)  # (places, radii, angles)
+    share = seen.mean(axis=2).max(axis=1)
+    if dashes:
+        likely = share >= DASHED
+        share = np.where(share >= CLEAR, share, 0.0)
+        if likely.any():
+            others = np.broadcast_to(radii * float(about[-1] - about[0]) / dashes, seen[likely].shape[:-1])
+            share[likely] = np.maximum(share[likely], evenly(seen[likely], others)[0].max(axis=1))
+    return share
 
 
-def _post(lines: Lines, walls: Neighbors, jamb, toward, t: float) -> tuple[Piece, Gap | None]:
+def _post(lines: Lines, walls: Neighbors, jamb, toward, t: float, dashes: float) -> tuple[Piece, Gap | None]:
     """A post at one side of a door, and the gap from there to the other wall."""
     end = jamb + toward * POST
     post = Piece(tuple(jamb), tuple(end), t, post=True)
@@ -224,5 +229,5 @@ def _post(lines: Lines, walls: Neighbors, jamb, toward, t: float) -> tuple[Piece
         return post, None
     q = tuple(end + toward * distance[k])
     gap = Gap(post, True, walls.pieces[k], bool(in_line[k]), tuple(end), q)
-    classify(gap, lines)
+    classify(gap, lines, dashes)
     return post, gap if gap.kind in OPENINGS else None

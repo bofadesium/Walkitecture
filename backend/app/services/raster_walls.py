@@ -87,14 +87,13 @@ class Piece:
 def runs(mask: np.ndarray) -> np.ndarray:
     """For each pixel of the mask, how long the row of pixels without a gap is that it is in."""
     h, w = mask.shape
-    flat = np.zeros((h, w + 1), np.int8)
-    flat[:, :w] = mask
-    flat = flat.ravel()
-    edges = np.diff(flat, prepend=0, append=0)
-    lengths = np.flatnonzero(edges == -1) - np.flatnonzero(edges == 1)
-    out = np.zeros(flat.size, np.int32)
-    out[flat == 1] = np.repeat(lengths, lengths)
-    return out.reshape(h, w + 1)[:, :w]
+    flat = np.zeros(h * (w + 1) + 1, bool)  # each row ends with a gap, and before the first one there is one, too
+    flat[1:].reshape(h, w + 1)[:, :w] = mask
+    ends = np.concatenate(([0], np.flatnonzero(flat[1:] != flat[:-1]) + 1, [flat.size]))
+    long = np.diff(ends)
+    lengths = long.astype(np.int32)
+    lengths[::2] = 0  # every other one is a gap
+    return np.repeat(lengths, long)[1:].reshape(h, w + 1)[:, :w]
 
 
 def line_width(ink: np.ndarray) -> float:
@@ -370,15 +369,15 @@ def _even_parts(top: np.ndarray, bottom: np.ndarray, least: float) -> list[tuple
 
 
 def _middle(values: np.ndarray) -> float:
-    """The median. For a few values, that of numpy takes ten times as long."""
+    """The median. For a few values, that of numpy takes ten times as long. So it does for the next function."""
     ordered = np.sort(values)
     return (float(ordered[(len(ordered) - 1) // 2]) + float(ordered[len(ordered) // 2])) / 2
 
 
 def _median(values: np.ndarray, r: int) -> np.ndarray:
     """The median of each value and its `r` neighbors on both sides."""
-    padded = np.pad(values, r, mode="edge")
-    return np.median(np.lib.stride_tricks.sliding_window_view(padded, 2 * r + 1), axis=1)
+    padded = np.concatenate((np.full(r, values[0]), values, np.full(r, values[-1])))
+    return np.partition(np.lib.stride_tricks.sliding_window_view(padded, 2 * r + 1), r, axis=1)[:, r]
 
 
 def _with_short_ones(pieces: list[Piece], least: float, most: float, jog: float) -> list[Piece]:

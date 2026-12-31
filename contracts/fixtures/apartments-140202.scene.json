@@ -325,7 +325,7 @@
     "id": "wall_15",
     "start": [
      2.84,
-     2.64
+     2.455
     ],
     "end": [
      2.84,
@@ -337,7 +337,7 @@
      {
       "id": "door_5",
       "type": "door",
-      "offset": 0.0,
+      "offset": 0.185,
       "width": 0.7,
       "height": 2.1336,
       "sillHeight": 0.0,

@@ -13,7 +13,8 @@ from itertools import combinations
 import cv2
 import numpy as np
 
-from app.services.raster_gaps import CLOSE, Gap, Lines, Pieces, cross, dot, lines_along, on
+from app.services.raster_gaps import CLOSE, Gap, Pieces, lines_along
+from app.services.raster_lines import Lines, cross, dot, on
 from app.services.raster_walls import Piece, Widths
 
 # These lengths are compared to how thick the outer walls are.
@@ -270,13 +271,6 @@ class _Line:
         self.d = (self.q - self.p) / max(self.length, 1e-9)
         self.middle = (self.p + self.q) / 2
 
-    def is_same(self, other: "_Line") -> bool:
-        """Whether a shorter line is a part of this one."""
-        n = np.array((-self.d[1], self.d[0]))
-        off = (abs(dot(n, end - self.p)) for end in (other.p, other.q))
-        along = min(self.length, dot(self.d, other.q - self.p)) - max(0.0, dot(self.d, other.p - self.p))
-        return max(off) <= SAME and along >= 0.5 * other.length
-
     def fitted(self, thin: np.ndarray) -> "_Line":
         """The line with the direction that it is drawn in. Its ends don't count: other lines may begin there."""
         n = np.array((-self.d[1], self.d[0]))
@@ -316,12 +310,23 @@ def _slanted_lines(thin: np.ndarray, shortest: float) -> list[_Line]:
     ends = ends[(angles >= SLANTED) & (angles <= 90 - SLANTED)]
     whole = (_Line(*pair).fitted(thin).whole(thin, 4 * shortest).fitted(thin) for pair in ends)
     slanted: list[_Line] = []
+    known = np.zeros((MOST + 1, 5))  # the first end of each, its direction and its length
     for line in sorted(whole, key=lambda one: -one.length):
-        if line.length >= shortest and not any(longer.is_same(line) for longer in slanted):
+        if line.length >= shortest and not _is_part(line, known[: len(slanted)]):
+            known[len(slanted)] = *line.p, *line.d, line.length
             slanted.append(line)
         if len(slanted) > MOST:  # a pattern
             return []
     return slanted
+
+
+def _is_part(line: _Line, known: np.ndarray) -> bool:
+    """Whether a line is a part of one of the longer ones that are known: thousands of times, only a few are not."""
+    x, y, dx, dy, length = known.T
+    first, last = ((end[0] - x, end[1] - y) for end in (line.p, line.q))
+    off = np.maximum(*(np.abs(u * dy - v * dx) for u, v in (first, last)))
+    along = np.minimum(length, last[0] * dx + last[1] * dy) - np.maximum(0.0, first[0] * dx + first[1] * dy)
+    return bool(np.any((off <= SAME) & (along >= 0.5 * line.length)))
 
 
 def _stands_free(side: _Side, lines: Lines, thick: float) -> bool:

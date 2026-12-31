@@ -7,8 +7,11 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - **Uploads of such plans get three times as much furniture.** These plans draw furniture as grey shapes on a wood or
   tile floor. On `examples/floor-plan-darkmode.png` the detector now finds 18 of its 39 pieces of furniture, where it
   found 6: both sofas, all 6 nightstands, 2 of the 3 beds and 4 armchairs. Its 3D plan has 21 pieces instead of 4. The
-  detector still misses the dining chairs, the dining table, the closets and the bathrooms' showers and sinks, and 5 of
-  its boxes are wrong: the great room's sofa also becomes a bed, for example, and a bedroom's bed a table.
+  detector still misses the dining chairs, the dining table, the closets and the bathrooms' showers and sinks, and 3 of
+  its boxes are wrong: a bedroom's bed becomes a table, for example.
+- **One piece of furniture where the detector sees two.** When it calls one spot two things, such as a sofa and a bed,
+  only the likelier one stays. In the example, the great room had a bed in the middle instead of its sofa. On 300
+  generated plans this takes away 52 wrong boxes and 24 right ones, where the wrong one was the likelier.
 - **The new detector, v3** (`detector/models/furniture-v3.onnx`), is v2 trained for 40 more epochs on 7,374 pictures:
   2,587 real drawings, 2,680 generated plans and 2,107 shaded copies of them. On shaded copies of the 1,538 real test
   drawings it scores 0.890 mAP50, against 0.692 for v1. Those copies come from the same tool as its training pictures,
@@ -16,11 +19,13 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - It is the default of the backend and the Docker image now. `DETECTOR_MODEL_PATH` still picks another one.
 - `train.py` saves its final test under `detector/runs/`. It went to Ultralytics' global folder, which on the Jetson
   belongs to another project.
-- How it works: `BUNDLED_DETECTOR_MODEL` in `config.py`; the scores are in `detector/models/README.md`.
-- Tested: 1,060 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff, 40 detector tests. Of the two
+- How it works: `BUNDLED_DETECTOR_MODEL` in `config.py`, `one_per_object` in `furniture_detector.py`; the scores are in
+  `detector/models/README.md`.
+- Tested: 1,062 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff, 40 detector tests. Of the two
   that run the bundled model, one now scores it against the hand-made boxes, the other checks the example's 3D plan.
-  `eval_detector.py` gives v1, v2 and v3 the same scores here as on the Jetson. The example was uploaded with v1 and
-  with v3 and looked at from above in the viewer.
+  Without one piece per spot, 3 tests fail: 2 new ones, and the one on the example, which now allows fewer wrong boxes.
+  Before that change, `eval_detector.py` gave v1, v2 and v3 the same scores here as on the Jetson. The example was
+  uploaded with v1, with v3 and with v3 and one piece per spot, and looked at from above in the viewer.
 
 ## 2026-12-30 — Training pictures with shaded furniture, and a score on a real plan picture
 

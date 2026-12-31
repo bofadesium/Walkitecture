@@ -7,7 +7,7 @@ Three YOLO11s furniture detectors trained on a Jetson Orin Nano with `detector/t
 |---|---|---|---|---|---|
 | `furniture-v1.onnx` | FloorPlanCAD only | 11 | **0.886 / 0.843** | 0.692 / 0.610 | 6, 1 wrong |
 | `furniture-v2.onnx` | FloorPlanCAD plus 5,975 synthetic plans | 16 | 0.872 / 0.828 | 0.680 / 0.596 | 4, 0 wrong |
-| `furniture-v3.onnx` | v2, then 40 epochs on 2,587 FloorPlanCAD drawings, 2,680 synthetic plans and 2,107 shaded copies | 16 | 0.873 / 0.831 | **0.890 / 0.837** | **18**, 5 wrong |
+| `furniture-v3.onnx` | v2, then 40 epochs on 2,587 FloorPlanCAD drawings, 2,680 synthetic plans and 2,107 shaded copies | 16 | 0.873 / 0.831 | **0.890 / 0.837** | **18**, 3 wrong |
 
 **Which one to use:** v3, the backend's default. Plans made to sell a house draw furniture as grey shapes on a
 wood or tile floor, and v1 and v2 hardly see it there. On plain line drawings v3 is within 1.3 points of v1, which
@@ -20,7 +20,10 @@ v3's training pictures, so they flatter v3. The fairer check is a real plan made
 never trained on (`detector/eval/floor-plan-darkmode.json`, scored with `backend/scripts/eval_detector.py`).
 There v3 finds both sofas, all 6 nightstands, 2 of the 3 beds and 4 armchairs. It still misses the dining chairs
 and bar stools (small plain grey boxes), the dining table with text over it, the closets, the stove, and the
-showers and sinks on tiled floors, where v1 finds 1 shower and 2 sinks.
+showers and sinks on tiled floors, where v1 finds 1 shower and 2 sinks. Its 3 wrong boxes are a bed taken for a
+table, a table on the foot of a bed and a sink taken for a fridge. It also called a sofa a bed and a table a bed,
+in the same spots, but where two classes cover one spot the backend keeps only the likelier one
+(`one_per_object` in `furniture_detector.py`); without that it has 5 wrong boxes.
 
 - **The 11 classes:** bed, chair, sofa, table, closet, toilet, bathtub, shower, sink, kitchen, cabinet.
 - **v2 and v3 add:** desk, dresser, nightstand, bookshelf, fridge.

@@ -55,6 +55,19 @@ def test_nms_keeps_the_best_of_overlapping_boxes_per_class():
     assert np.allclose(sorted(kept[:, 4]), [0.7, 0.9])
 
 
+def test_one_piece_where_two_classes_cover_the_same_spot():
+    sofa, bed = [300, 600, 360, 760, 0.68, 2], [300, 601, 360, 762, 0.54, 0]  # one sofa, also seen as a bed
+    table, chair = [0, 0, 160, 80, 0.8, 4], [40, 60, 80, 100, 0.7, 1]  # a chair pushed under a table: both stay
+    kept = fd.one_per_object(np.array([bed, sofa, table, chair], dtype=np.float32))
+    assert sorted(int(c) for c in kept[:, 5]) == [1, 2, 4]
+
+
+def test_the_model_s_doubts_become_one_piece_of_furniture():
+    gray = np.full((300, 400), 255, dtype=np.uint8)
+    found = fd.detect_in_tiles(gray, lambda x: _raw([(100, 100, 60, 160, 2, 0.68), (100, 101, 60, 161, 0, 0.54)]), 0.3)
+    assert [f[0] for f in found] == ["sofa"]
+
+
 def test_no_model_means_no_furniture():
     assert fd.detect_furniture(np.zeros((10, 10), np.uint8), Settings(detector_model_path=None)) == []
     assert fd.detect_furniture(np.zeros((10, 10), np.uint8), Settings(detector_model_path="/nope.onnx")) == []
@@ -76,9 +89,10 @@ def test_the_bundled_model_is_the_default():
 @pytest.mark.skipif(not (BUNDLED_DETECTOR_MODEL.is_file() and EXAMPLE.is_file()), reason="needs detector/models/")
 def test_the_bundled_model_finds_the_grey_furniture_of_the_dark_mode_example():
     """The example draws its furniture as grey shapes, as plans made to sell a house do. Of its 39 hand-labeled
-    pieces, v1 finds 6 and v2 4, none of them beds, sofas, chairs or tables; v3 finds 18 with 5 wrong boxes."""
+    pieces, v1 finds 6 and v2 4, none of them beds, sofas, chairs or tables; v3 finds 18 with 3 wrong boxes.
+    It also called the great room's sofa a bed, and a table a bed, in the same spot: one_per_object keeps one."""
     _image, objects = detector_eval.load_labels(LABELS)
     settings = Settings(_env_file=None, detector_model_path=str(BUNDLED_DETECTOR_MODEL))
     score = detector_eval.score(fd.detect_furniture(load_plan_image(EXAMPLE.read_bytes()), settings), objects)
-    assert sum(score.right.values()) >= 15 and score.precision >= 0.7, score.table()
+    assert sum(score.right.values()) >= 15 and score.precision >= 0.8, score.table()
     assert score.right["toilet"] == 3 and score.right["sofa"] == 2 and score.right["nightstand"] >= 4, score.table()

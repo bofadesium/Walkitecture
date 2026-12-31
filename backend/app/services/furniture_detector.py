@@ -2,8 +2,9 @@
 
 The models were trained on black-on-white plans in 1024 px tiles (line drawings, and since v3 shaded plans
 too), so a plan of any size is cut into overlapping 1024 px tiles, each tile is detected separately, and the
-boxes are merged per class with non-maximum suppression. Output boxes are in the input image's pixels, ready
-for raster_plan.parse_image.
+boxes are merged per class with non-maximum suppression. Where boxes of two classes cover the same spot, only
+the best stays (one_per_object). Output boxes are in the input image's pixels, ready for
+raster_plan.parse_image.
 
 The model is detector/models/furniture-v3.onnx unless DETECTOR_MODEL_PATH names another. Returns [] when it
 is empty or the file is missing: image plans still build, only without detected furniture.
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 TILE = 1024
 OVERLAP = 192
 NMS_IOU = 0.5
+SAME_OBJECT_IOU = 0.8
 
 Detection = tuple[str, float, float, float, float, float]  # category, x0, y0, x1, y1, score
 
@@ -58,23 +60,35 @@ def _decode(raw: np.ndarray, min_score: float) -> np.ndarray:
     return np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, best[keep], cls[keep]], axis=1)
 
 
+def _suppress(rows: np.ndarray, iou: float) -> list[np.ndarray]:
+    """Best box first; a box that overlaps one already kept by IoU >= iou is dropped."""
+    out = []
+    r = rows[np.argsort(-rows[:, 4])]
+    while len(r):
+        top, r = r[0], r[1:]
+        out.append(top)
+        if not len(r):
+            break
+        ix0, iy0 = np.maximum(top[0], r[:, 0]), np.maximum(top[1], r[:, 1])
+        ix1, iy1 = np.minimum(top[2], r[:, 2]), np.minimum(top[3], r[:, 3])
+        inter = np.clip(ix1 - ix0, 0, None) * np.clip(iy1 - iy0, 0, None)
+        area = (top[2] - top[0]) * (top[3] - top[1]) + (r[:, 2] - r[:, 0]) * (r[:, 3] - r[:, 1]) - inter
+        r = r[inter / np.maximum(area, 1e-9) < iou]
+    return out
+
+
 def nms(rows: np.ndarray, iou: float = NMS_IOU) -> np.ndarray:
     """Per-class non-maximum suppression on rows of (x0, y0, x1, y1, score, class)."""
-    out = []
-    for c in np.unique(rows[:, 5]) if len(rows) else []:
-        r = rows[rows[:, 5] == c]
-        r = r[np.argsort(-r[:, 4])]
-        while len(r):
-            top, r = r[0], r[1:]
-            out.append(top)
-            if not len(r):
-                break
-            ix0, iy0 = np.maximum(top[0], r[:, 0]), np.maximum(top[1], r[:, 1])
-            ix1, iy1 = np.minimum(top[2], r[:, 2]), np.minimum(top[3], r[:, 3])
-            inter = np.clip(ix1 - ix0, 0, None) * np.clip(iy1 - iy0, 0, None)
-            area = (top[2] - top[0]) * (top[3] - top[1]) + (r[:, 2] - r[:, 0]) * (r[:, 3] - r[:, 1]) - inter
-            r = r[inter / np.maximum(area, 1e-9) < iou]
+    out = [kept for c in (np.unique(rows[:, 5]) if len(rows) else []) for kept in _suppress(rows[rows[:, 5] == c], iou)]
     return np.array(out, dtype=np.float32).reshape(-1, 6)
+
+
+def one_per_object(rows: np.ndarray, iou: float = SAME_OBJECT_IOU) -> np.ndarray:
+    """Where boxes of two classes cover the same spot (IoU >= iou), keep the best one. The model was unsure what
+    the piece is, a sofa or a bed, and the plan should get one piece there, not two inside each other. Different
+    pieces don't overlap that much in a plan: a chair under a table or a sink in a counter covers a small part
+    of it. On examples/floor-plan-darkmode.png, v3 put a bed on a sofa and on a table, both at IoU 0.98."""
+    return np.array(_suppress(rows, iou) if len(rows) else [], dtype=np.float32).reshape(-1, 6)
 
 
 def detect_in_tiles(gray: np.ndarray, run_tile, min_score: float) -> list[Detection]:
@@ -94,7 +108,7 @@ def detect_in_tiles(gray: np.ndarray, run_tile, min_score: float) -> list[Detect
                 rows.append(found)
     if not rows:
         return []
-    merged = nms(np.concatenate(rows))
+    merged = one_per_object(nms(np.concatenate(rows)))
     out = []
     for x0, y0, x1, y1, score, c in merged:
         x0, y0, x1, y1 = max(0.0, x0), max(0.0, y0), min(float(w), x1), min(float(h), y1)
@@ -111,7 +125,7 @@ def as_paper(gray: np.ndarray) -> np.ndarray:
 
 
 def detect_furniture(gray: np.ndarray, settings: Settings) -> list[Detection]:
-    """Furniture boxes in image pixels, best first per class; [] without a model."""
+    """Furniture boxes in image pixels, best first; [] without a model."""
     if not model_available(settings):
         return []
     session = _session(settings.detector_model_path)

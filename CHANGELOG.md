@@ -11,12 +11,15 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   database.
 - **Raspberry Pi OS leaves out two protections** for files that strangers upload: Docker's memory limit, which can be turned on, and
   Landlock, which can't. The guide says what that means. Ubuntu Server on the Pi has both.
-- **A Pi with 4 GB of memory can compile the DWG converter,** one file at a time, with `LIBREDWG_JOBS=1`.
+- **A Pi with 2 GB of memory is enough.** It reads one drawing at a time. It doesn't build the app, which needs more memory: GitHub
+  builds it from `main`, when all checks have passed, and puts it on `ghcr.io`, where the Pi downloads it.
 - GitHub now builds and checks the Docker image on ARM, the kind of processor in a Raspberry Pi, too, and starts it the way it runs
   there.
-- How it works: `docker-compose.pi.yml` (new), and the job `image` in `ci.yml`.
+- How it works: `docker-compose.pi.yml` (new), and the jobs `image` and `publish` in `ci.yml`.
 - Tested: on GitHub's ARM computers the image builds, starts with the Pi's setup, and reads the example drawings as the tests expect
-  (29 tests, those of the sandbox among them). Some lengths differ by about a centimeter from a PC's. The setup was also started twice on a PC. An account with an uploaded plan went from one to the other as the guide says.
+  (29 tests, those of the sandbox among them). Some lengths differ by about a centimeter from a PC's. The setup was also started twice
+  on a PC. An account with an uploaded plan went from one to the other as the guide says. With 1.2 GB for the app, three of the example
+  drawings, the example picture and a scan of 70 megapixels were read, with at most 1.1 GB. With 1 GB, the scan failed with a message.
   The app only listens on the computer itself, the database isn't reachable from the tunnel's network, and the limit on logins holds
   when the visitor's address is made up. Not tried on a real Raspberry Pi or with a real tunnel.
 

@@ -738,7 +738,8 @@ startup = migrate → seed (if enabled) → uvicorn with `--proxy-headers`, trus
   `Host(${APP_DOMAIN})`, entrypoint `websecure`, certresolver `letsencrypt`.
 - `docker-compose.pi.yml` — Raspberry Pi override, without Traefik and without an open port: the app stays on
   `127.0.0.1:8000`, where `tailscale serve` picks it up, and the profile `public` adds `cloudflared`, which shares a network with
-  the app but not with the database. Same required secrets and seeding as above. Set up as [`docs/raspberry-pi.md`](docs/raspberry-pi.md) says.
+  the app but not with the database. The Pi downloads the image that CI puts on `ghcr.io` from `main` (job `publish`), and one drawing
+  is read at a time within 1.2 GB, which fits 2 GB of memory. Same required secrets and seeding as above. Set up as [`docs/raspberry-pi.md`](docs/raspberry-pi.md) says.
 
 Deploy / update on the VPS:
 

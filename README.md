@@ -490,7 +490,7 @@ You need Docker. On Linux, put `sudo` in front of the `docker` commands if you g
    for about a dozen people who open a 3D page at the same moment. When there are more, their pages ask again by themselves and take
    a little longer.
 
-For an address that stays, with the site running all the time, put it on a Raspberry Pi or any other Linux computer at home:
+For an address that stays, with the site running all the time, put it on a Raspberry Pi at home:
 [`docs/raspberry-pi.md`](docs/raspberry-pi.md) sets up a Cloudflare Tunnel for visitors and Tailscale for you.
 
 Anyone with the address can make an account and use your AI credit, up to the limits in `.env.example`. Set a

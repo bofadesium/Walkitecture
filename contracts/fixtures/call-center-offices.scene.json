@@ -23,44 +23,94 @@
    {
     "id": "wall_2",
     "start": [
-     17.9645,
-     10.6
+     7.6645,
+     6.1
     ],
     "end": [
-     0.64,
-     10.6
+     13.6645,
+     6.1
     ],
     "thickness": 0.2,
     "height": 3.048,
     "openings": [
      {
-      "id": "window_1",
-      "type": "window",
-      "offset": 2.7648,
-      "width": 1.1932,
-      "height": 1.2192,
-      "sillHeight": 0.762
+      "id": "door_1",
+      "type": "door",
+      "offset": 5.4985,
+      "width": 0.2007,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": null,
+      "leaves": null
      },
      {
-      "id": "window_2",
-      "type": "window",
-      "offset": 9.5275,
-      "width": 0.5935,
-      "height": 1.2192,
-      "sillHeight": 0.762
-     },
-     {
-      "id": "window_3",
-      "type": "window",
-      "offset": 12.6978,
-      "width": 0.5935,
-      "height": 1.2192,
-      "sillHeight": 0.762
+      "id": "door_2",
+      "type": "door",
+      "offset": 5.6992,
+      "width": 0.2007,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": null,
+      "leaves": null
      }
     ]
    },
    {
     "id": "wall_3",
+    "start": [
+     17.9645,
+     7.2
+    ],
+    "end": [
+     2.94,
+     7.2
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": [
+     {
+      "id": "door_3",
+      "type": "door",
+      "offset": 5.6668,
+      "width": 0.7038,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
+     },
+     {
+      "id": "door_4",
+      "type": "door",
+      "offset": 6.6703,
+      "width": 0.6907,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": -1
+      },
+      "leaves": 1
+     },
+     {
+      "id": "door_5",
+      "type": "door",
+      "offset": 12.4251,
+      "width": 0.6907,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": -1
+      },
+      "leaves": 1
+     }
+    ]
+   },
+   {
+    "id": "wall_4",
     "start": [
      2.94,
      3.6
@@ -73,33 +123,45 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_1",
+      "id": "door_6",
       "type": "door",
       "offset": 2.887,
       "width": 0.7043,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
      },
      {
-      "id": "door_2",
+      "id": "door_7",
       "type": "door",
       "offset": 3.886,
       "width": 0.6907,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": 1
+      },
+      "leaves": 1
      },
      {
-      "id": "door_3",
+      "id": "door_8",
       "type": "door",
       "offset": 8.4745,
       "width": 0.9,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": null,
+      "leaves": 0
      }
     ]
    },
    {
-    "id": "wall_4",
+    "id": "wall_5",
     "start": [
      11.442,
      7.2
@@ -113,69 +175,14 @@
     "openings": []
    },
    {
-    "id": "wall_5",
-    "start": [
-     18.9645,
-     0.1
-    ],
-    "end": [
-     0.6,
-     0.1
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": [
-     {
-      "id": "window_4",
-      "type": "window",
-      "offset": 1.233,
-      "width": 0.5935,
-      "height": 1.2192,
-      "sillHeight": 0.762
-     },
-     {
-      "id": "window_5",
-      "type": "window",
-      "offset": 3.5756,
-      "width": 0.5935,
-      "height": 1.2192,
-      "sillHeight": 0.762
-     },
-     {
-      "id": "window_6",
-      "type": "window",
-      "offset": 12.8881,
-      "width": 0.5935,
-      "height": 1.2192,
-      "sillHeight": 0.762
-     },
-     {
-      "id": "window_7",
-      "type": "window",
-      "offset": 14.9174,
-      "width": 0.5935,
-      "height": 1.2192,
-      "sillHeight": 0.762
-     },
-     {
-      "id": "window_8",
-      "type": "window",
-      "offset": 16.7016,
-      "width": 1.1932,
-      "height": 1.2192,
-      "sillHeight": 0.762
-     }
-    ]
-   },
-   {
     "id": "wall_6",
     "start": [
-     2.2,
-     8.02
+     6.68,
+     0.1
     ],
     "end": [
-     2.2,
-     10.6
+     6.68,
+     3.6
     ],
     "thickness": 0.2,
     "height": 3.048,
@@ -184,43 +191,40 @@
    {
     "id": "wall_7",
     "start": [
-     7.6645,
-     6.1
+     2.94,
+     0.1
     ],
     "end": [
-     13.5645,
-     6.1
+     2.94,
+     8.02
     ],
     "thickness": 0.2,
     "height": 3.048,
     "openings": [
      {
-      "id": "door_4",
+      "id": "door_9",
       "type": "door",
-      "offset": 5.4985,
-      "width": 0.2007,
+      "offset": 4.5023,
+      "width": 1.8312,
       "height": 2.1336,
-      "sillHeight": 0.0
-     },
-     {
-      "id": "door_5",
-      "type": "door",
-      "offset": 5.6992,
-      "width": 0.2007,
-      "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": -1
+      },
+      "leaves": 2
      }
     ]
    },
    {
     "id": "wall_8",
     "start": [
-     6.68,
-     0.1
+     6.8527,
+     7.2
     ],
     "end": [
-     6.68,
-     3.6
+     6.8527,
+     10.6
     ],
     "thickness": 0.2,
     "height": 3.048,
@@ -229,203 +233,115 @@
    {
     "id": "wall_9",
     "start": [
-     2.94,
+     18.9645,
      0.1
     ],
     "end": [
-     2.94,
-     8.02
+     0.6,
+     0.1
     ],
     "thickness": 0.2,
     "height": 3.048,
     "openings": [
      {
-      "id": "door_6",
-      "type": "door",
-      "offset": 4.5023,
-      "width": 1.8312,
-      "height": 2.1336,
-      "sillHeight": 0.0
+      "id": "window_1",
+      "type": "window",
+      "offset": 1.233,
+      "width": 0.5935,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
+     },
+     {
+      "id": "window_2",
+      "type": "window",
+      "offset": 3.5756,
+      "width": 0.5935,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
+     },
+     {
+      "id": "window_3",
+      "type": "window",
+      "offset": 12.8881,
+      "width": 0.5935,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
+     },
+     {
+      "id": "window_4",
+      "type": "window",
+      "offset": 14.9174,
+      "width": 0.5935,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
+     },
+     {
+      "id": "window_5",
+      "type": "window",
+      "offset": 16.7016,
+      "width": 1.1932,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      }
     ]
    },
    {
     "id": "wall_10",
     "start": [
-     16.6645,
-     0.1
+     17.9645,
+     10.6
     ],
     "end": [
-     16.6645,
+     0.25,
      10.6
     ],
     "thickness": 0.2,
     "height": 3.048,
     "openings": [
      {
-      "id": "door_7",
-      "type": "door",
-      "offset": 2.1443,
-      "width": 0.7038,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     },
-     {
-      "id": "door_8",
-      "type": "door",
-      "offset": 3.1624,
-      "width": 0.788,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     },
-     {
-      "id": "window_9",
+      "id": "window_6",
       "type": "window",
-      "offset": 6.4033,
+      "offset": 2.7648,
+      "width": 1.1932,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
+     },
+     {
+      "id": "window_7",
+      "type": "window",
+      "offset": 9.5275,
       "width": 0.5935,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      },
      {
-      "id": "door_9",
-      "type": "door",
-      "offset": 7.2553,
-      "width": 0.7006,
-      "height": 2.1336,
-      "sillHeight": 0.0
+      "id": "window_8",
+      "type": "window",
+      "offset": 12.6978,
+      "width": 0.5935,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      }
     ]
    },
    {
     "id": "wall_11",
-    "start": [
-     7.6645,
-     3.6
-    ],
-    "end": [
-     7.6645,
-     7.2
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": [
-     {
-      "id": "door_10",
-      "type": "door",
-      "offset": 2.65,
-      "width": 0.794,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     }
-    ]
-   },
-   {
-    "id": "wall_12",
-    "start": [
-     13.8645,
-     0.1
-    ],
-    "end": [
-     13.8645,
-     3.1
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": [
-     {
-      "id": "door_11",
-      "type": "door",
-      "offset": 1.6532,
-      "width": 0.7038,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     }
-    ]
-   },
-   {
-    "id": "wall_13",
-    "start": [
-     13.6645,
-     4.2
-    ],
-    "end": [
-     13.6645,
-     7.2
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": [
-     {
-      "id": "door_12",
-      "type": "door",
-      "offset": 2.05,
-      "width": 0.794,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     }
-    ]
-   },
-   {
-    "id": "wall_14",
-    "start": [
-     13.0645,
-     5.6928
-    ],
-    "end": [
-     13.6645,
-     5.6928
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": []
-   },
-   {
-    "id": "wall_15",
-    "start": [
-     2.2,
-     8.02
-    ],
-    "end": [
-     2.94,
-     8.02
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": []
-   },
-   {
-    "id": "wall_16",
-    "start": [
-     13.0645,
-     3.6
-    ],
-    "end": [
-     13.0645,
-     6.1
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": [
-     {
-      "id": "door_13",
-      "type": "door",
-      "offset": 0.7008,
-      "width": 0.6444,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     },
-     {
-      "id": "door_14",
-      "type": "door",
-      "offset": 1.3452,
-      "width": 0.6444,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     }
-    ]
-   },
-   {
-    "id": "wall_17",
     "start": [
      13.8645,
      3.1
@@ -438,79 +354,111 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_15",
+      "id": "door_10",
       "type": "door",
       "offset": 1.5,
       "width": 1.0,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": null,
+      "leaves": 0
      }
     ]
    },
    {
-    "id": "wall_18",
+    "id": "wall_12",
     "start": [
-     17.9645,
-     7.2
-    ],
-    "end": [
-     2.94,
-     7.2
-    ],
-    "thickness": 0.2,
-    "height": 3.048,
-    "openings": [
-     {
-      "id": "door_16",
-      "type": "door",
-      "offset": 5.6668,
-      "width": 0.7038,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     },
-     {
-      "id": "door_17",
-      "type": "door",
-      "offset": 6.6703,
-      "width": 0.6907,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     },
-     {
-      "id": "door_18",
-      "type": "door",
-      "offset": 12.4251,
-      "width": 0.6907,
-      "height": 2.1336,
-      "sillHeight": 0.0
-     }
-    ]
-   },
-   {
-    "id": "wall_19",
-    "start": [
-     0.6,
-     4.9224
-    ],
-    "end": [
-     0.6,
+     16.6645,
      0.1
     ],
+    "end": [
+     16.6645,
+     10.6
+    ],
     "thickness": 0.2,
     "height": 3.048,
     "openings": [
      {
-      "id": "door_19",
+      "id": "door_11",
       "type": "door",
-      "offset": 0.0549,
-      "width": 0.7933,
+      "offset": 2.1443,
+      "width": 0.7038,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
+     },
+     {
+      "id": "door_12",
+      "type": "door",
+      "offset": 3.1624,
+      "width": 0.788,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": -1
+      },
+      "leaves": 1
+     },
+     {
+      "id": "window_9",
+      "type": "window",
+      "offset": 6.4033,
+      "width": 0.5935,
+      "height": 1.2192,
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
+     },
+     {
+      "id": "door_13",
+      "type": "door",
+      "offset": 7.2553,
+      "width": 0.7006,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": -1
+      },
+      "leaves": 1
      }
     ]
    },
    {
-    "id": "wall_20",
+    "id": "wall_13",
+    "start": [
+     7.6645,
+     3.6
+    ],
+    "end": [
+     7.6645,
+     7.2
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": [
+     {
+      "id": "door_14",
+      "type": "door",
+      "offset": 2.65,
+      "width": 0.794,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
+     }
+    ]
+   },
+   {
+    "id": "wall_14",
     "start": [
      13.0645,
      4.2
@@ -523,17 +471,22 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_20",
+      "id": "door_15",
       "type": "door",
       "offset": 0.7519,
       "width": 0.7038,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 1
      }
     ]
    },
    {
-    "id": "wall_21",
+    "id": "wall_15",
     "start": [
      13.8645,
      1.7
@@ -546,17 +499,64 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_21",
+      "id": "door_16",
       "type": "door",
       "offset": 1.9684,
       "width": 0.7038,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
      }
     ]
    },
    {
-    "id": "wall_22",
+    "id": "wall_16",
+    "start": [
+     13.8645,
+     0.1
+    ],
+    "end": [
+     13.8645,
+     3.1
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": []
+   },
+   {
+    "id": "wall_17",
+    "start": [
+     13.6645,
+     4.2
+    ],
+    "end": [
+     13.6645,
+     7.2
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": [
+     {
+      "id": "door_17",
+      "type": "door",
+      "offset": 2.05,
+      "width": 0.794,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
+     }
+    ]
+   },
+   {
+    "id": "wall_18",
     "start": [
      18.9645,
      3.1
@@ -574,12 +574,14 @@
       "offset": 1.367,
       "width": 0.62,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      }
     ]
    },
    {
-    "id": "wall_23",
+    "id": "wall_19",
     "start": [
      17.9645,
      7.2
@@ -597,23 +599,109 @@
       "offset": 1.3153,
       "width": 0.779,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
+     }
+    ]
+   },
+   {
+    "id": "wall_20",
+    "start": [
+     2.2,
+     8.02
+    ],
+    "end": [
+     2.2,
+     10.6
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": []
+   },
+   {
+    "id": "wall_21",
+    "start": [
+     2.2,
+     8.02
+    ],
+    "end": [
+     2.94,
+     8.02
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": []
+   },
+   {
+    "id": "wall_22",
+    "start": [
+     13.0645,
+     5.6928
+    ],
+    "end": [
+     13.6645,
+     5.6928
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": []
+   },
+   {
+    "id": "wall_23",
+    "start": [
+     13.0645,
+     3.6
+    ],
+    "end": [
+     13.0645,
+     6.1
+    ],
+    "thickness": 0.2,
+    "height": 3.048,
+    "openings": [
+     {
+      "id": "door_18",
+      "type": "door",
+      "offset": 0.7008,
+      "width": 1.2887,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 2
      }
     ]
    },
    {
     "id": "wall_24",
     "start": [
-     6.8527,
-     7.2
+     0.6,
+     4.9224
     ],
     "end": [
-     6.8527,
-     10.6
+     0.6,
+     0.1
     ],
     "thickness": 0.2,
     "height": 3.048,
-    "openings": []
+    "openings": [
+     {
+      "id": "door_19",
+      "type": "door",
+      "offset": 0.0549,
+      "width": 0.7933,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 1
+     }
+    ]
    },
    {
     "id": "wall_25",
@@ -636,12 +724,26 @@
      2.55
     ],
     "end": [
-     12.9645,
+     13.8645,
      2.55
     ],
     "thickness": 0.1,
     "height": 3.048,
-    "openings": []
+    "openings": [
+     {
+      "id": "door_20",
+      "type": "door",
+      "offset": 6.3314,
+      "width": 0.7043,
+      "height": 2.1336,
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": false,
+       "side": -1
+      },
+      "leaves": 1
+     }
+    ]
    },
    {
     "id": "wall_27",
@@ -657,20 +759,17 @@
     "height": 3.048,
     "openings": [
      {
-      "id": "door_22",
+      "id": "door_21",
       "type": "door",
       "offset": 0.1048,
-      "width": 0.5944,
+      "width": 1.1888,
       "height": 2.1336,
-      "sillHeight": 0.0
-     },
-     {
-      "id": "door_23",
-      "type": "door",
-      "offset": 0.6992,
-      "width": 0.5944,
-      "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 2
      }
     ]
    }
@@ -1206,737 +1305,6 @@
     "wallId": "wall_2",
     "openingId": null,
     "position": [
-     16.6321,
-     1.524,
-     10.6
-    ],
-    "size": [
-     2.8648,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:header:window_1",
-    "kind": "header",
-    "wallId": "wall_2",
-    "openingId": "window_1",
-    "position": [
-     14.6031,
-     2.5146,
-     10.6
-    ],
-    "size": [
-     1.1932,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:sill:window_1",
-    "kind": "sill",
-    "wallId": "wall_2",
-    "openingId": "window_1",
-    "position": [
-     14.6031,
-     0.381,
-     10.6
-    ],
-    "size": [
-     1.1932,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:glass:window_1",
-    "kind": "glass",
-    "wallId": "wall_2",
-    "openingId": "window_1",
-    "position": [
-     14.6031,
-     1.3716,
-     10.6
-    ],
-    "size": [
-     1.1932,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:wall:1",
-    "kind": "wall",
-    "wallId": "wall_2",
-    "openingId": null,
-    "position": [
-     11.2218,
-     1.524,
-     10.6
-    ],
-    "size": [
-     5.5695,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:header:window_2",
-    "kind": "header",
-    "wallId": "wall_2",
-    "openingId": "window_2",
-    "position": [
-     8.1403,
-     2.5146,
-     10.6
-    ],
-    "size": [
-     0.5935,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:sill:window_2",
-    "kind": "sill",
-    "wallId": "wall_2",
-    "openingId": "window_2",
-    "position": [
-     8.1403,
-     0.381,
-     10.6
-    ],
-    "size": [
-     0.5935,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:glass:window_2",
-    "kind": "glass",
-    "wallId": "wall_2",
-    "openingId": "window_2",
-    "position": [
-     8.1403,
-     1.3716,
-     10.6
-    ],
-    "size": [
-     0.5935,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:wall:2",
-    "kind": "wall",
-    "wallId": "wall_2",
-    "openingId": null,
-    "position": [
-     6.5551,
-     1.524,
-     10.6
-    ],
-    "size": [
-     2.5768,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:header:window_3",
-    "kind": "header",
-    "wallId": "wall_2",
-    "openingId": "window_3",
-    "position": [
-     4.97,
-     2.5146,
-     10.6
-    ],
-    "size": [
-     0.5935,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:sill:window_3",
-    "kind": "sill",
-    "wallId": "wall_2",
-    "openingId": "window_3",
-    "position": [
-     4.97,
-     0.381,
-     10.6
-    ],
-    "size": [
-     0.5935,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:glass:window_3",
-    "kind": "glass",
-    "wallId": "wall_2",
-    "openingId": "window_3",
-    "position": [
-     4.97,
-     1.3716,
-     10.6
-    ],
-    "size": [
-     0.5935,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_2:wall:3",
-    "kind": "wall",
-    "wallId": "wall_2",
-    "openingId": null,
-    "position": [
-     2.6266,
-     1.524,
-     10.6
-    ],
-    "size": [
-     4.0932,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_3:wall:0",
-    "kind": "wall",
-    "wallId": "wall_3",
-    "openingId": null,
-    "position": [
-     4.3835,
-     1.524,
-     3.6
-    ],
-    "size": [
-     2.887,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_3:header:door_1",
-    "kind": "header",
-    "wallId": "wall_3",
-    "openingId": "door_1",
-    "position": [
-     6.1791,
-     2.5908,
-     3.6
-    ],
-    "size": [
-     0.7043,
-     0.9144,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_3:wall:1",
-    "kind": "wall",
-    "wallId": "wall_3",
-    "openingId": null,
-    "position": [
-     6.6786,
-     1.524,
-     3.6
-    ],
-    "size": [
-     0.2947,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_3:header:door_2",
-    "kind": "header",
-    "wallId": "wall_3",
-    "openingId": "door_2",
-    "position": [
-     7.1714,
-     2.5908,
-     3.6
-    ],
-    "size": [
-     0.6907,
-     0.9144,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_3:wall:2",
-    "kind": "wall",
-    "wallId": "wall_3",
-    "openingId": null,
-    "position": [
-     9.4656,
-     1.524,
-     3.6
-    ],
-    "size": [
-     3.8978,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_3:header:door_3",
-    "kind": "header",
-    "wallId": "wall_3",
-    "openingId": "door_3",
-    "position": [
-     11.8645,
-     2.5908,
-     3.6
-    ],
-    "size": [
-     0.9,
-     0.9144,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_3:wall:3",
-    "kind": "wall",
-    "wallId": "wall_3",
-    "openingId": null,
-    "position": [
-     12.7395,
-     1.524,
-     3.6
-    ],
-    "size": [
-     0.85,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_4:wall:0",
-    "kind": "wall",
-    "wallId": "wall_4",
-    "openingId": null,
-    "position": [
-     11.442,
-     1.524,
-     8.9
-    ],
-    "size": [
-     3.4,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_5:wall:0",
-    "kind": "wall",
-    "wallId": "wall_5",
-    "openingId": null,
-    "position": [
-     18.398,
-     1.524,
-     0.1
-    ],
-    "size": [
-     1.333,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:header:window_4",
-    "kind": "header",
-    "wallId": "wall_5",
-    "openingId": "window_4",
-    "position": [
-     17.4348,
-     2.5146,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:sill:window_4",
-    "kind": "sill",
-    "wallId": "wall_5",
-    "openingId": "window_4",
-    "position": [
-     17.4348,
-     0.381,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:glass:window_4",
-    "kind": "glass",
-    "wallId": "wall_5",
-    "openingId": "window_4",
-    "position": [
-     17.4348,
-     1.3716,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:wall:1",
-    "kind": "wall",
-    "wallId": "wall_5",
-    "openingId": null,
-    "position": [
-     16.2634,
-     1.524,
-     0.1
-    ],
-    "size": [
-     1.7491,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:header:window_5",
-    "kind": "header",
-    "wallId": "wall_5",
-    "openingId": "window_5",
-    "position": [
-     15.0922,
-     2.5146,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:sill:window_5",
-    "kind": "sill",
-    "wallId": "wall_5",
-    "openingId": "window_5",
-    "position": [
-     15.0922,
-     0.381,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:glass:window_5",
-    "kind": "glass",
-    "wallId": "wall_5",
-    "openingId": "window_5",
-    "position": [
-     15.0922,
-     1.3716,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:wall:2",
-    "kind": "wall",
-    "wallId": "wall_5",
-    "openingId": null,
-    "position": [
-     10.4359,
-     1.524,
-     0.1
-    ],
-    "size": [
-     8.719,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:header:window_6",
-    "kind": "header",
-    "wallId": "wall_5",
-    "openingId": "window_6",
-    "position": [
-     5.7797,
-     2.5146,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:sill:window_6",
-    "kind": "sill",
-    "wallId": "wall_5",
-    "openingId": "window_6",
-    "position": [
-     5.7797,
-     0.381,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:glass:window_6",
-    "kind": "glass",
-    "wallId": "wall_5",
-    "openingId": "window_6",
-    "position": [
-     5.7797,
-     1.3716,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:wall:3",
-    "kind": "wall",
-    "wallId": "wall_5",
-    "openingId": null,
-    "position": [
-     4.765,
-     1.524,
-     0.1
-    ],
-    "size": [
-     1.4358,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:header:window_7",
-    "kind": "header",
-    "wallId": "wall_5",
-    "openingId": "window_7",
-    "position": [
-     3.7504,
-     2.5146,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:sill:window_7",
-    "kind": "sill",
-    "wallId": "wall_5",
-    "openingId": "window_7",
-    "position": [
-     3.7504,
-     0.381,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:glass:window_7",
-    "kind": "glass",
-    "wallId": "wall_5",
-    "openingId": "window_7",
-    "position": [
-     3.7504,
-     1.3716,
-     0.1
-    ],
-    "size": [
-     0.5935,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:wall:4",
-    "kind": "wall",
-    "wallId": "wall_5",
-    "openingId": null,
-    "position": [
-     2.8583,
-     1.524,
-     0.1
-    ],
-    "size": [
-     1.1907,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:header:window_8",
-    "kind": "header",
-    "wallId": "wall_5",
-    "openingId": "window_8",
-    "position": [
-     1.6663,
-     2.5146,
-     0.1
-    ],
-    "size": [
-     1.1932,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:sill:window_8",
-    "kind": "sill",
-    "wallId": "wall_5",
-    "openingId": "window_8",
-    "position": [
-     1.6663,
-     0.381,
-     0.1
-    ],
-    "size": [
-     1.1932,
-     0.762,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:glass:window_8",
-    "kind": "glass",
-    "wallId": "wall_5",
-    "openingId": "window_8",
-    "position": [
-     1.6663,
-     1.3716,
-     0.1
-    ],
-    "size": [
-     1.1932,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_5:wall:5",
-    "kind": "wall",
-    "wallId": "wall_5",
-    "openingId": null,
-    "position": [
-     0.7848,
-     1.524,
-     0.1
-    ],
-    "size": [
-     0.5697,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_6:wall:0",
-    "kind": "wall",
-    "wallId": "wall_6",
-    "openingId": null,
-    "position": [
-     2.2,
-     1.524,
-     9.26
-    ],
-    "size": [
-     2.68,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_7:wall:0",
-    "kind": "wall",
-    "wallId": "wall_7",
-    "openingId": null,
-    "position": [
      10.4138,
      1.524,
      6.1
@@ -1949,10 +1317,10 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_7:header:door_4",
+    "id": "wall_2:header:door_1",
     "kind": "header",
-    "wallId": "wall_7",
-    "openingId": "door_4",
+    "wallId": "wall_2",
+    "openingId": "door_1",
     "position": [
      13.2634,
      2.5908,
@@ -1966,10 +1334,10 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_7:header:door_5",
+    "id": "wall_2:header:door_2",
     "kind": "header",
-    "wallId": "wall_7",
-    "openingId": "door_5",
+    "wallId": "wall_2",
+    "openingId": "door_2",
     "position": [
      13.4641,
      2.5908,
@@ -1983,9 +1351,9 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_7:wall:1",
+    "id": "wall_2:wall:1",
     "kind": "wall",
-    "wallId": "wall_7",
+    "wallId": "wall_2",
     "openingId": null,
     "position": [
      13.6145,
@@ -2000,9 +1368,264 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_8:wall:0",
+    "id": "wall_3:wall:0",
     "kind": "wall",
-    "wallId": "wall_8",
+    "wallId": "wall_3",
+    "openingId": null,
+    "position": [
+     15.1811,
+     1.524,
+     7.2
+    ],
+    "size": [
+     5.7668,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_3:header:door_3",
+    "kind": "header",
+    "wallId": "wall_3",
+    "openingId": "door_3",
+    "position": [
+     11.9458,
+     2.5908,
+     7.2
+    ],
+    "size": [
+     0.7038,
+     0.9144,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_3:wall:1",
+    "kind": "wall",
+    "wallId": "wall_3",
+    "openingId": null,
+    "position": [
+     11.4441,
+     1.524,
+     7.2
+    ],
+    "size": [
+     0.2997,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_3:header:door_4",
+    "kind": "header",
+    "wallId": "wall_3",
+    "openingId": "door_4",
+    "position": [
+     10.9489,
+     2.5908,
+     7.2
+    ],
+    "size": [
+     0.6907,
+     0.9144,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_3:wall:2",
+    "kind": "wall",
+    "wallId": "wall_3",
+    "openingId": null,
+    "position": [
+     8.0715,
+     1.524,
+     7.2
+    ],
+    "size": [
+     5.0641,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_3:header:door_5",
+    "kind": "header",
+    "wallId": "wall_3",
+    "openingId": "door_5",
+    "position": [
+     5.1941,
+     2.5908,
+     7.2
+    ],
+    "size": [
+     0.6907,
+     0.9144,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_3:wall:3",
+    "kind": "wall",
+    "wallId": "wall_3",
+    "openingId": null,
+    "position": [
+     3.8943,
+     1.524,
+     7.2
+    ],
+    "size": [
+     1.9087,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_4:wall:0",
+    "kind": "wall",
+    "wallId": "wall_4",
+    "openingId": null,
+    "position": [
+     4.3835,
+     1.524,
+     3.6
+    ],
+    "size": [
+     2.887,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_4:header:door_6",
+    "kind": "header",
+    "wallId": "wall_4",
+    "openingId": "door_6",
+    "position": [
+     6.1791,
+     2.5908,
+     3.6
+    ],
+    "size": [
+     0.7043,
+     0.9144,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_4:wall:1",
+    "kind": "wall",
+    "wallId": "wall_4",
+    "openingId": null,
+    "position": [
+     6.6786,
+     1.524,
+     3.6
+    ],
+    "size": [
+     0.2947,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_4:header:door_7",
+    "kind": "header",
+    "wallId": "wall_4",
+    "openingId": "door_7",
+    "position": [
+     7.1714,
+     2.5908,
+     3.6
+    ],
+    "size": [
+     0.6907,
+     0.9144,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_4:wall:2",
+    "kind": "wall",
+    "wallId": "wall_4",
+    "openingId": null,
+    "position": [
+     9.4656,
+     1.524,
+     3.6
+    ],
+    "size": [
+     3.8978,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_4:header:door_8",
+    "kind": "header",
+    "wallId": "wall_4",
+    "openingId": "door_8",
+    "position": [
+     11.8645,
+     2.5908,
+     3.6
+    ],
+    "size": [
+     0.9,
+     0.9144,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_4:wall:3",
+    "kind": "wall",
+    "wallId": "wall_4",
+    "openingId": null,
+    "position": [
+     12.7395,
+     1.524,
+     3.6
+    ],
+    "size": [
+     0.85,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_5:wall:0",
+    "kind": "wall",
+    "wallId": "wall_5",
+    "openingId": null,
+    "position": [
+     11.442,
+     1.524,
+     8.9
+    ],
+    "size": [
+     3.4,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_6:wall:0",
+    "kind": "wall",
+    "wallId": "wall_6",
     "openingId": null,
     "position": [
      6.68,
@@ -2017,9 +1640,9 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_9:wall:0",
+    "id": "wall_7:wall:0",
     "kind": "wall",
-    "wallId": "wall_9",
+    "wallId": "wall_7",
     "openingId": null,
     "position": [
      2.94,
@@ -2034,10 +1657,10 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_9:header:door_6",
+    "id": "wall_7:header:door_9",
     "kind": "header",
-    "wallId": "wall_9",
-    "openingId": "door_6",
+    "wallId": "wall_7",
+    "openingId": "door_9",
     "position": [
      2.94,
      2.5908,
@@ -2051,9 +1674,9 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_9:wall:1",
+    "id": "wall_7:wall:1",
     "kind": "wall",
-    "wallId": "wall_9",
+    "wallId": "wall_7",
     "openingId": null,
     "position": [
      2.94,
@@ -2068,9 +1691,655 @@
     "rotationY": -1.570796
    },
    {
+    "id": "wall_8:wall:0",
+    "kind": "wall",
+    "wallId": "wall_8",
+    "openingId": null,
+    "position": [
+     6.8527,
+     1.524,
+     8.9
+    ],
+    "size": [
+     3.4,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_9:wall:0",
+    "kind": "wall",
+    "wallId": "wall_9",
+    "openingId": null,
+    "position": [
+     18.398,
+     1.524,
+     0.1
+    ],
+    "size": [
+     1.333,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:header:window_1",
+    "kind": "header",
+    "wallId": "wall_9",
+    "openingId": "window_1",
+    "position": [
+     17.4348,
+     2.5146,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:sill:window_1",
+    "kind": "sill",
+    "wallId": "wall_9",
+    "openingId": "window_1",
+    "position": [
+     17.4348,
+     0.381,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:glass:window_1",
+    "kind": "glass",
+    "wallId": "wall_9",
+    "openingId": "window_1",
+    "position": [
+     17.4348,
+     1.3716,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:wall:1",
+    "kind": "wall",
+    "wallId": "wall_9",
+    "openingId": null,
+    "position": [
+     16.2634,
+     1.524,
+     0.1
+    ],
+    "size": [
+     1.7491,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:header:window_2",
+    "kind": "header",
+    "wallId": "wall_9",
+    "openingId": "window_2",
+    "position": [
+     15.0922,
+     2.5146,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:sill:window_2",
+    "kind": "sill",
+    "wallId": "wall_9",
+    "openingId": "window_2",
+    "position": [
+     15.0922,
+     0.381,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:glass:window_2",
+    "kind": "glass",
+    "wallId": "wall_9",
+    "openingId": "window_2",
+    "position": [
+     15.0922,
+     1.3716,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:wall:2",
+    "kind": "wall",
+    "wallId": "wall_9",
+    "openingId": null,
+    "position": [
+     10.4359,
+     1.524,
+     0.1
+    ],
+    "size": [
+     8.719,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:header:window_3",
+    "kind": "header",
+    "wallId": "wall_9",
+    "openingId": "window_3",
+    "position": [
+     5.7797,
+     2.5146,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:sill:window_3",
+    "kind": "sill",
+    "wallId": "wall_9",
+    "openingId": "window_3",
+    "position": [
+     5.7797,
+     0.381,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:glass:window_3",
+    "kind": "glass",
+    "wallId": "wall_9",
+    "openingId": "window_3",
+    "position": [
+     5.7797,
+     1.3716,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:wall:3",
+    "kind": "wall",
+    "wallId": "wall_9",
+    "openingId": null,
+    "position": [
+     4.765,
+     1.524,
+     0.1
+    ],
+    "size": [
+     1.4358,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:header:window_4",
+    "kind": "header",
+    "wallId": "wall_9",
+    "openingId": "window_4",
+    "position": [
+     3.7504,
+     2.5146,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:sill:window_4",
+    "kind": "sill",
+    "wallId": "wall_9",
+    "openingId": "window_4",
+    "position": [
+     3.7504,
+     0.381,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:glass:window_4",
+    "kind": "glass",
+    "wallId": "wall_9",
+    "openingId": "window_4",
+    "position": [
+     3.7504,
+     1.3716,
+     0.1
+    ],
+    "size": [
+     0.5935,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:wall:4",
+    "kind": "wall",
+    "wallId": "wall_9",
+    "openingId": null,
+    "position": [
+     2.8583,
+     1.524,
+     0.1
+    ],
+    "size": [
+     1.1907,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:header:window_5",
+    "kind": "header",
+    "wallId": "wall_9",
+    "openingId": "window_5",
+    "position": [
+     1.6663,
+     2.5146,
+     0.1
+    ],
+    "size": [
+     1.1932,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:sill:window_5",
+    "kind": "sill",
+    "wallId": "wall_9",
+    "openingId": "window_5",
+    "position": [
+     1.6663,
+     0.381,
+     0.1
+    ],
+    "size": [
+     1.1932,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:glass:window_5",
+    "kind": "glass",
+    "wallId": "wall_9",
+    "openingId": "window_5",
+    "position": [
+     1.6663,
+     1.3716,
+     0.1
+    ],
+    "size": [
+     1.1932,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_9:wall:5",
+    "kind": "wall",
+    "wallId": "wall_9",
+    "openingId": null,
+    "position": [
+     0.7848,
+     1.524,
+     0.1
+    ],
+    "size": [
+     0.5697,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
     "id": "wall_10:wall:0",
     "kind": "wall",
     "wallId": "wall_10",
+    "openingId": null,
+    "position": [
+     16.6321,
+     1.524,
+     10.6
+    ],
+    "size": [
+     2.8648,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:header:window_6",
+    "kind": "header",
+    "wallId": "wall_10",
+    "openingId": "window_6",
+    "position": [
+     14.6031,
+     2.5146,
+     10.6
+    ],
+    "size": [
+     1.1932,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:sill:window_6",
+    "kind": "sill",
+    "wallId": "wall_10",
+    "openingId": "window_6",
+    "position": [
+     14.6031,
+     0.381,
+     10.6
+    ],
+    "size": [
+     1.1932,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:glass:window_6",
+    "kind": "glass",
+    "wallId": "wall_10",
+    "openingId": "window_6",
+    "position": [
+     14.6031,
+     1.3716,
+     10.6
+    ],
+    "size": [
+     1.1932,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:wall:1",
+    "kind": "wall",
+    "wallId": "wall_10",
+    "openingId": null,
+    "position": [
+     11.2218,
+     1.524,
+     10.6
+    ],
+    "size": [
+     5.5695,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:header:window_7",
+    "kind": "header",
+    "wallId": "wall_10",
+    "openingId": "window_7",
+    "position": [
+     8.1403,
+     2.5146,
+     10.6
+    ],
+    "size": [
+     0.5935,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:sill:window_7",
+    "kind": "sill",
+    "wallId": "wall_10",
+    "openingId": "window_7",
+    "position": [
+     8.1403,
+     0.381,
+     10.6
+    ],
+    "size": [
+     0.5935,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:glass:window_7",
+    "kind": "glass",
+    "wallId": "wall_10",
+    "openingId": "window_7",
+    "position": [
+     8.1403,
+     1.3716,
+     10.6
+    ],
+    "size": [
+     0.5935,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:wall:2",
+    "kind": "wall",
+    "wallId": "wall_10",
+    "openingId": null,
+    "position": [
+     6.5551,
+     1.524,
+     10.6
+    ],
+    "size": [
+     2.5768,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:header:window_8",
+    "kind": "header",
+    "wallId": "wall_10",
+    "openingId": "window_8",
+    "position": [
+     4.97,
+     2.5146,
+     10.6
+    ],
+    "size": [
+     0.5935,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:sill:window_8",
+    "kind": "sill",
+    "wallId": "wall_10",
+    "openingId": "window_8",
+    "position": [
+     4.97,
+     0.381,
+     10.6
+    ],
+    "size": [
+     0.5935,
+     0.762,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:glass:window_8",
+    "kind": "glass",
+    "wallId": "wall_10",
+    "openingId": "window_8",
+    "position": [
+     4.97,
+     1.3716,
+     10.6
+    ],
+    "size": [
+     0.5935,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_10:wall:3",
+    "kind": "wall",
+    "wallId": "wall_10",
+    "openingId": null,
+    "position": [
+     2.3366,
+     1.524,
+     10.6
+    ],
+    "size": [
+     4.6732,
+     3.048,
+     0.2
+    ],
+    "rotationY": -3.141593
+   },
+   {
+    "id": "wall_11:wall:0",
+    "kind": "wall",
+    "wallId": "wall_11",
+    "openingId": null,
+    "position": [
+     14.5645,
+     1.524,
+     3.1
+    ],
+    "size": [
+     1.6,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_11:header:door_10",
+    "kind": "header",
+    "wallId": "wall_11",
+    "openingId": "door_10",
+    "position": [
+     15.8645,
+     2.5908,
+     3.1
+    ],
+    "size": [
+     1.0,
+     0.9144,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_11:wall:1",
+    "kind": "wall",
+    "wallId": "wall_11",
+    "openingId": null,
+    "position": [
+     17.7145,
+     1.524,
+     3.1
+    ],
+    "size": [
+     2.7,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_12:wall:0",
+    "kind": "wall",
+    "wallId": "wall_12",
     "openingId": null,
     "position": [
      16.6645,
@@ -2085,252 +2354,14 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_10:header:door_7",
-    "kind": "header",
-    "wallId": "wall_10",
-    "openingId": "door_7",
-    "position": [
-     16.6645,
-     2.5908,
-     2.5962
-    ],
-    "size": [
-     0.7038,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:wall:1",
-    "kind": "wall",
-    "wallId": "wall_10",
-    "openingId": null,
-    "position": [
-     16.6645,
-     1.524,
-     3.1052
-    ],
-    "size": [
-     0.3143,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:header:door_8",
-    "kind": "header",
-    "wallId": "wall_10",
-    "openingId": "door_8",
-    "position": [
-     16.6645,
-     2.5908,
-     3.6564
-    ],
-    "size": [
-     0.788,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:wall:2",
-    "kind": "wall",
-    "wallId": "wall_10",
-    "openingId": null,
-    "position": [
-     16.6645,
-     1.524,
-     5.2768
-    ],
-    "size": [
-     2.4529,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:header:window_9",
-    "kind": "header",
-    "wallId": "wall_10",
-    "openingId": "window_9",
-    "position": [
-     16.6645,
-     2.5146,
-     6.8
-    ],
-    "size": [
-     0.5935,
-     1.0668,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:sill:window_9",
-    "kind": "sill",
-    "wallId": "wall_10",
-    "openingId": "window_9",
-    "position": [
-     16.6645,
-     0.381,
-     6.8
-    ],
-    "size": [
-     0.5935,
-     0.762,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:glass:window_9",
-    "kind": "glass",
-    "wallId": "wall_10",
-    "openingId": "window_9",
-    "position": [
-     16.6645,
-     1.3716,
-     6.8
-    ],
-    "size": [
-     0.5935,
-     1.2192,
-     0.02
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:wall:3",
-    "kind": "wall",
-    "wallId": "wall_10",
-    "openingId": null,
-    "position": [
-     16.6645,
-     1.524,
-     7.226
-    ],
-    "size": [
-     0.2585,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:header:door_9",
-    "kind": "header",
-    "wallId": "wall_10",
-    "openingId": "door_9",
-    "position": [
-     16.6645,
-     2.5908,
-     7.7056
-    ],
-    "size": [
-     0.7006,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_10:wall:4",
-    "kind": "wall",
-    "wallId": "wall_10",
-    "openingId": null,
-    "position": [
-     16.6645,
-     1.524,
-     9.3279
-    ],
-    "size": [
-     2.5441,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_11:wall:0",
-    "kind": "wall",
-    "wallId": "wall_11",
-    "openingId": null,
-    "position": [
-     7.6645,
-     1.524,
-     4.925
-    ],
-    "size": [
-     2.65,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_11:header:door_10",
-    "kind": "header",
-    "wallId": "wall_11",
-    "openingId": "door_10",
-    "position": [
-     7.6645,
-     2.5908,
-     6.647
-    ],
-    "size": [
-     0.794,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_11:wall:1",
-    "kind": "wall",
-    "wallId": "wall_11",
-    "openingId": null,
-    "position": [
-     7.6645,
-     1.524,
-     7.122
-    ],
-    "size": [
-     0.156,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_12:wall:0",
-    "kind": "wall",
-    "wallId": "wall_12",
-    "openingId": null,
-    "position": [
-     13.8645,
-     1.524,
-     0.9266
-    ],
-    "size": [
-     1.6532,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
     "id": "wall_12:header:door_11",
     "kind": "header",
     "wallId": "wall_12",
     "openingId": "door_11",
     "position": [
-     13.8645,
+     16.6645,
      2.5908,
-     2.1051
+     2.5962
     ],
     "size": [
      0.7038,
@@ -2345,12 +2376,148 @@
     "wallId": "wall_12",
     "openingId": null,
     "position": [
-     13.8645,
+     16.6645,
      1.524,
-     2.8285
+     3.1052
     ],
     "size": [
-     0.743,
+     0.3143,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:header:door_12",
+    "kind": "header",
+    "wallId": "wall_12",
+    "openingId": "door_12",
+    "position": [
+     16.6645,
+     2.5908,
+     3.6564
+    ],
+    "size": [
+     0.788,
+     0.9144,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:wall:2",
+    "kind": "wall",
+    "wallId": "wall_12",
+    "openingId": null,
+    "position": [
+     16.6645,
+     1.524,
+     5.2768
+    ],
+    "size": [
+     2.4529,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:header:window_9",
+    "kind": "header",
+    "wallId": "wall_12",
+    "openingId": "window_9",
+    "position": [
+     16.6645,
+     2.5146,
+     6.8
+    ],
+    "size": [
+     0.5935,
+     1.0668,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:sill:window_9",
+    "kind": "sill",
+    "wallId": "wall_12",
+    "openingId": "window_9",
+    "position": [
+     16.6645,
+     0.381,
+     6.8
+    ],
+    "size": [
+     0.5935,
+     0.762,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:glass:window_9",
+    "kind": "glass",
+    "wallId": "wall_12",
+    "openingId": "window_9",
+    "position": [
+     16.6645,
+     1.3716,
+     6.8
+    ],
+    "size": [
+     0.5935,
+     1.2192,
+     0.02
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:wall:3",
+    "kind": "wall",
+    "wallId": "wall_12",
+    "openingId": null,
+    "position": [
+     16.6645,
+     1.524,
+     7.226
+    ],
+    "size": [
+     0.2585,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:header:door_13",
+    "kind": "header",
+    "wallId": "wall_12",
+    "openingId": "door_13",
+    "position": [
+     16.6645,
+     2.5908,
+     7.7056
+    ],
+    "size": [
+     0.7006,
+     0.9144,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_12:wall:4",
+    "kind": "wall",
+    "wallId": "wall_12",
+    "openingId": null,
+    "position": [
+     16.6645,
+     1.524,
+     9.3279
+    ],
+    "size": [
+     2.5441,
      3.048,
      0.2
     ],
@@ -2362,24 +2529,24 @@
     "wallId": "wall_13",
     "openingId": null,
     "position": [
-     13.6645,
+     7.6645,
      1.524,
-     5.225
+     4.925
     ],
     "size": [
-     2.05,
+     2.65,
      3.048,
      0.2
     ],
     "rotationY": -1.570796
    },
    {
-    "id": "wall_13:header:door_12",
+    "id": "wall_13:header:door_14",
     "kind": "header",
     "wallId": "wall_13",
-    "openingId": "door_12",
+    "openingId": "door_14",
     "position": [
-     13.6645,
+     7.6645,
      2.5908,
      6.647
     ],
@@ -2396,7 +2563,7 @@
     "wallId": "wall_13",
     "openingId": null,
     "position": [
-     13.6645,
+     7.6645,
      1.524,
      7.122
     ],
@@ -2413,329 +2580,6 @@
     "wallId": "wall_14",
     "openingId": null,
     "position": [
-     13.3645,
-     1.524,
-     5.6928
-    ],
-    "size": [
-     0.6,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_15:wall:0",
-    "kind": "wall",
-    "wallId": "wall_15",
-    "openingId": null,
-    "position": [
-     2.57,
-     1.524,
-     8.02
-    ],
-    "size": [
-     0.94,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_16:wall:0",
-    "kind": "wall",
-    "wallId": "wall_16",
-    "openingId": null,
-    "position": [
-     13.0645,
-     1.524,
-     3.9004
-    ],
-    "size": [
-     0.8008,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_16:header:door_13",
-    "kind": "header",
-    "wallId": "wall_16",
-    "openingId": "door_13",
-    "position": [
-     13.0645,
-     2.5908,
-     4.623
-    ],
-    "size": [
-     0.6444,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_16:header:door_14",
-    "kind": "header",
-    "wallId": "wall_16",
-    "openingId": "door_14",
-    "position": [
-     13.0645,
-     2.5908,
-     5.2674
-    ],
-    "size": [
-     0.6444,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_16:wall:1",
-    "kind": "wall",
-    "wallId": "wall_16",
-    "openingId": null,
-    "position": [
-     13.0645,
-     1.524,
-     5.8448
-    ],
-    "size": [
-     0.5104,
-     3.048,
-     0.2
-    ],
-    "rotationY": -1.570796
-   },
-   {
-    "id": "wall_17:wall:0",
-    "kind": "wall",
-    "wallId": "wall_17",
-    "openingId": null,
-    "position": [
-     14.5645,
-     1.524,
-     3.1
-    ],
-    "size": [
-     1.6,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_17:header:door_15",
-    "kind": "header",
-    "wallId": "wall_17",
-    "openingId": "door_15",
-    "position": [
-     15.8645,
-     2.5908,
-     3.1
-    ],
-    "size": [
-     1.0,
-     0.9144,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_17:wall:1",
-    "kind": "wall",
-    "wallId": "wall_17",
-    "openingId": null,
-    "position": [
-     17.7145,
-     1.524,
-     3.1
-    ],
-    "size": [
-     2.7,
-     3.048,
-     0.2
-    ],
-    "rotationY": 0.0
-   },
-   {
-    "id": "wall_18:wall:0",
-    "kind": "wall",
-    "wallId": "wall_18",
-    "openingId": null,
-    "position": [
-     15.1811,
-     1.524,
-     7.2
-    ],
-    "size": [
-     5.7668,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_18:header:door_16",
-    "kind": "header",
-    "wallId": "wall_18",
-    "openingId": "door_16",
-    "position": [
-     11.9458,
-     2.5908,
-     7.2
-    ],
-    "size": [
-     0.7038,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_18:wall:1",
-    "kind": "wall",
-    "wallId": "wall_18",
-    "openingId": null,
-    "position": [
-     11.4441,
-     1.524,
-     7.2
-    ],
-    "size": [
-     0.2997,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_18:header:door_17",
-    "kind": "header",
-    "wallId": "wall_18",
-    "openingId": "door_17",
-    "position": [
-     10.9489,
-     2.5908,
-     7.2
-    ],
-    "size": [
-     0.6907,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_18:wall:2",
-    "kind": "wall",
-    "wallId": "wall_18",
-    "openingId": null,
-    "position": [
-     8.0715,
-     1.524,
-     7.2
-    ],
-    "size": [
-     5.0641,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_18:header:door_18",
-    "kind": "header",
-    "wallId": "wall_18",
-    "openingId": "door_18",
-    "position": [
-     5.1941,
-     2.5908,
-     7.2
-    ],
-    "size": [
-     0.6907,
-     0.9144,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_18:wall:3",
-    "kind": "wall",
-    "wallId": "wall_18",
-    "openingId": null,
-    "position": [
-     3.8943,
-     1.524,
-     7.2
-    ],
-    "size": [
-     1.9087,
-     3.048,
-     0.2
-    ],
-    "rotationY": -3.141593
-   },
-   {
-    "id": "wall_19:wall:0",
-    "kind": "wall",
-    "wallId": "wall_19",
-    "openingId": null,
-    "position": [
-     0.6,
-     1.524,
-     4.896
-    ],
-    "size": [
-     0.0569,
-     3.048,
-     0.2
-    ],
-    "rotationY": 1.570796
-   },
-   {
-    "id": "wall_19:header:door_19",
-    "kind": "header",
-    "wallId": "wall_19",
-    "openingId": "door_19",
-    "position": [
-     0.6,
-     2.5908,
-     4.4708
-    ],
-    "size": [
-     0.7933,
-     0.9144,
-     0.2
-    ],
-    "rotationY": 1.570796
-   },
-   {
-    "id": "wall_19:wall:1",
-    "kind": "wall",
-    "wallId": "wall_19",
-    "openingId": null,
-    "position": [
-     0.6,
-     1.524,
-     2.0371
-    ],
-    "size": [
-     4.0742,
-     3.048,
-     0.2
-    ],
-    "rotationY": 1.570796
-   },
-   {
-    "id": "wall_20:wall:0",
-    "kind": "wall",
-    "wallId": "wall_20",
-    "openingId": null,
-    "position": [
      13.4405,
      1.524,
      4.2
@@ -2748,10 +2592,10 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_20:header:door_20",
+    "id": "wall_14:header:door_15",
     "kind": "header",
-    "wallId": "wall_20",
-    "openingId": "door_20",
+    "wallId": "wall_14",
+    "openingId": "door_15",
     "position": [
      14.1683,
      2.5908,
@@ -2765,9 +2609,9 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_20:wall:1",
+    "id": "wall_14:wall:1",
     "kind": "wall",
-    "wallId": "wall_20",
+    "wallId": "wall_14",
     "openingId": null,
     "position": [
      15.5923,
@@ -2782,9 +2626,9 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_21:wall:0",
+    "id": "wall_15:wall:0",
     "kind": "wall",
-    "wallId": "wall_21",
+    "wallId": "wall_15",
     "openingId": null,
     "position": [
      14.8487,
@@ -2799,10 +2643,10 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_21:header:door_21",
+    "id": "wall_15:header:door_16",
     "kind": "header",
-    "wallId": "wall_21",
-    "openingId": "door_21",
+    "wallId": "wall_15",
+    "openingId": "door_16",
     "position": [
      16.1848,
      2.5908,
@@ -2816,9 +2660,9 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_21:wall:1",
+    "id": "wall_15:wall:1",
     "kind": "wall",
-    "wallId": "wall_21",
+    "wallId": "wall_15",
     "openingId": null,
     "position": [
      16.611,
@@ -2833,9 +2677,77 @@
     "rotationY": 0.0
    },
    {
-    "id": "wall_22:wall:0",
+    "id": "wall_16:wall:0",
     "kind": "wall",
-    "wallId": "wall_22",
+    "wallId": "wall_16",
+    "openingId": null,
+    "position": [
+     13.8645,
+     1.524,
+     1.65
+    ],
+    "size": [
+     3.1,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_17:wall:0",
+    "kind": "wall",
+    "wallId": "wall_17",
+    "openingId": null,
+    "position": [
+     13.6645,
+     1.524,
+     5.225
+    ],
+    "size": [
+     2.05,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_17:header:door_17",
+    "kind": "header",
+    "wallId": "wall_17",
+    "openingId": "door_17",
+    "position": [
+     13.6645,
+     2.5908,
+     6.647
+    ],
+    "size": [
+     0.794,
+     0.9144,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_17:wall:1",
+    "kind": "wall",
+    "wallId": "wall_17",
+    "openingId": null,
+    "position": [
+     13.6645,
+     1.524,
+     7.122
+    ],
+    "size": [
+     0.156,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_18:wall:0",
+    "kind": "wall",
+    "wallId": "wall_18",
     "openingId": null,
     "position": [
      18.9645,
@@ -2850,9 +2762,9 @@
     "rotationY": 1.570796
    },
    {
-    "id": "wall_22:header:window_10",
+    "id": "wall_18:header:window_10",
     "kind": "header",
-    "wallId": "wall_22",
+    "wallId": "wall_18",
     "openingId": "window_10",
     "position": [
      18.9645,
@@ -2867,9 +2779,9 @@
     "rotationY": 1.570796
    },
    {
-    "id": "wall_22:sill:window_10",
+    "id": "wall_18:sill:window_10",
     "kind": "sill",
-    "wallId": "wall_22",
+    "wallId": "wall_18",
     "openingId": "window_10",
     "position": [
      18.9645,
@@ -2884,9 +2796,9 @@
     "rotationY": 1.570796
    },
    {
-    "id": "wall_22:glass:window_10",
+    "id": "wall_18:glass:window_10",
     "kind": "glass",
-    "wallId": "wall_22",
+    "wallId": "wall_18",
     "openingId": "window_10",
     "position": [
      18.9645,
@@ -2901,9 +2813,9 @@
     "rotationY": 1.570796
    },
    {
-    "id": "wall_22:wall:1",
+    "id": "wall_18:wall:1",
     "kind": "wall",
-    "wallId": "wall_22",
+    "wallId": "wall_18",
     "openingId": null,
     "position": [
      18.9645,
@@ -2918,9 +2830,9 @@
     "rotationY": 1.570796
    },
    {
-    "id": "wall_23:wall:0",
+    "id": "wall_19:wall:0",
     "kind": "wall",
-    "wallId": "wall_23",
+    "wallId": "wall_19",
     "openingId": null,
     "position": [
      17.9645,
@@ -2935,9 +2847,9 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_23:header:window_11",
+    "id": "wall_19:header:window_11",
     "kind": "header",
-    "wallId": "wall_23",
+    "wallId": "wall_19",
     "openingId": "window_11",
     "position": [
      17.9645,
@@ -2952,9 +2864,9 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_23:sill:window_11",
+    "id": "wall_19:sill:window_11",
     "kind": "sill",
-    "wallId": "wall_23",
+    "wallId": "wall_19",
     "openingId": "window_11",
     "position": [
      17.9645,
@@ -2969,9 +2881,9 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_23:glass:window_11",
+    "id": "wall_19:glass:window_11",
     "kind": "glass",
-    "wallId": "wall_23",
+    "wallId": "wall_19",
     "openingId": "window_11",
     "position": [
      17.9645,
@@ -2986,9 +2898,9 @@
     "rotationY": -1.570796
    },
    {
-    "id": "wall_23:wall:1",
+    "id": "wall_19:wall:1",
     "kind": "wall",
-    "wallId": "wall_23",
+    "wallId": "wall_19",
     "openingId": null,
     "position": [
      17.9645,
@@ -3003,21 +2915,157 @@
     "rotationY": -1.570796
    },
    {
+    "id": "wall_20:wall:0",
+    "kind": "wall",
+    "wallId": "wall_20",
+    "openingId": null,
+    "position": [
+     2.2,
+     1.524,
+     9.26
+    ],
+    "size": [
+     2.68,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_21:wall:0",
+    "kind": "wall",
+    "wallId": "wall_21",
+    "openingId": null,
+    "position": [
+     2.57,
+     1.524,
+     8.02
+    ],
+    "size": [
+     0.94,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_22:wall:0",
+    "kind": "wall",
+    "wallId": "wall_22",
+    "openingId": null,
+    "position": [
+     13.3645,
+     1.524,
+     5.6928
+    ],
+    "size": [
+     0.6,
+     3.048,
+     0.2
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_23:wall:0",
+    "kind": "wall",
+    "wallId": "wall_23",
+    "openingId": null,
+    "position": [
+     13.0645,
+     1.524,
+     3.9004
+    ],
+    "size": [
+     0.8008,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_23:header:door_18",
+    "kind": "header",
+    "wallId": "wall_23",
+    "openingId": "door_18",
+    "position": [
+     13.0645,
+     2.5908,
+     4.9451
+    ],
+    "size": [
+     1.2887,
+     0.9144,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
+    "id": "wall_23:wall:1",
+    "kind": "wall",
+    "wallId": "wall_23",
+    "openingId": null,
+    "position": [
+     13.0645,
+     1.524,
+     5.8447
+    ],
+    "size": [
+     0.5105,
+     3.048,
+     0.2
+    ],
+    "rotationY": -1.570796
+   },
+   {
     "id": "wall_24:wall:0",
     "kind": "wall",
     "wallId": "wall_24",
     "openingId": null,
     "position": [
-     6.8527,
+     0.6,
      1.524,
-     8.9
+     4.896
     ],
     "size": [
-     3.4,
+     0.0569,
      3.048,
      0.2
     ],
-    "rotationY": -1.570796
+    "rotationY": 1.570796
+   },
+   {
+    "id": "wall_24:header:door_19",
+    "kind": "header",
+    "wallId": "wall_24",
+    "openingId": "door_19",
+    "position": [
+     0.6,
+     2.5908,
+     4.4708
+    ],
+    "size": [
+     0.7933,
+     0.9144,
+     0.2
+    ],
+    "rotationY": 1.570796
+   },
+   {
+    "id": "wall_24:wall:1",
+    "kind": "wall",
+    "wallId": "wall_24",
+    "openingId": null,
+    "position": [
+     0.6,
+     1.524,
+     2.0371
+    ],
+    "size": [
+     4.0742,
+     3.048,
+     0.2
+    ],
+    "rotationY": 1.570796
    },
    {
     "id": "wall_25:wall:0",
@@ -3027,10 +3075,10 @@
     "position": [
      0.64,
      1.524,
-     7.8112
+     7.7612
     ],
     "size": [
-     5.7776,
+     5.6776,
      3.048,
      0.12
     ],
@@ -3042,12 +3090,46 @@
     "wallId": "wall_26",
     "openingId": null,
     "position": [
-     9.8223,
+     9.8457,
      1.524,
      2.55
     ],
     "size": [
-     6.2845,
+     6.3314,
+     3.048,
+     0.1
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_26:header:door_20",
+    "kind": "header",
+    "wallId": "wall_26",
+    "openingId": "door_20",
+    "position": [
+     13.3636,
+     2.5908,
+     2.55
+    ],
+    "size": [
+     0.7043,
+     0.9144,
+     0.1
+    ],
+    "rotationY": 0.0
+   },
+   {
+    "id": "wall_26:wall:1",
+    "kind": "wall",
+    "wallId": "wall_26",
+    "openingId": null,
+    "position": [
+     13.7901,
+     1.524,
+     2.55
+    ],
+    "size": [
+     0.1488,
      3.048,
      0.1
     ],
@@ -3071,34 +3153,17 @@
     "rotationY": 1.571725
    },
    {
-    "id": "wall_27:header:door_22",
+    "id": "wall_27:header:door_21",
     "kind": "header",
     "wallId": "wall_27",
-    "openingId": "door_22",
+    "openingId": "door_21",
     "position": [
-     14.6129,
+     14.6127,
      2.5908,
-     2.698
+     2.4008
     ],
     "size": [
-     0.5944,
-     0.9144,
-     0.1
-    ],
-    "rotationY": 1.571725
-   },
-   {
-    "id": "wall_27:header:door_23",
-    "kind": "header",
-    "wallId": "wall_27",
-    "openingId": "door_23",
-    "position": [
-     14.6124,
-     2.5908,
-     2.1036
-    ],
-    "size": [
-     0.5944,
+     1.1888,
      0.9144,
      0.1
     ],
@@ -3260,249 +3325,9 @@
   ],
   "openings": [
    {
-    "id": "window_1",
-    "type": "window",
-    "wallId": "wall_2",
-    "position": [
-     14.6031,
-     1.3716,
-     10.6
-    ],
-    "width": 1.1932,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
-    "id": "window_2",
-    "type": "window",
-    "wallId": "wall_2",
-    "position": [
-     8.1403,
-     1.3716,
-     10.6
-    ],
-    "width": 0.5935,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
-    "id": "window_3",
-    "type": "window",
-    "wallId": "wall_2",
-    "position": [
-     4.97,
-     1.3716,
-     10.6
-    ],
-    "width": 0.5935,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
     "id": "door_1",
     "type": "door",
-    "wallId": "wall_3",
-    "position": [
-     6.1791,
-     1.0668,
-     3.6
-    ],
-    "width": 0.7043,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": 0.0,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      5.827,
-      0.0,
-      3.6
-     ],
-     "rotationY": 0.0,
-     "swing": -1.5359,
-     "modelPosition": [
-      0.521,
-      1.2179,
-      0.0015
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.7573,
-      1.1113,
-      0.7573
-     ],
-     "size": [
-      0.7043,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_2",
-    "type": "door",
-    "wallId": "wall_3",
-    "position": [
-     7.1714,
-     1.0668,
-     3.6
-    ],
-    "width": 0.6907,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": 0.0,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      6.826,
-      0.0,
-      3.6
-     ],
-     "rotationY": 0.0,
-     "swing": 1.5359,
-     "modelPosition": [
-      0.511,
-      1.2179,
-      0.0015
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.7427,
-      1.1113,
-      0.7427
-     ],
-     "size": [
-      0.6907,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_3",
-    "type": "door",
-    "wallId": "wall_3",
-    "position": [
-     11.8645,
-     1.0668,
-     3.6
-    ],
-    "width": 0.9,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": 0.0,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      12.3145,
-      0.0,
-      3.6
-     ],
-     "rotationY": 3.1416,
-     "swing": -1.5359,
-     "modelPosition": [
-      0.6658,
-      1.2179,
-      0.0019
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.9677,
-      1.1113,
-      0.9677
-     ],
-     "size": [
-      0.9,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "window_4",
-    "type": "window",
-    "wallId": "wall_5",
-    "position": [
-     17.4348,
-     1.3716,
-     0.1
-    ],
-    "width": 0.5935,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
-    "id": "window_5",
-    "type": "window",
-    "wallId": "wall_5",
-    "position": [
-     15.0922,
-     1.3716,
-     0.1
-    ],
-    "width": 0.5935,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
-    "id": "window_6",
-    "type": "window",
-    "wallId": "wall_5",
-    "position": [
-     5.7797,
-     1.3716,
-     0.1
-    ],
-    "width": 0.5935,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
-    "id": "window_7",
-    "type": "window",
-    "wallId": "wall_5",
-    "position": [
-     3.7504,
-     1.3716,
-     0.1
-    ],
-    "width": 0.5935,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
-    "id": "window_8",
-    "type": "window",
-    "wallId": "wall_5",
-    "position": [
-     1.6663,
-     1.3716,
-     0.1
-    ],
-    "width": 1.1932,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -3.141593,
-    "leaf": null
-   },
-   {
-    "id": "door_4",
-    "type": "door",
-    "wallId": "wall_7",
+    "wallId": "wall_2",
     "position": [
      13.2634,
      1.0668,
@@ -3512,12 +3337,13 @@
     "height": 2.1336,
     "sillHeight": 0.0,
     "rotationY": 0.0,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
-    "id": "door_5",
+    "id": "door_2",
     "type": "door",
-    "wallId": "wall_7",
+    "wallId": "wall_2",
     "position": [
      13.4641,
      1.0668,
@@ -3527,402 +3353,13 @@
     "height": 2.1336,
     "sillHeight": 0.0,
     "rotationY": 0.0,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
-    "id": "door_6",
+    "id": "door_3",
     "type": "door",
-    "wallId": "wall_9",
-    "position": [
-     2.94,
-     1.0668,
-     5.5179
-    ],
-    "width": 1.8312,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": null
-   },
-   {
-    "id": "door_7",
-    "type": "door",
-    "wallId": "wall_10",
-    "position": [
-     16.6645,
-     1.0668,
-     2.5962
-    ],
-    "width": 0.7038,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      16.6645,
-      0.0,
-      2.2443
-     ],
-     "rotationY": -1.5708,
-     "swing": 1.5359,
-     "modelPosition": [
-      0.5207,
-      1.2179,
-      0.0015
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.7568,
-      1.1113,
-      0.7568
-     ],
-     "size": [
-      0.7038,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_8",
-    "type": "door",
-    "wallId": "wall_10",
-    "position": [
-     16.6645,
-     1.0668,
-     3.6564
-    ],
-    "width": 0.788,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      16.6645,
-      0.0,
-      3.2624
-     ],
-     "rotationY": -1.5708,
-     "swing": -1.5359,
-     "modelPosition": [
-      0.583,
-      1.2179,
-      0.0017
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.8473,
-      1.1113,
-      0.8473
-     ],
-     "size": [
-      0.788,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "window_9",
-    "type": "window",
-    "wallId": "wall_10",
-    "position": [
-     16.6645,
-     1.3716,
-     6.8
-    ],
-    "width": 0.5935,
-    "height": 1.2192,
-    "sillHeight": 0.762,
-    "rotationY": -1.570796,
-    "leaf": null
-   },
-   {
-    "id": "door_9",
-    "type": "door",
-    "wallId": "wall_10",
-    "position": [
-     16.6645,
-     1.0668,
-     7.7056
-    ],
-    "width": 0.7006,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      16.6645,
-      0.0,
-      8.0559
-     ],
-     "rotationY": 1.5708,
-     "swing": -1.5359,
-     "modelPosition": [
-      0.5183,
-      1.2179,
-      0.0015
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.7533,
-      1.1113,
-      0.7533
-     ],
-     "size": [
-      0.7006,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_10",
-    "type": "door",
-    "wallId": "wall_11",
-    "position": [
-     7.6645,
-     1.0668,
-     6.647
-    ],
-    "width": 0.794,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      7.6645,
-      0.0,
-      7.044
-     ],
-     "rotationY": 1.5708,
-     "swing": 1.5359,
-     "modelPosition": [
-      0.5874,
-      1.2179,
-      0.0017
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.8538,
-      1.1113,
-      0.8538
-     ],
-     "size": [
-      0.794,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_11",
-    "type": "door",
-    "wallId": "wall_12",
-    "position": [
-     13.8645,
-     1.0668,
-     2.1051
-    ],
-    "width": 0.7038,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      13.8645,
-      0.0,
-      2.457
-     ],
-     "rotationY": 1.5708,
-     "swing": 1.5359,
-     "modelPosition": [
-      0.5207,
-      1.2179,
-      0.0015
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.7568,
-      1.1113,
-      0.7568
-     ],
-     "size": [
-      0.7038,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_12",
-    "type": "door",
-    "wallId": "wall_13",
-    "position": [
-     13.6645,
-     1.0668,
-     6.647
-    ],
-    "width": 0.794,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      13.6645,
-      0.0,
-      7.044
-     ],
-     "rotationY": 1.5708,
-     "swing": 1.5359,
-     "modelPosition": [
-      0.5874,
-      1.2179,
-      0.0017
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.8538,
-      1.1113,
-      0.8538
-     ],
-     "size": [
-      0.794,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_13",
-    "type": "door",
-    "wallId": "wall_16",
-    "position": [
-     13.0645,
-     1.0668,
-     4.623
-    ],
-    "width": 0.6444,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      13.0645,
-      0.0,
-      4.3008
-     ],
-     "rotationY": -1.5708,
-     "swing": -1.5359,
-     "modelPosition": [
-      0.4767,
-      1.2179,
-      0.0014
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.6929,
-      1.1113,
-      0.6929
-     ],
-     "size": [
-      0.6444,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_14",
-    "type": "door",
-    "wallId": "wall_16",
-    "position": [
-     13.0645,
-     1.0668,
-     5.2674
-    ],
-    "width": 0.6444,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -1.570796,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      13.0645,
-      0.0,
-      5.5896
-     ],
-     "rotationY": 1.5708,
-     "swing": 1.5359,
-     "modelPosition": [
-      0.4767,
-      1.2179,
-      0.0014
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.6929,
-      1.1113,
-      0.6929
-     ],
-     "size": [
-      0.6444,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_15",
-    "type": "door",
-    "wallId": "wall_17",
-    "position": [
-     15.8645,
-     1.0668,
-     3.1
-    ],
-    "width": 1.0,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": 0.0,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      16.3645,
-      0.0,
-      3.1
-     ],
-     "rotationY": 3.1416,
-     "swing": -1.5359,
-     "modelPosition": [
-      0.7398,
-      1.2179,
-      0.0022
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      1.0753,
-      1.1113,
-      1.0753
-     ],
-     "size": [
-      1.0,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_16",
-    "type": "door",
-    "wallId": "wall_18",
+    "wallId": "wall_3",
     "position": [
      11.9458,
      1.0668,
@@ -3935,11 +3372,11 @@
     "leaf": {
      "url": "/furniture/door_by_wesley_thompson.glb",
      "hinge": [
-      12.2977,
+      11.5939,
       0.0,
       7.2
      ],
-     "rotationY": -3.1416,
+     "rotationY": 0.0,
      "swing": -1.5359,
      "modelPosition": [
       0.5207,
@@ -3957,12 +3394,13 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    },
    {
-    "id": "door_17",
+    "id": "door_4",
     "type": "door",
-    "wallId": "wall_18",
+    "wallId": "wall_3",
     "position": [
      10.9489,
      1.0668,
@@ -3980,46 +3418,6 @@
       7.2
      ],
      "rotationY": -3.1416,
-     "swing": -1.5359,
-     "modelPosition": [
-      0.511,
-      1.2179,
-      0.0015
-     ],
-     "modelRotationY": 1.5708,
-     "scaling": [
-      0.7427,
-      1.1113,
-      0.7427
-     ],
-     "size": [
-      0.6907,
-      2.1336,
-      0.045
-     ]
-    }
-   },
-   {
-    "id": "door_18",
-    "type": "door",
-    "wallId": "wall_18",
-    "position": [
-     5.1941,
-     1.0668,
-     7.2
-    ],
-    "width": 0.6907,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": -3.141593,
-    "leaf": {
-     "url": "/furniture/door_by_wesley_thompson.glb",
-     "hinge": [
-      4.8487,
-      0.0,
-      7.2
-     ],
-     "rotationY": 0.0,
      "swing": 1.5359,
      "modelPosition": [
       0.511,
@@ -4037,52 +3435,542 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    },
    {
-    "id": "door_19",
+    "id": "door_5",
     "type": "door",
-    "wallId": "wall_19",
+    "wallId": "wall_3",
     "position": [
-     0.6,
+     5.1941,
      1.0668,
-     4.4708
+     7.2
     ],
-    "width": 0.7933,
+    "width": 0.6907,
     "height": 2.1336,
     "sillHeight": 0.0,
-    "rotationY": 1.570796,
+    "rotationY": -3.141593,
     "leaf": {
      "url": "/furniture/door_by_wesley_thompson.glb",
      "hinge": [
-      0.6,
+      5.5394,
       0.0,
-      4.8675
+      7.2
+     ],
+     "rotationY": -3.1416,
+     "swing": 1.5359,
+     "modelPosition": [
+      0.511,
+      1.2179,
+      0.0015
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.7427,
+      1.1113,
+      0.7427
+     ],
+     "size": [
+      0.6907,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_6",
+    "type": "door",
+    "wallId": "wall_4",
+    "position": [
+     6.1791,
+     1.0668,
+     3.6
+    ],
+    "width": 0.7043,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": 0.0,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      6.5313,
+      0.0,
+      3.6
+     ],
+     "rotationY": 3.1416,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.521,
+      1.2179,
+      0.0015
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.7573,
+      1.1113,
+      0.7573
+     ],
+     "size": [
+      0.7043,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_7",
+    "type": "door",
+    "wallId": "wall_4",
+    "position": [
+     7.1714,
+     1.0668,
+     3.6
+    ],
+    "width": 0.6907,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": 0.0,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      7.5167,
+      0.0,
+      3.6
+     ],
+     "rotationY": 3.1416,
+     "swing": 1.5359,
+     "modelPosition": [
+      0.511,
+      1.2179,
+      0.0015
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.7427,
+      1.1113,
+      0.7427
+     ],
+     "size": [
+      0.6907,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_8",
+    "type": "door",
+    "wallId": "wall_4",
+    "position": [
+     11.8645,
+     1.0668,
+     3.6
+    ],
+    "width": 0.9,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": 0.0,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "door_9",
+    "type": "door",
+    "wallId": "wall_7",
+    "position": [
+     2.94,
+     1.0668,
+     5.5179
+    ],
+    "width": 1.8312,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": -1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      2.94,
+      0.0,
+      4.6023
+     ],
+     "rotationY": -1.5708,
+     "swing": 1.5359,
+     "modelPosition": [
+      0.6773,
+      1.2179,
+      0.002
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.9845,
+      1.1113,
+      0.9845
+     ],
+     "size": [
+      0.9156,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      2.94,
+      0.0,
+      6.4335
      ],
      "rotationY": 1.5708,
      "swing": -1.5359,
      "modelPosition": [
-      0.5869,
+      0.6773,
       1.2179,
-      0.0017
+      0.002
      ],
      "modelRotationY": 1.5708,
      "scaling": [
-      0.853,
+      0.9845,
       1.1113,
-      0.853
+      0.9845
      ],
      "size": [
-      0.7933,
+      0.9156,
       2.1336,
       0.045
      ]
     }
    },
    {
-    "id": "door_20",
+    "id": "window_1",
+    "type": "window",
+    "wallId": "wall_9",
+    "position": [
+     17.4348,
+     1.3716,
+     0.1
+    ],
+    "width": 0.5935,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "window_2",
+    "type": "window",
+    "wallId": "wall_9",
+    "position": [
+     15.0922,
+     1.3716,
+     0.1
+    ],
+    "width": 0.5935,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "window_3",
+    "type": "window",
+    "wallId": "wall_9",
+    "position": [
+     5.7797,
+     1.3716,
+     0.1
+    ],
+    "width": 0.5935,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "window_4",
+    "type": "window",
+    "wallId": "wall_9",
+    "position": [
+     3.7504,
+     1.3716,
+     0.1
+    ],
+    "width": 0.5935,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "window_5",
+    "type": "window",
+    "wallId": "wall_9",
+    "position": [
+     1.6663,
+     1.3716,
+     0.1
+    ],
+    "width": 1.1932,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "window_6",
+    "type": "window",
+    "wallId": "wall_10",
+    "position": [
+     14.6031,
+     1.3716,
+     10.6
+    ],
+    "width": 1.1932,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "window_7",
+    "type": "window",
+    "wallId": "wall_10",
+    "position": [
+     8.1403,
+     1.3716,
+     10.6
+    ],
+    "width": 0.5935,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "window_8",
+    "type": "window",
+    "wallId": "wall_10",
+    "position": [
+     4.97,
+     1.3716,
+     10.6
+    ],
+    "width": 0.5935,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -3.141593,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "door_10",
     "type": "door",
-    "wallId": "wall_20",
+    "wallId": "wall_11",
+    "position": [
+     15.8645,
+     1.0668,
+     3.1
+    ],
+    "width": 1.0,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": 0.0,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "door_11",
+    "type": "door",
+    "wallId": "wall_12",
+    "position": [
+     16.6645,
+     1.0668,
+     2.5962
+    ],
+    "width": 0.7038,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": -1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      16.6645,
+      0.0,
+      2.9481
+     ],
+     "rotationY": 1.5708,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.5207,
+      1.2179,
+      0.0015
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.7568,
+      1.1113,
+      0.7568
+     ],
+     "size": [
+      0.7038,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_12",
+    "type": "door",
+    "wallId": "wall_12",
+    "position": [
+     16.6645,
+     1.0668,
+     3.6564
+    ],
+    "width": 0.788,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": -1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      16.6645,
+      0.0,
+      3.2624
+     ],
+     "rotationY": -1.5708,
+     "swing": 1.5359,
+     "modelPosition": [
+      0.583,
+      1.2179,
+      0.0017
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.8473,
+      1.1113,
+      0.8473
+     ],
+     "size": [
+      0.788,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "window_9",
+    "type": "window",
+    "wallId": "wall_12",
+    "position": [
+     16.6645,
+     1.3716,
+     6.8
+    ],
+    "width": 0.5935,
+    "height": 1.2192,
+    "sillHeight": 0.762,
+    "rotationY": -1.570796,
+    "leaf": null,
+    "secondLeaf": null
+   },
+   {
+    "id": "door_13",
+    "type": "door",
+    "wallId": "wall_12",
+    "position": [
+     16.6645,
+     1.0668,
+     7.7056
+    ],
+    "width": 0.7006,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": -1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      16.6645,
+      0.0,
+      7.3553
+     ],
+     "rotationY": -1.5708,
+     "swing": 1.5359,
+     "modelPosition": [
+      0.5183,
+      1.2179,
+      0.0015
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.7533,
+      1.1113,
+      0.7533
+     ],
+     "size": [
+      0.7006,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_14",
+    "type": "door",
+    "wallId": "wall_13",
+    "position": [
+     7.6645,
+     1.0668,
+     6.647
+    ],
+    "width": 0.794,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": -1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      7.6645,
+      0.0,
+      7.044
+     ],
+     "rotationY": 1.5708,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.5874,
+      1.2179,
+      0.0017
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.8538,
+      1.1113,
+      0.8538
+     ],
+     "size": [
+      0.794,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_15",
+    "type": "door",
+    "wallId": "wall_14",
     "position": [
      14.1683,
      1.0668,
@@ -4117,12 +4005,13 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    },
    {
-    "id": "door_21",
+    "id": "door_16",
     "type": "door",
-    "wallId": "wall_21",
+    "wallId": "wall_15",
     "position": [
      16.1848,
      1.0668,
@@ -4157,12 +4046,54 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_17",
+    "type": "door",
+    "wallId": "wall_17",
+    "position": [
+     13.6645,
+     1.0668,
+     6.647
+    ],
+    "width": 0.794,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": -1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      13.6645,
+      0.0,
+      7.044
+     ],
+     "rotationY": 1.5708,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.5874,
+      1.2179,
+      0.0017
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.8538,
+      1.1113,
+      0.8538
+     ],
+     "size": [
+      0.794,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
    },
    {
     "id": "window_10",
     "type": "window",
-    "wallId": "wall_22",
+    "wallId": "wall_18",
     "position": [
      18.9645,
      1.3716,
@@ -4172,12 +4103,13 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": 1.570796,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
     "id": "window_11",
     "type": "window",
-    "wallId": "wall_23",
+    "wallId": "wall_19",
     "position": [
      17.9645,
      1.3716,
@@ -4187,18 +4119,167 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": -1.570796,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    },
    {
-    "id": "door_22",
+    "id": "door_18",
+    "type": "door",
+    "wallId": "wall_23",
+    "position": [
+     13.0645,
+     1.0668,
+     4.9451
+    ],
+    "width": 1.2887,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": -1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      13.0645,
+      0.0,
+      4.3008
+     ],
+     "rotationY": -1.5708,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.4767,
+      1.2179,
+      0.0014
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.6928,
+      1.1113,
+      0.6928
+     ],
+     "size": [
+      0.6443,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      13.0645,
+      0.0,
+      5.5895
+     ],
+     "rotationY": 1.5708,
+     "swing": 1.5359,
+     "modelPosition": [
+      0.4767,
+      1.2179,
+      0.0014
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.6928,
+      1.1113,
+      0.6928
+     ],
+     "size": [
+      0.6443,
+      2.1336,
+      0.045
+     ]
+    }
+   },
+   {
+    "id": "door_19",
+    "type": "door",
+    "wallId": "wall_24",
+    "position": [
+     0.6,
+     1.0668,
+     4.4708
+    ],
+    "width": 0.7933,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": 1.570796,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      0.6,
+      0.0,
+      4.8675
+     ],
+     "rotationY": 1.5708,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.5869,
+      1.2179,
+      0.0017
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.853,
+      1.1113,
+      0.853
+     ],
+     "size": [
+      0.7933,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_20",
+    "type": "door",
+    "wallId": "wall_26",
+    "position": [
+     13.3636,
+     1.0668,
+     2.55
+    ],
+    "width": 0.7043,
+    "height": 2.1336,
+    "sillHeight": 0.0,
+    "rotationY": 0.0,
+    "leaf": {
+     "url": "/furniture/door_by_wesley_thompson.glb",
+     "hinge": [
+      13.7157,
+      0.0,
+      2.55
+     ],
+     "rotationY": 3.1416,
+     "swing": -1.5359,
+     "modelPosition": [
+      0.521,
+      1.2179,
+      0.0015
+     ],
+     "modelRotationY": 1.5708,
+     "scaling": [
+      0.7573,
+      1.1113,
+      0.7573
+     ],
+     "size": [
+      0.7043,
+      2.1336,
+      0.045
+     ]
+    },
+    "secondLeaf": null
+   },
+   {
+    "id": "door_21",
     "type": "door",
     "wallId": "wall_27",
     "position": [
-     14.6129,
+     14.6127,
      1.0668,
-     2.698
+     2.4008
     ],
-    "width": 0.5944,
+    "width": 1.1888,
     "height": 2.1336,
     "sillHeight": 0.0,
     "rotationY": 1.571725,
@@ -4227,22 +4308,8 @@
       2.1336,
       0.045
      ]
-    }
-   },
-   {
-    "id": "door_23",
-    "type": "door",
-    "wallId": "wall_27",
-    "position": [
-     14.6124,
-     1.0668,
-     2.1036
-    ],
-    "width": 0.5944,
-    "height": 2.1336,
-    "sillHeight": 0.0,
-    "rotationY": 1.571725,
-    "leaf": {
+    },
+    "secondLeaf": {
      "url": "/furniture/door_by_wesley_thompson.glb",
      "hinge": [
       14.6121,
@@ -4988,8 +5055,8 @@
   "name": "call-center-offices",
   "warnings": [
    "Wall layers hold little geometry (32 vs 319 drawing units on layer '0'); layer '0' linework was also treated as walls.",
-   "The drawing declares inches, which would make the building 0.484 m across; using 'm' (19.1 m) instead. Pass 'units' to override.",
-   "11 wall lines had no parallel partner within 0.05-0.5 m and were ignored.",
+   "The drawing says that its unit is inches, which would make it 0.484 m across. It was read in meters (19.1 m across), because its doors are 0.70 m wide then.",
+   "Lines that are no walls, because there is no second one beside them: 9.",
    "Extended 2 wall(s) through windows/doors that filled a gap up to another wall."
   ],
   "stats": {
@@ -5006,7 +5073,7 @@
    ],
    "wallCount": 27,
    "windowCount": 11,
-   "doorCount": 23,
+   "doorCount": 21,
    "roomCount": 13,
    "furnitureCount": 20,
    "unresolvedFurnitureBlocks": [
@@ -5026,13 +5093,13 @@
    }
   },
   "checks": [
-   "F1 interior_window: Window window_9 (0.59 m) on wall_10 is between two indoor spaces: offices and an unnamed 67.7 m² space. -> keep",
+   "F1 interior_window: Window window_9 (0.59 m) on wall_12 is between two indoor spaces: offices and an unnamed 67.7 m² space. -> keep",
    "F2 furniture_conflict: chair furniture_10 (block '18140101', drawn 0.76 x 0.77 m at (4.6831, 9.4153)) cuts into furniture_11. -> accept",
    "F3 furniture_conflict: chair furniture_13 (block '18140101', drawn 0.76 x 0.77 m at (9.1384, 9.4153)) cuts into furniture_14. -> accept",
-   "Removed chair furniture_8: no room for it clear of walkway door_12-door_20.",
-   "Removed chair furniture_7: no room for it clear of walkway door_12-door_20, doorway door_20.",
-   "Moved chair furniture_10 0.30 m to clear furniture_11.",
-   "Moved chair furniture_13 0.30 m to clear furniture_14."
+   "Removed chair furniture_8: no room for it clear of walkway door_15-door_17.",
+   "Removed chair furniture_7: no room for it clear of walkway door_15-door_17, doorway door_15.",
+   "Moved chair furniture_10 0.30 m to clear chair furniture_11.",
+   "Moved chair furniture_13 0.30 m to clear chair furniture_14."
   ]
  }
 }

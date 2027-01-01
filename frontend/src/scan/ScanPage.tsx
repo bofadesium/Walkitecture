@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import * as endpoints from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import SiteHeader from "../brand/SiteHeader";
+import { usePageTitle } from "../pageTitle";
 import { drawPlan, planFile } from "./drawPlan";
 import { type Cloud, type FloorPlan, floorPlan } from "./floorPlan";
 import "../plans/plans.css";
@@ -35,6 +36,7 @@ const STEPS = [
 
 /** `/scan`: a scanned home made into a floor plan and a 3D model, and from there into a building to walk. */
 export default function ScanPage() {
+  usePageTitle("Scan your home");
   const { user } = useAuth();
   const navigate = useNavigate();
   const [file, setFile] = useState<File | null>(null);

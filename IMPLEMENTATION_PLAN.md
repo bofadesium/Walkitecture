@@ -27,9 +27,9 @@ because tracks only touch their own directories and talk to each other through *
 | Large drawings: grid-indexed parser (44k-entity flat in 5 s, was ~200 s), CPU work in worker processes with a time limit | ✅ done (the site no longer freezes on a big upload) |
 | Automatic checks before 3D (§4.4): AI classification + review on every upload, guardrails (furniture vs walls/furniture, interior windows, rooms without entrance, stray furniture), enforcement after every edit; background processing with stages + Retry; AI panel hidden | ✅ done |
 | Map end (D13): ground, backdrop walls, sky, respawn guard | ✅ done |
-| Furniture library: 23 models / 16 categories (kitchen, bathroom, storage, office chair, armchair…), per-model front; interactive single doors (E) | ✅ done |
+| Furniture library: 23 models / 16 categories (kitchen, bathroom, storage, office chair, armchair…), per-model front; interactive doors, single and double (E) | ✅ done |
 | CI (F3): lint, tests with PostgreSQL, type check, contract, and the Docker image converting the examples, on every pull request | ✅ done (`.github/workflows/ci.yml`) |
-| Remaining polish (Phase 4): per-layer classification review screen (E4), double doors, closing open gaps in facades | ⬜ optional |
+| Remaining polish (Phase 4): per-layer classification review screen (E4), closing open gaps in facades | ⬜ optional |
 
 ## Tracks and ownership
 

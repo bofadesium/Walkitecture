@@ -9,7 +9,15 @@ from app.schemas.building import Building, Footprint, FurnitureItem, Point2, Wal
 from app.services.babylon_scene import SIZE_RANGE, rendered_footprint
 from app.services.furniture_catalog import model_by_file
 from app.services.geometry import SegmentGrid
-from app.services.guardrails.boxes import TOUCH, Box, door_clearances, furniture_box, penetration, wall_boxes
+from app.services.guardrails.boxes import (
+    TOUCH,
+    Box,
+    door_clearances,
+    furniture_box,
+    is_clear,
+    penetration,
+    wall_boxes,
+)
 
 CHAIR_TUCK = 0.2  # m a chair may sit under a table or desk
 MAX_SHIFT = 0.35  # m: furniture moves at most this far from where the drawing put it
@@ -145,8 +153,10 @@ def _place(item: FurnitureItem, walls: _WallIndex, placed: _FurnitureIndex) -> t
         if k < lowest:
             continue
         box = base.moved(dx, dy, k)
-        if all(penetration(box, other)[0] <= allowed for other, allowed in obstacles):
+        in_the_way = next((n for n, obstacle in enumerate(obstacles) if not is_clear(box, *obstacle)), None)
+        if in_the_way is None:
             return (dx, dy, k)
+        obstacles.insert(0, obstacles.pop(in_the_way))  # it is probably in the way of the next spot, too
     return None
 
 
@@ -184,10 +194,10 @@ def _adjusted(item: FurnitureItem, dx: float, dy: float, k: float) -> FurnitureI
     return item.model_copy(update=update)
 
 
-def _fix_summary(item: FurnitureItem, dx: float, dy: float, k: float, conflicts: list[str]) -> tuple[str, str]:
-    """The fix's action ("moved" or "resized") and a sentence for the user naming up to three conflicts."""
+def _fix_summary(item: FurnitureItem, dx: float, dy: float, k: float, conflicts: str) -> tuple[str, str]:
+    """The fix's action ("moved" or "resized") and a sentence for the user that names what was in the way."""
     what = f"{item.category} {item.id}"
-    clear = f"to clear {', '.join(conflicts[:3])}"
+    clear = f"to clear {conflicts}"
     shift = math.hypot(dx, dy)
     if k < 1:
         moved = f" and moved it {shift:.2f} m" if shift > 0.005 else ""
@@ -206,6 +216,7 @@ def settle(
     placed = _FurnitureIndex()
     kept: dict[str, FurnitureItem] = {}
     fixes: list[FurnitureFix] = []
+    named = {item.id: f"{item.category} {item.id}" for item in building.furniture}
     for item in sorted(building.furniture, key=_priority, reverse=True):
         if item.id in remove:
             fixes.append(
@@ -220,16 +231,17 @@ def settle(
             placed.add(item, box)
             continue
         conflicts = list(dict.fromkeys(hit_id for hit_id, _ in sorted(hits, key=lambda h: -h[1])))
+        in_the_way = ", ".join(named.get(one, one) for one in conflicts[:3])
         found = _place(item, walls, placed)
         if found is None:
-            summary = f"Removed {item.category} {item.id}: no room for it clear of {', '.join(conflicts[:3])}."
+            summary = f"Removed {item.category} {item.id}: no room for it clear of {in_the_way}."
             fixes.append(FurnitureFix(item.id, item.category, "removed", 0.0, 1.0, conflicts, summary))
             continue
         dx, dy, k = found
         adjusted = _adjusted(item, dx, dy, k)
         kept[item.id] = adjusted
         placed.add(adjusted, furniture_box(adjusted))
-        action, summary = _fix_summary(item, dx, dy, k, conflicts)
+        action, summary = _fix_summary(item, dx, dy, k, in_the_way)
         fixes.append(FurnitureFix(item.id, item.category, action, round(math.hypot(dx, dy), 4), k, conflicts, summary))
     furniture = [kept[f.id] for f in building.furniture if f.id in kept]
     return building.model_copy(update={"furniture": furniture}), fixes

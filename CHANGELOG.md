@@ -13,12 +13,218 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   **Walk it in 3D** to become a building to walk.
 - **A video on the front page**, from YouTube's privacy-enhanced player, under the cabin: [the Walkitecture video](https://youtu.be/jf48NZezYP8).
   Another one goes in as `VIDEO_ID` in `landing/youtube.ts`.
+- The page is called "Scan your home" on the browser's tab.
 - The scan is read in the browser and is not uploaded. Only the plan goes to the server, and only with **Walk it in 3D**.
 - How it works: `scan/floorPlan.ts`, `scan/clouds.ts`, `scan/drawPlan.ts`, `scan/SplatView.tsx` and `scan/ScanPage.tsx` (all new);
   Babylon.js's own Gaussian splat loader.
-- Tested: 138 unit tests, 8 of them new: a made-up two-room house, turned 23°, upside down and in another unit, comes out 10 × 7 m
+- Tested: 162 unit tests, 9 of them new: a made-up two-room house, turned 23°, upside down and in another unit, comes out 10 × 7 m
   with all its walls, an open door and 70 m² of floor. A PLY splat of the same house loads with Babylon.js and gives the same plan.
   ESLint, type check and build. Not yet tried in a browser.
+
+## 2026-12-31 — American CAD drawings and old houses: the right size, open doors without a swing, and thick walls
+
+- **A drawing has its real size, whatever unit it names.** Many name none or a wrong one: a new drawing in AutoCAD is in inches,
+  whatever is drawn in it then. A house drawn in inches came out 2.5 times too small, one in centimeters in such a new drawing 2.5
+  times too large, and one in feet 3.3 times too large. Now the doors tell, because they are all about as wide. A warning says which
+  unit was taken, and why.
+- **What is on layers that are off or frozen is left out,** such as walls that were torn down, or another way to furnish the rooms. If
+  one would see no walls, doors or windows at all without it, it is read all the same, and a warning says so.
+- **Doors that are drawn as an open leaf, without its swing, are doors.** That goes for half-open and wide-open ones, double doors and
+  doors in a corner. They were in the wrong wall, half as wide, or short walls in the doorway.
+- **Walls thicker than 50 cm are there, up to 1 m,** as in old houses. They were missing, with all their doors and windows. A door at
+  the back of a niche leads outside now. It had a solid wall right behind it.
+- **Steps, tiles and handrails are no walls** where they are drawn on the same layer. Two dashed lines beside each other aren't, either.
+  They show what is above, such as a roof between two houses.
+- **Rooms that only have a number are called by it,** as in offices and universities: "Room 101" is the room 101 now, and not the
+  first one in the file. "UP", "OPEN TO BELOW" and the title of the plan are no rooms any more.
+- **Doors that one can turn around in AutoCAD open to one side.** All their variants are in the file, and all of them counted. Such
+  "dynamic" blocks also keep their names. A desk was called "*U23" once somebody had stretched it, and so it was nothing.
+- **Seen from above, rooms that are open to each other all have their names.** When the drawing says where they end, the last one
+  took the space of all, and the others had none.
+- **A hallway behind an entrance without a door has a floor, a ceiling and a roof.** It was paved like the yard, under the open sky.
+- With an AI key, the AI is told which layers are off, and these names. For the API, `maxWallThickness` is empty now if nobody asks for
+  another one.
+- How it works: `drawing_units.py`, `visible.py`, `half_open.py`, `drawn_shapes.py`, `wall_lines.py` and `double_lines.py` (new; the last
+  one has what was in `dxf_parser.py` about walls with two faces), `numbers` and `NOT_A_NAME` in `room_labels.py`, `_with_hidden` and
+  `_with_dashes` in `dxf_parser.py`. On the website, `takeIn` in `viewer/footprint.ts` and `viewer/nameSpots.ts`. ARCHITECTURE.md §4.4
+  says more.
+- Tested: 1,867 server tests, 292 of them new; of the 239 that can run without the change, 165 fail there. ruff, 153 unit tests, 2 of them
+  new, ESLint, type check and build. Two floors of a real American building, from an open-source package, were compared with their
+  drawings line by line. They came out 2.8 m wide, with walls that made no sense. Now they are 70 m wide, with 77 and 146 doors.
+  Of made-up flats, 40 of 40 with half-open doors come out as drawn, 24 of 24 each with double and with wide-open ones, and 23 or 24 of
+  24 with outer walls of 55 to 90 cm. Before, it was 0 each. 60 usual ones in 24 ways of drawing and the four real drawings in
+  `examples/` come out as well as before. In a browser: every test without a backend, the headset test in a 740 × 300 window, and the
+  smoke test with a backend, a database and an uploaded picture. The real building was uploaded, too, and looked at. No real drawing
+  of an old house, or from Revit or AutoCAD Architecture, was at hand.
+
+## 2026-12-31 — Architects' plans as pictures: hatched walls, dashed doors, and a size that is closer to the truth
+
+- **Walls are told apart by their hatch.** Architects fill walls with slanted lines. Beside them, the boards or tiles of a floor and the
+  lines of furniture became walls, too. Now a wall is what has these slanted lines in it, also in a small picture.
+- **Doors whose swing is drawn with a dashed line are found,** also where one fills a hallway from wall to wall, or has a threshold.
+  They are known by their dashes, which are all as long as each other. In pictures of the sample office in seven ways, 92 of 147 doors
+  are there, before 71.
+- **A plan comes out closer to its real size.** That is taken from the width of the doors, and the frame of a door counted as a part
+  of it. In an architect's plan, all rooms were 14% too small, now 7%. And ten tiny marks that look like doors no longer make a photo of
+  a plan four times too large.
+- **In the sample office, the door of "Call center 1" is in its own wall.** It was in the one beside it, where nobody drew a door. In the
+  sample apartments, a slit of 15 cm beside a door is closed.
+- **Pieces of wall are no furniture.** The new detector takes dark ends of walls beside windows for shelves and fridges, which then stood
+  in the middle of a room or in front of the house. What it sees in a wall is left out now. And it sees every plan at 80 pixels per
+  meter, where it is wrong least often: in the example picture, 17 of 39 pieces are found and 2 are wrong.
+- **Pictures are read about a fifth faster,** with the same results.
+- **Every line about what changed after an upload is a sentence.** All but the last one said "Moved bed 0.10 m to clear walkway a door-a
+  door." Now it is "to clear the way between two doors."
+- How it works: `raster_hatch.py` (new) finds hatched walls. `raster_swings.py` and `raster_lines.py` (new) have what was in
+  `raster_gaps.py` about swings and lines; `evenly` and `exact_leaf` in the first one are about dashes and leaves. For CAD drawings,
+  `_door_line` and `_up_to` in `dxf_parser.py`. For furniture, `_in_walls` in `furniture_detector.py`. For the sentences,
+  `edit/plainWords.ts`. ARCHITECTURE.md §4.6 says more.
+- Tested: 1,575 server tests, 40 of them new here, 33 of which fail without the change; ruff, 151 unit tests, ESLint, type check and build.
+  Of 120 made-up plans with hatched walls in five sizes, 114 come out as drawn, before 111, of 240 with tiles 228, before 215, and of 8
+  with a herringbone floor beside hatched walls 7, before 2. None of 984 others in 41 ways of drawing is worse. In the four real CAD
+  drawings as pictures, 182 of 266 doors and 140 of 210 windows are found, before 162 and 134. 200 damaged plans and 170 other pictures
+  don't crash it. In a browser: every test without a backend, the headset test in a 740 × 300 window, and the smoke test with a backend,
+  a database and an uploaded picture. The layout test waits until the walker stands still before the double door. On a busy computer, it
+  failed now and then.
+- Merged main (the furniture detector v3, the new README and the generated houses) into this work. All tests ran on both together. The
+  made-up plans were compared before that. What came in from main changes nothing about walls, doors and windows.
+
+## 2026-12-31 — Phones on their side, German keyboards, and an upload that calls nobody back
+
+- **A phone on its side shows the plan.** In creative mode the template lay over all of it, and with "Edit this plan" open, hardly
+  anything of one's own plan was left. Both stand beside the plan now. In story mode, "How long is the living room?" had its button
+  below the screen, so that a job couldn't be finished without turning the phone.
+- **The end of a long list of rooms can be read on a phone.** "Edit this plan" lay over it. And in creative and story mode, a finger
+  that begins on a line of text walks, moves the plan or takes the symbol behind it.
+- **Whoever leaves the page while an upload is on its way stays where they are.** They were pulled over to the new plan. The same
+  after a login.
+- **A file can be dropped anywhere on "Your plans".** Beside the box, the browser opened it instead of the site.
+- **Going back from a plan finds the same place in the list of plans,** not its top.
+- **Undo shows the plan as it is** when another tab has changed it, too. The 3D view went on showing walls that weren't there any more.
+- **On a German keyboard, Ctrl + Z undoes in creative mode.** It did everything again, because keys counted by their place on an
+  American one. On a French one, "A" walked to the left and got the template as well.
+- **Every page has its name on the browser's tab.** All of them were called "Walkitecture".
+- How it works: `ON_ITS_SIDE` in `viewer/useMediaQuery.ts` and the style sheets; `pageTitle.ts` (new), `keyOf` in `viewer/typing.ts`,
+  `PlanListPage.tsx`, and `applyResult` in `PlanPage.tsx`.
+- Tested: 151 unit tests, 3 of them new, ESLint, type check and build. In a browser: every test without a backend, with new cases for
+  all of this that fail without the change, the headset test in a 740 × 300 window, and the smoke test with a backend, a database
+  and an uploaded picture. Not tried on a real phone, or with a real German or French keyboard.
+
+## 2026-12-31 — Large drawings in time, herringbone floors, and what the furniture made room for
+
+- **A large picture with many slanted lines is read in time.** Any two of them could be the sides of a bay window, and every
+  place between them had a close look. The drawing of a warehouse took more than the five minutes that an upload has. Now it takes
+  one.
+- **A herringbone floor is a floor.** Two boards that meet looked like the corner of two walls, and the lines between them like the
+  sides of a bay. A screenshot from a floor plan editor had no room at all. All three are there now, with their doors and windows.
+- **The page says what the furniture made room for.** "Moved chair 0.30 m to clear." is "Moved chair 0.30 m to clear a table." now,
+  and what moved by less than a centimeter no longer moved "0.00 m".
+- How it works: `_front`, `_have_faces` and `_stands_free` in `raster_bays.py`, `_crumbs` in `raster_outlines.py`; `in_the_way` in
+  `guardrails/furniture.py`, `inTheWay` in `edit/plainWords.ts` and `inUnits` in `viewer/units.ts`.
+- Tested: 1,533 server tests, 6 of them new, 4 of which fail without the change; ruff, 148 unit tests, ESLint, type check and build.
+  Of 984 made-up plans in 41 ways of drawing, 937 come out as drawn, before 936, and the eight real pictures as before. Of 24 with
+  a herringbone floor, 21 do, before 16. Beside hatched walls, such a floor still becomes walls and doors in most of them.
+
+## 2026-12-31 — The floor plans of estate agents, with bay windows and half-open doors
+
+- **Bay windows are there.** Their slanted sides are often drawn as lines only. In a picture, they left a hole in the outer wall, and the
+  living room behind it was no room.
+- **Doors that are drawn half open are doors,** and so are those that fill a hallway from wall to wall. Both were doorways or nothing.
+- **An entrance with a small window beside it has both.**
+- **Thin gray lines count up to their ends.** In small pictures, the lines of windows and doors fade away in places, and many of these
+  were left out.
+- **A wall goes on below a watermark.** It ended there, or had a window.
+- **The joints of a tile floor are no doors.** One in line with a wall that ends in the room looked like a sliding door.
+- **Hatched walls are found beside a tile floor, too,** as architects draw them. Tiles, words and the lines of furniture became walls.
+- **Small marks that look like doors no longer make a building several times too large.** In tiles and words, there can be more of
+  them than doors. With only one door in the plan, its size is closer to the truth, too.
+- **A black bar with writing** along the edge of the picture is no outer wall.
+- How it works: `raster_posts.py` and `raster_bays.py` (new), `_ajar` and `_in_pattern` in `raster_gaps.py`, `_with_lines`, `_hatched`
+  and `_about` in `raster_plan.py`, `_bars` in `raster_page.py`. ARCHITECTURE.md §4.6 says more.
+- Tested: 1,527 server tests, 49 of them new, 35 of which fail without the change; ruff, 147 unit tests, ESLint, type check and build.
+  Eight real pictures of plans from open-source packages were compared with what is drawn in them: all 53 doors, all 56 windows and
+  59 of 79 rooms are found, before 34, 33 and 35. Most of the missing rooms are closets. The pictures aren't in this repository. Of
+  984 made-up plans in 41 ways of drawing, 936 come out as drawn, before 924, and of 240 with tiles 215, before 165. In the four real
+  CAD drawings as pictures, 162 of 266 doors and 134 of 210 windows are found, before 141 and 103. 200 damaged plans and 170 other
+  pictures don't crash it. In a browser: the smoke test with an uploaded picture, and the layout, finishes and outdoors tests. Doors
+  drawn with dashed lines and windows in hatched walls are still missed now and then, and tiles of 10 cm beside hatched walls
+  become walls.
+
+## 2026-12-31 — Photos, blueprints and scans of floor plans
+
+- **A photo of a plan is read wherever the paper lies:** on a dark, black or patterned table, taken from the side, with a cup beside
+  it or a hand's shadow on it, and when the paper is a bit bent. The table became a wall before, or no walls were found at all.
+- **Blueprints, scans with black edges and plans that are cut out right at their outer walls** are read, too. So are plans of only one
+  or two rooms.
+- **Thin lines count also where they are no more than gray,** as in a small picture. The sample office lost all its windows in one.
+- **In a plan that is nothing but walls with gaps, every window was an open doorway to the street.** Now one gap is the way in, and
+  the others in outer walls are windows.
+- **How much furniture is recognized no longer depends on how large the picture is.** The detector sees every plan straight, clean and
+  at the size that it learned from. In small pictures it found hardly anything.
+- How it works: `raster_page.py` (new) finds the page in a picture. `detect_in_plan` in `furniture_detector.py` comes after the walls
+  now, when the scale is known. `_empty_windows` in `raster_rooms.py` is about the gaps. ARCHITECTURE.md §4.6 says more.
+- Tested: 1,478 server tests, 49 of them new, 35 of which fail without the change; ruff. Of 24 made-up flats with solid walls, 24 come
+  out as drawn from a blueprint, 21 on a dark table, 23 from the side, 23 with black edges and 24 cut out at the walls. Before, it
+  was 0, 0, 0, 3 and 0 of 8. Of 60 pieces of furniture in pictures of the four real drawings, the detector finds 25 in small ones,
+  before 2, and 20 to 28 in larger ones, before 24 to 31. 80 damaged plans and 170 other pictures don't crash it. A photo takes 1.1
+  seconds, before 3.7. In a browser: the smoke test with an uploaded picture, and the outdoors test. All these photos, blueprints
+  and scans are made up; no real one was at hand. Hatched walls on a photo, outlined ones on a dark table, strongly bent paper, and
+  one or two rooms on a dark page still fail now and then.
+
+## 2026-12-31 — Doors open the way they are drawn, and double doors have two leaves
+
+- **The doors of an uploaded plan have their hinges where the drawing has them, and open to the side that it shows.** That goes for
+  CAD drawings, pictures and PDFs. A rule of our own picked both before, and only one door in four opened as drawn. A door still
+  opens another way if nobody could get past its open leaf, as in a narrow hallway. A plan that is there already gets its doors
+  right when it is uploaded again.
+- **Double doors have both leaves,** which open and close together, also by themselves for whoever walks through. They were only a
+  hole in the wall, or two separate doors if they are drawn as two. The sample office has three double doors.
+- **Pictures with double doors come out at the right size.** With hardly any other doors in it, a plan became too large or too small,
+  and a smaller door beside double ones was left out.
+- **A doorway that is drawn without a door has none in 3D.** In the sample office, one can walk right into the kitchen now.
+- **In demo mode, the walk no longer jerks around a tight corner.**
+- How it works: `drawn_doors.py` (new) notes the `swing` of a door and how many `leaves` it has in the plan's data, and `doors.py`
+  goes by it. `_other_halves` in `dxf_parser.py` joins a double door that is drawn as two. Its other leaf is the `secondLeaf` of the
+  scene. For the walk: `smooth` in `play/paths.ts`.
+- Tested: 1,423 server tests, 129 of them new; of the 105 that can run without the change, 93 fail there. 139 unit tests, ESLint, type
+  check and build. In 60 made-up flats, 357 of 384 doors open as drawn, before 99, and as many in sixteen ways of drawing. When half of
+  them are double doors, 190 of 202 do. The others would stand in the way. In the four real drawings and the example picture, 37 of
+  39 do; the other two are front doors that open into a hallway. In a browser: every test without a backend, the headset test in a
+  740 × 300 window, and the smoke test with a backend, a database and an uploaded picture. The layout test walks through a double
+  door now.
+- Merged main (doors that open for whoever walks through) into this work. On both together, 147 unit tests, ESLint, type check, build
+  and every browser test without a backend pass. The layout test also checks that each shut leaf of a double door stops the walker.
+
+## 2026-12-31 — A walk starts where there is something to see, and a finger on a door's button can walk
+
+- **A walk through your own plan starts where one sees most of a room,** its furniture and its windows. It started in the middle of
+  a room, where half of it is behind one's back, and often there was only a bare wall to see. This goes for plans that are there
+  already, for creative mode and in a headset, too. The sample office and story mode keep the views that were chosen for them.
+- **On a phone, a finger that starts on "Open the door" can walk.** Whenever a door is near, that button is in the middle of the
+  screen, and a drag that began on it did nothing. A tap still opens the door.
+- How it works: `viewer/firstView.ts` (new), `letWalk` in `viewer/ViewerPage.tsx`.
+- Tested: 138 unit tests, 16 of them new, ESLint, type check and build. In 60 made-up flats, one sees 4.4 m far at the start (the
+  median), before 2.5 m, and can walk out of every spot. In a browser: every test without a backend, the headset test in a
+  740 × 300 window, and the smoke test with a backend, a database and an uploaded picture. The layout test has a new check for the
+  button, which fails without the change. Not tried on a real phone or headset.
+
+## 2026-12-31 — Floor plans in pictures and PDFs are read the way they are drawn
+
+- **A plan uploaded as a picture, a photo or a PDF keeps its walls, doors and windows.** In most plans, the walls between the rooms are
+  thinner than the outer ones. One of the two kinds was left out, and windows became doors.
+- **Walls don't have to be black.** Gray ones, hatched ones and those of two lines with nothing in between are walls, too.
+- **Doors and windows are known in all the usual ways to draw them:** a window as three lines, one line, a box or only a gap, a door
+  with its swing or without, in a frame or as a sliding door. What a gap doesn't tell, the rooms do: a window leads outside, and
+  there is a way into every room.
+- **What else is on the page is left out,** such as a frame, a title block, a logo, or a sofa with thick lines.
+- **A page of text no longer ends with "Unexpected error".** For what isn't a plan, the message says how walls can be drawn.
+- **The example picture has all its 16 doors, 9 windows and 12 rooms now.** It had 12, 13 and 10.
+- How it works: `raster_walls.py`, `raster_outlines.py`, `raster_gaps.py`, `raster_rooms.py` and `raster_strays.py` (new), which
+  `raster_plan.py` puts together. ARCHITECTURE.md §4.6 (new) says how.
+- Tested: 1,294 server tests, 64 of them new, 60 of which fail without the change. Of 60 made-up flats as pictures, all come out as
+  drawn with solid, gray and outlined walls, 54 to 58 of them as blurry photos, and nine of ten with hatched walls. Before, one of
+  30 did. 280 damaged plans and 510 other pictures don't crash it. Round walls aren't found in pictures. No real scan or phone
+  photo of a plan was at hand, only the example and four drawings that were turned into pictures.
 
 ## 2026-12-31 — Generated houses with bathrooms, kitchens and dining tables, to train the detector on
 
@@ -59,6 +265,34 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   Without one piece per spot, 3 tests fail: 2 new ones, and the one on the example, which now allows fewer wrong boxes.
   Before that change, `eval_detector.py` gave v1, v2 and v3 the same scores here as on the Jetson. The example was
   uploaded with v1, with v3 and with v3 and one piece per spot, and looked at from above in the viewer.
+
+## 2026-12-30 — One object of another program no longer fails a drawing, and walls that aren't drawn as lines are walls
+
+- **A CAD drawing with a single object that only another program can read ended with "Unexpected error",** whatever else was in it.
+  The walls, doors and rooms of AutoCAD Architecture are such objects. When a picture of them is saved in the file, it is read now.
+  Otherwise they are left out, and a warning beside the plan says so. If there is nothing else, the message says how to save the
+  drawing so that it can be read (in AutoCAD, "EXPORTTOAUTOCAD").
+- **Walls drawn as "multilines" are walls.** That is AutoCAD's way to draw both sides of a wall in one go. A plan drawn like that
+  failed with "No wall geometry found".
+- **Walls that are only filled areas are walls, too,** and one that is a thick line is as thick as that line. They were left out, or
+  15 cm thick.
+- How it works: `plain_lines.py` (new); `_left_out`, `_wall_candidates` and `_line_width` in `dxf_parser.py`.
+- Tested: 1,230 server tests, 23 of them new, 20 of which fail without the change. 60 made-up flats come out as well as with walls drawn
+  as lines. The objects of other programs are made up, too: no real drawing from AutoCAD Architecture was at hand.
+
+## 2026-12-30 — Outer walls that are all windows
+
+- **A wall that is one window from side to side is there now,** and so is one with only short posts between its windows. Nothing
+  is drawn of such a wall but the glass, so its windows were left out. The checks after an upload then closed the room with a wall
+  and a window of their own. This goes for balcony doors between windows, glass corners and bay windows, too.
+- **A wide opening between two rooms stays open.** When a door around the corner opens into it, it was walled up.
+- **A glass front keeps its door, and a door its window.** One of the two was left out when they touch.
+- Plans with large open rooms are checked in less than half the time.
+- How it works: `window_walls.py` (new); `_Openings` and `beside_opening` in `_pair_double_lines`, `_try_bridge` and `_merge_spans` in
+  `dxf_parser.py`; `is_clear` in `guardrails/boxes.py`.
+- Tested: 101 new server tests, 94 of which fail without the change. In 60 made-up flats, one outer side is all windows. Before, none of
+  them came out as drawn, with posts or without, and now 59 do. So does the wall with four windows of one of the real Italian
+  drawings. The sample house and office stay as they are.
 
 ## 2026-12-30 — Training pictures with shaded furniture, and a score on a real plan picture
 

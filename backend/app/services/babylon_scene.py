@@ -2,8 +2,8 @@
 
 * Every wall is the same height (the building's wall/ceiling height, 10 ft by default).
 * Doors are open from the floor to the door height (7 ft); a header of the wall's thickness fills
-  the space above, up to the top of the neighbouring wall. Single doors get a hinged leaf the walker
-  can open and close (services/doors.py).
+  the space above, up to the top of the neighbouring wall. A door gets a hinged leaf, or two, that the
+  walker can open and close (services/doors.py).
 * Windows span 2.5 ft to 6.5 ft; a sill box fills below and a header above, again matching the
   wall's thickness and top. A thin glass pane sits in the opening.
 * Furniture becomes GLB placements with per-axis scaling (the library models use inconsistent
@@ -87,7 +87,7 @@ def build_scene(building: Building) -> BabylonScene:
 
     leaves = door_leaves(building)
     for spec in openings:
-        spec.leaf = leaves.get(spec.id)
+        spec.leaf, spec.second_leaf = (*leaves.get(spec.id, ()), None, None)[:2]
 
     xs = [p[0] for w in building.walls for p in (w.start, w.end)] or [0.0]
     zs = [p[1] for w in building.walls for p in (w.start, w.end)] or [0.0]

@@ -7,9 +7,11 @@
 // Checks: a login survives a server or a tunnel that doesn't answer for a moment, and ends when the server says so; pages whose own
 // scripts, styles or pictures are refused come after all; a plan's page goes on asking, too, and so does the 3D view for its
 // furniture, doors and pictures; the list of plans takes a message back once it loads again, and draws its plans; nobody gets to
-// read a proxy's own error page; a slider goes back when a change isn't possible; a plan that is being drawn keeps a change made
-// right before leaving; two tabs share one career.
+// read a proxy's own error page; whoever leaves during an upload isn't called back, and a file can be dropped anywhere on the page;
+// a slider goes back when a change isn't possible; a plan that is being drawn keeps a change made right before leaving; Undo also
+// shows what another tab has changed; two tabs share one career.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 
 const [base] = process.argv.slice(2);
@@ -24,7 +26,8 @@ const check = (ok, message) => {
   if (!ok) problems.push(message);
 };
 
-const scene = JSON.parse(readFileSync(new URL("../../contracts/fixtures/demo-apartment.scene.json", import.meta.url)));
+const sample = (name) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/${name}.scene.json`, import.meta.url)));
+const scene = sample("demo-apartment");
 const plan = {
   id: "p1", filename: "demo-apartment.dwg", status: "parsed", sourceFormat: "dwg", fileSize: 1000, createdAt: "2026-01-01T00:00:00Z",
   hasModel: true, stage: null, error: null, parseWarnings: [], report: null,
@@ -37,6 +40,8 @@ const PROXY = { status: 502, contentType: "text/html", body: "<!DOCTYPE html><ht
 /** What a Cloudflare tunnel says beyond 200 requests at a time, those of all visitors together. */
 const BUSY = { status: 429, contentType: "text/html", body: "<!DOCTYPE html><html><head><title>429 Too Many Requests</title></head></html>" };
 const OFFLINE = "offline";
+/** An answer that takes that many milliseconds. */
+const later = (answer, after) => ({ ...answer, after });
 /** The server answers itself. */
 const ITSELF = "itself";
 /** The models and pictures of the 3D view, and the pictures of the front page. */
@@ -75,7 +80,7 @@ async function open(context, path, answers = {}) {
     const answer = said[Math.min(asked[at] ?? 0, said.length - 1)];
     asked[at] = (asked[at] ?? 0) + 1;
     if (answer === ITSELF) return void request.continue();
-    void (answer === OFFLINE ? request.abort("internetdisconnected") : request.respond(answer));
+    setTimeout(() => void (answer === OFFLINE ? request.abort("internetdisconnected") : request.respond(answer)), answer.after ?? 0);
   });
   await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
   return page;
@@ -153,6 +158,33 @@ const TESTS = {
     await page.waitForSelector(".plan-thumb svg", { timeout: 8000 }).catch(() => problems.push("a plan's drawing that is refused once never shows"));
   },
 
+  "an upload that takes its time doesn't call anyone back who has left": async (context) => {
+    const page = await open(context, "/plans", { "/api/auth/me": [ME], "/api/plans": [json([]), later(json(plan, 201), 2500)] });
+    const input = await page.waitForSelector('input[type="file"]');
+    await input.uploadFile(fileURLToPath(new URL("../public/favicon.svg", import.meta.url)));
+    await says(page, "Please choose a DWG or DXF drawing");
+    await input.uploadFile(fileURLToPath(new URL("../public/icon-512.png", import.meta.url)));
+    await says(page, "Uploading icon-512.png");
+    await page.evaluate(() => [...document.querySelectorAll("a")].find((link) => link.textContent.trim() === "Play").click());
+    await says(page, "Pick a door");
+    await new Promise((done) => setTimeout(done, 3500));
+    const at = await page.evaluate(() => location.pathname);
+    check(at === "/play", `someone who went to /play while a plan was uploaded is on ${at} now`);
+  },
+
+  "a file that is dropped beside the box is an upload, too": async (context) => {
+    const page = await open(context, "/plans", { "/api/auth/me": [ME], "/api/plans": [json([]), json(plan, 201)], "/api/plans/p1": [json(working)] });
+    await says(page, "Nothing here yet");
+    const dropped = await page.evaluate(() => {
+      const files = new DataTransfer();
+      files.items.add(new File(["x"], "flat.png", { type: "image/png" }));
+      const drop = (type) => document.querySelector("h1").dispatchEvent(new DragEvent(type, { dataTransfer: files, bubbles: true, cancelable: true }));
+      return [drop("dragover"), drop("drop")];
+    });
+    check(!dropped.includes(true), "the browser opens a file that is dropped beside the box, instead of the page");
+    await page.waitForFunction(() => location.pathname === "/plans/p1", { timeout: 5000 }).catch(() => problems.push("a file that is dropped beside the box isn't uploaded"));
+  },
+
   "a slider goes back when a change isn't possible": async (context) => {
     const page = await open(context, "/plans/p1", {
       "/api/auth/me": [ME],
@@ -168,6 +200,28 @@ const TESTS = {
     await page.waitForFunction((input) => !input.disabled, { timeout: 5000 }, slider);
     const after = await slider.evaluate((input) => input.value);
     check(before === after, `the ceiling is ${before} m high, and the slider says ${after}`);
+  },
+
+  "undo shows what another tab has changed, too": async (context) => {
+    const { model, babylon, version } = sample("apartments-140202");
+    const [gone] = babylon.furniture;
+    const without = (part) => ({ ...part, furniture: part.furniture.filter(({ id }) => id !== gone.id) });
+    const page = await open(context, "/plans/p1", {
+      "/api/auth/me": [ME],
+      "/api/plans/p1": [json(plan)],
+      "/api/plans/p1/scene": [json({ planId: "p1", version, model, babylon })],
+      "/api/plans/p1/undo": [
+        json({
+          planId: "p1", applied: true, version: version + 3, affectedIds: ["wall_1"], summary: "Undid: a wall.",
+          model: without(model), babylon: without(babylon),
+        }),
+      ],
+    });
+    const stands = (id) => page.evaluate((id) => !!window.__viewer?.scene.getTransformNodeByName(id), id);
+    await page.waitForFunction((id) => !!window.__viewer?.scene.getTransformNodeByName(id), { timeout: 30_000 }, gone.id);
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Undo").click());
+    await says(page, "Undid: a wall.");
+    check(!(await stands(gone.id)), `${gone.id} was deleted in another tab, and still stands there after Undo`);
   },
 
   "a change made right before leaving is kept": async (context) => {

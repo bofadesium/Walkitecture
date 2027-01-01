@@ -1,5 +1,5 @@
 import { FloorGrid, type Point, type RoomSize, type Strip, wallStrips } from "./roomSizes.ts";
-import type { SceneResponse } from "./types";
+import { leavesOf, type SceneResponse } from "./types.ts";
 
 type Spec = SceneResponse["babylon"];
 type Vector = readonly [number, number, number];
@@ -55,19 +55,21 @@ export class NameSpots {
     // Doors and windows end below the wall tops: from above, only walls are solid.
     this.walls = new FloorGrid(strips.slice(0, strips.length - spec.openings.length), spec.bounds, CELL).solid;
     this.furniture = new FloorGrid(spec.furniture.map(standsOn), spec.bounds, CELL).solid;
-    const leaves = spec.openings.flatMap(({ leaf }) => leaf ?? []);
+    const leaves = spec.openings.flatMap(leavesOf);
     this.swings = Uint8Array.from(grid.solid, (_, cell) => (isSwept(grid.at(cell), leaves) ? 1 : 0));
     this.doorsteps = new FloorGrid(spec.openings.filter(({ type }) => type === "door").map(inFrontOf), spec.bounds, CELL).solid;
     this.owner = new Uint16Array(grid.solid.length);
-    rooms.forEach((room, i) => {
-      if (room.repeated) return;
-      const start = grid.floorNear(room.spot);
-      const cells = (start !== null && grid.space(start)) || grid.around(room.spot, NO_WALLS);
+    // Rooms that end where the drawing says come last: what is open to them isn't theirs, but what is in them is.
+    for (const room of [...rooms].sort((a, b) => Number(!!a.outline) - Number(!!b.outline))) {
+      if (room.repeated) continue;
+      const own = rooms.indexOf(room) + 1;
+      const start = grid.floorNear(room.spot, room.outline);
+      const cells = (start !== null && (room.outline ? grid.fill(start, room.outline) : grid.space(start))) || grid.around(room.spot, NO_WALLS);
       for (const cell of cells) {
-        if (!room.openTo.length || !this.owner[cell]) this.owner[cell] = i + 1;
-        else if (nearer(room, rooms[this.owner[cell] - 1], grid.at(cell))) this.owner[cell] = i + 1;
+        if (room.outline || !room.openTo.length || !this.owner[cell]) this.owner[cell] = own;
+        else if (nearer(room, rooms[this.owner[cell] - 1], grid.at(cell))) this.owner[cell] = own;
       }
-    });
+    }
   }
 
   /** Looks at the plan the way it is seen now: `find` works on that until the next look. */
@@ -181,7 +183,7 @@ export const reachOf = (room: RoomSize) => (room.openTo.length ? NEAR_NAME : Inf
 const nearer = (a: RoomSize, b: RoomSize, [x, z]: Point) => Math.hypot(a.spot[0] - x, a.spot[1] - z) < Math.hypot(b.spot[0] - x, b.spot[1] - z);
 
 /** The floor a piece of furniture stands on. */
-function standsOn({ footprintCenter: [x, , z], footprint: [length, thickness], facing }: Spec["furniture"][number]): Strip {
+export function standsOn({ footprintCenter: [x, , z], footprint: [length, thickness], facing }: Spec["furniture"][number]): Strip {
   return { x, z, length, thickness, angle: Math.atan2(facing[1], facing[0]) - Math.PI / 2 };
 }
 

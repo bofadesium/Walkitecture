@@ -57,7 +57,7 @@ async def process(sessions: async_sessionmaker[AsyncSession], plan_id: uuid.UUID
                 await session.execute(update(Plan).where(Plan.id == plan_id).values(dxf_file=dxf))
                 await session.commit()
         if source_format == "image":
-            built = await pipeline.build_uploaded_image(original, settings, ai=True, stage=stage)
+            built = await pipeline.build_image_model(original, settings, ai=True, stage=stage)
         else:
             built = await pipeline.build_model(
                 dxf if dxf is not None else original, None, settings, ai=True, stage=stage

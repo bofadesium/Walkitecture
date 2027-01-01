@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { formatLength, useUnits } from "../../viewer/units";
 import type { LevelId, Outcome } from "../career/career";
-import JobSheet, { planSize } from "../career/JobSheet";
+import JobSheet, { usePlanSize } from "../career/JobSheet";
 import Settled from "../career/Settled";
 import Stakes from "../career/Stakes";
 import type { Work } from "../career/work";
@@ -28,12 +28,13 @@ interface Props {
 export default function Result({ work, run, outcome, floor, track, touch, compact, headset, onStart, onAgain }: Props) {
   const units = useUnits();
   const brief = run.moment === "brief";
+  const size = usePlanSize(compact, brief);
   const plan = floor && track && (
     <PlanMap
       key={brief ? "pencil" : "ink"}
       floor={floor}
       track={track}
-      {...planSize(compact, brief)}
+      {...size}
       finished={!brief}
       label={brief ? "The plan, in pencil" : "The plan, inked in where you walked, with your way through it"}
     />

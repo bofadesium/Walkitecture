@@ -745,7 +745,7 @@ export interface components {
         };
         /**
          * DoorLeafSpec
-         * @description A hinged door leaf (single doors). The frontend puts a pivot node at `hinge` with `rotationY` (closed)
+         * @description A hinged door leaf. The frontend puts a pivot node at `hinge` with `rotationY` (closed)
          *     and adds `swing` to open it. In pivot space, x runs along the closed leaf from the hinge to the latch, y up.
          */
         DoorLeafSpec: {
@@ -805,6 +805,23 @@ export interface components {
                 number,
                 number
             ];
+        };
+        /**
+         * DoorSwing
+         * @description Which way a door opens, as one sees it who looks along its wall from the wall's start to its end.
+         */
+        DoorSwing: {
+            /**
+             * Atstart
+             * @description The hinge is on the side of the doorway where the wall starts. A double door has one on both.
+             */
+            atStart: boolean;
+            /**
+             * Side
+             * @description It opens to the left of the wall (1) or to the right (-1).
+             * @enum {integer}
+             */
+            side: 1 | -1;
         };
         /** EditHistoryItem */
         EditHistoryItem: {
@@ -1163,6 +1180,13 @@ export interface components {
              * @default 0
              */
             sillHeight: number;
+            /** @description Which way a door is drawn to open. None if the drawing doesn't tell. */
+            swing?: components["schemas"]["DoorSwing"] | null;
+            /**
+             * Leaves
+             * @description How many leaves a door is drawn with: none in a mere doorway, two in a double door. None if the drawing doesn't tell.
+             */
+            leaves?: (0 | 1 | 2) | null;
         };
         /** OpeningSpec */
         OpeningSpec: {
@@ -1192,8 +1216,10 @@ export interface components {
             sillHeight: number;
             /** Rotationy */
             rotationY: number;
-            /** @description Single doors: the interactive leaf */
+            /** @description The interactive leaf of a door */
             leaf?: components["schemas"]["DoorLeafSpec"] | null;
+            /** @description The other leaf of a double door: both open and close together */
+            secondLeaf?: components["schemas"]["DoorLeafSpec"] | null;
         };
         /**
          * ParseOptions
@@ -1232,10 +1258,9 @@ export interface components {
             minWallThickness: number;
             /**
              * Maxwallthickness
-             * @description Double-line mode: largest face gap (m).
-             * @default 0.5
+             * @description Double-line mode: largest face gap (m). Default: 0.5, and 1.0 where nothing is between the faces.
              */
-            maxWallThickness: number;
+            maxWallThickness?: number | null;
             /**
              * Ceilingheight
              * @description Wall height (default 10 ft).

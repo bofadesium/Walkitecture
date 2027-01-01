@@ -25,7 +25,9 @@
       "offset": 9.350000000000001,
       "width": 0.9,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": null,
+      "leaves": null
      }
     ]
    },
@@ -888,7 +890,8 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    }
   ],
   "furniture": [

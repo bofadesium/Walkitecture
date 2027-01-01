@@ -8,10 +8,12 @@ import AiPanel from "../edit/AiPanel";
 import ChatBox, { type ChatMessage } from "../edit/ChatBox";
 import EditPanel, { deleteCommand } from "../edit/EditPanel";
 import { describe } from "../edit/selection";
+import { usePageTitle } from "../pageTitle";
 import type { Viewer } from "../viewer/engine";
 import { isTyping } from "../viewer/typing";
 import ViewerPage from "../viewer/ViewerPage";
 import { COMPACT, useMediaQuery } from "../viewer/useMediaQuery";
+import { planName } from "./names";
 import Processing from "./Processing";
 
 const POLL_MS = 2000;
@@ -48,6 +50,8 @@ function checkSummary(report: CheckReport | null | undefined): string | null {
 export default function PlanPage() {
   const { id = "" } = useParams();
   const [plan, setPlan] = useState<PlanDetail | null>(null);
+  const name = plan ? planName(plan.filename) : undefined;
+  usePageTitle(name);
   const [scene, setScene] = useState<SceneResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -140,14 +144,14 @@ export default function PlanPage() {
     viewerRef.current?.select(objectId);
   }, []);
 
-  /** An edit/undo result: update only the affected meshes, keep the camera. */
-  const applyResult = useCallback(
-    (result: EditResponse) => {
-      viewerRef.current?.applyUpdate(result.babylon, result.affectedIds);
-      setScene({ planId: result.planId, version: result.version, model: result.model, babylon: result.babylon });
-    },
-    [],
-  );
+  /** An edit/undo result: update only the affected meshes, keep the camera. Undo goes ahead when the plan was changed in another
+   * tab, too, and then anything may look different. */
+  const applyResult = (result: EditResponse) => {
+    const missed = result.version !== scene!.version + 1;
+    if (missed) viewerRef.current?.load(result.babylon, { keepCamera: true });
+    else viewerRef.current?.applyUpdate(result.babylon, result.affectedIds);
+    setScene({ planId: result.planId, version: result.version, model: result.model, babylon: result.babylon });
+  };
 
   /** Reload the stored scene (after AI fixes or a version conflict), keeping the camera. */
   const reloadScene = useCallback(async () => {
@@ -290,7 +294,7 @@ export default function PlanPage() {
     <ViewerPage
       scene={scene}
       loadKey={id}
-      title={plan?.filename ?? "Loading…"}
+      title={name ?? "Loading…"}
       wait={waiting ? "The server isn't answering. Trying again…" : undefined}
       onReady={(viewer) => (viewerRef.current = viewer)}
       onSelect={(meta) => select(meta?.objectId ?? null)}

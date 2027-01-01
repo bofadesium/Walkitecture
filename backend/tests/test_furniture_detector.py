@@ -7,9 +7,10 @@ import numpy as np
 import pytest
 
 from app.config import BUNDLED_DETECTOR_MODEL, Settings
+from app.schemas.parse import ParseOptions
 from app.services import detector_eval
 from app.services import furniture_detector as fd
-from app.services.raster_plan import load_plan_image
+from app.services.raster_plan import load_plan_image, parse_image
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "floor-plan-darkmode.png"
 LABELS = Path(__file__).resolve().parents[2] / "detector" / "eval" / "floor-plan-darkmode.json"
@@ -73,13 +74,24 @@ def test_no_model_means_no_furniture():
     assert fd.detect_furniture(np.zeros((10, 10), np.uint8), Settings(detector_model_path="/nope.onnx")) == []
 
 
-def test_dark_mode_plans_are_inverted_to_dark_lines_on_white():
-    dark = np.full((4, 4), 20, dtype=np.uint8)
-    dark[1, 1] = 230  # a light line on a dark background
-    paper = fd.as_paper(dark)
-    assert paper[0, 0] == 235 and paper[1, 1] == 25
-    light = np.full((4, 4), 240, dtype=np.uint8)
-    assert fd.as_paper(light) is light
+def test_a_piece_at_the_edge_of_a_tile_is_one_piece():
+    """The first tile shows only a part of the bed, and looks surer about it."""
+    gray = np.full((1000, 1500), 255, dtype=np.uint8)
+    gray[400:500, 900:1090] = 0
+
+    def run_tile(x):
+        ys, xs = np.nonzero(x[0, 0] < 0.5)
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        return _raw([((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 0, 0.9 if x1 == 1024 else 0.6)])
+
+    [(kind, *box, score)] = fd.detect_in_tiles(gray, run_tile, 0.3)
+    assert kind == "bed" and np.allclose(box, (900, 400, 1090, 500)) and abs(score - 0.6) < 1e-6
+
+
+def test_a_box_inside_another_one_of_its_kind_is_the_same_piece():
+    whole, part, beside = [0, 0, 60, 40, 0.84, 6], [0, -6, 32, 54, 0.49, 6], [55, 0, 115, 40, 0.5, 6]
+    kept = fd.nms(np.array([whole, part, beside, [*part[:5], 2]], dtype=np.float32))
+    assert np.allclose(sorted(kept[:, 4]), [0.49, 0.5, 0.84]) and sorted(kept[:, 5]) == [2, 6, 6]
 
 
 def test_the_bundled_model_is_the_default():
@@ -89,10 +101,12 @@ def test_the_bundled_model_is_the_default():
 @pytest.mark.skipif(not (BUNDLED_DETECTOR_MODEL.is_file() and EXAMPLE.is_file()), reason="needs detector/models/")
 def test_the_bundled_model_finds_the_grey_furniture_of_the_dark_mode_example():
     """The example draws its furniture as grey shapes, as plans made to sell a house do. Of its 39 hand-labeled
-    pieces, v1 finds 6 and v2 4, none of them beds, sofas, chairs or tables; v3 finds 18 with 3 wrong boxes.
-    It also called the great room's sofa a bed, and a table a bed, in the same spot: one_per_object keeps one."""
+    pieces, v1 finds 5, none of them beds, sofas, chairs or tables; v3 finds 17 with 2 wrong boxes. It also called the
+    great room's sofa a bed, and a table a bed, in the same spot: one_per_object keeps one."""
     _image, objects = detector_eval.load_labels(LABELS)
     settings = Settings(_env_file=None, detector_model_path=str(BUNDLED_DETECTOR_MODEL))
-    score = detector_eval.score(fd.detect_furniture(load_plan_image(EXAMPLE.read_bytes()), settings), objects)
+    gray = load_plan_image(EXAMPLE.read_bytes())
+    plan = parse_image(gray, ParseOptions(), settings)
+    score = detector_eval.score(detector_eval.furniture_in(gray, plan, settings), objects)
     assert sum(score.right.values()) >= 15 and score.precision >= 0.8, score.table()
     assert score.right["toilet"] == 3 and score.right["sofa"] == 2 and score.right["nightstand"] >= 4, score.table()

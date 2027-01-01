@@ -8,8 +8,6 @@ from dataclasses import dataclass
 from app.schemas.building import Building
 from app.services.geometry import add, scale
 from app.services.guardrails.boxes import (
-    LEAF_DOOR_MAX,
-    PASSAGE_CLEARANCE,
     TOUCH,
     Box,
     _solid_wall_boxes,
@@ -64,6 +62,16 @@ class _Floor:
     furniture: bytearray  # closer to furniture than PATH_WIDTH / 2 (outside door clearances): it must move
     blocked: bytearray  # so close to furniture that moving it MAX_SHIFT is not enough: it would go
     entries: dict[int, list[tuple[str, int]]]  # room label -> (door id, cell just inside that door)
+    boxes: list[Box]  # the furniture
+    slots: bytearray  # door clearances
+
+    def crowded(self) -> bytearray:
+        """The cells closer to furniture than WALKER_RADIUS (outside door clearances): nobody fits."""
+        regions = self.regions
+        cells = _rasterize_round(
+            self.boxes, regions.x0, regions.y0, regions.cell, regions.nx, regions.ny, WALKER_RADIUS
+        )
+        return bytearray(c and not s for c, s in zip(cells, self.slots, strict=True))
 
 
 def _floor(building: Building) -> _Floor | None:
@@ -91,8 +99,7 @@ def _floor(building: Building) -> _Floor | None:
         d, n = _wall_frame(wall)
         for o in (o for o in wall.openings if o.type == "door" and o.id not in shut):
             mid = add(wall.start, scale(d, o.offset + o.width / 2))
-            depth = o.width if o.width <= LEAF_DOOR_MAX else PASSAGE_CLEARANCE
-            reach = wall.thickness / 2 + min(depth, half)
+            reach = wall.thickness / 2 + min(o.width, half)
             for side in (1.0, -1.0):
                 idx = regions.index(add(mid, scale(n, side * reach)))
                 if idx is None or regions.outdoor[idx] or regions.labels[idx] < 0:
@@ -108,6 +115,8 @@ def _floor(building: Building) -> _Floor | None:
         furniture=outside_slots(_rasterize_round(boxes, *grid, half - 2 * TOUCH)),  # `settle` allows TOUCH
         blocked=outside_slots(_rasterize_round(boxes, *grid, max(half - MAX_SHIFT, 0.0))),
         entries=entries,
+        boxes=boxes,
+        slots=slots,
     )
 
 

@@ -3,10 +3,11 @@
     uv run python scripts/eval_detector.py ../detector/eval/floor-plan-darkmode.json \
         --model ../detector/models/furniture-v1.onnx ../detector/models/furniture-v3.onnx [--draw OUT_DIR] [--json OUT]
 
-Each picture is read as an upload reads it (plan_image.load) and each model runs as on the server
-(furniture_detector.detect_furniture: 1024 px tiles, dark-mode plans inverted, the server's minimum score).
-app.services.detector_eval scores the boxes: per class, the objects found and missed, and the boxes that
-are wrong. --draw writes each picture with the boxes: green found, red wrong, orange missed.
+Each picture is read as an upload is (raster_plan.parse_image), and each model sees it as on the server
+(furniture_detector.detect_in_plan: clean and straight, at the size that the model knows furniture in, in
+1024 px tiles, with the server's minimum score). app.services.detector_eval scores the boxes: per class, the
+objects found and missed, and the boxes that are wrong. --draw writes each picture with the boxes: green
+found, red wrong, orange missed.
 """
 
 import argparse
@@ -20,7 +21,8 @@ sys.path.insert(0, str(ROOT / "backend"))
 import cv2  # noqa: E402
 
 from app.config import BUNDLED_DETECTOR_MODEL, Settings  # noqa: E402
-from app.services import detector_eval, furniture_detector, plan_image  # noqa: E402
+from app.schemas.parse import ParseOptions  # noqa: E402
+from app.services import detector_eval, plan_image, raster_plan  # noqa: E402
 
 GREEN, RED, ORANGE = (60, 170, 60), (40, 40, 220), (0, 150, 255)  # BGR
 
@@ -47,15 +49,18 @@ def main() -> int:
     p.add_argument("--draw", type=Path, help="folder for the pictures with their boxes")
     p.add_argument("--json", type=Path, help="write the scores here")
     args = p.parse_args()
+    pictures = []
+    for labels in args.labels:
+        image, objects = detector_eval.load_labels(labels)
+        gray = plan_image.load((ROOT / image).read_bytes())
+        pictures.append((image, objects, gray, raster_plan.parse_image(gray, ParseOptions(), Settings())))
     results = []
     for model in args.model:
         settings = Settings(detector_model_path=str(model.resolve()))
         if args.min_score is not None:
             settings.detector_min_score = args.min_score
-        for labels in args.labels:
-            image, objects = detector_eval.load_labels(labels)
-            gray = plan_image.load((ROOT / image).read_bytes())
-            score = detector_eval.score(furniture_detector.detect_furniture(gray, settings), objects)
+        for image, objects, gray, plan in pictures:
+            score = detector_eval.score(detector_eval.furniture_in(gray, plan, settings), objects)
             print(f"\n{model.name} on {image}\n{score.table()}")
             results.append({"model": model.name, "image": image, **score.summary()})
             if args.draw:

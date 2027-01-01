@@ -2,6 +2,8 @@
 the upload pipeline and its background job, and the map's end in the scene."""
 
 import asyncio
+import math
+import random
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +15,7 @@ from app.services import guardrails, llm, pipeline, plan_store
 from app.services.babylon_scene import MAP_MARGIN, build_scene, rendered_footprint
 from app.services.edits import EditRejected, apply_edit
 from app.services.furniture_catalog import CATALOG, WASHBASIN
+from app.services.guardrails.boxes import Box, is_clear, penetration
 from app.services.llm_classify import _Answer as ClassifyAnswer
 from app.services.reviewer import _Answer as ReviewAnswer
 from app.services.reviewer import _Decision, _model_inventory, _Room
@@ -95,6 +98,18 @@ def test_furniture_cutting_into_a_wall_is_moved_just_clear_of_it():
     assert building.furniture[0].position == (2.0, 3.68)  # input untouched
 
 
+def test_the_quick_look_at_an_overlap_says_what_the_exact_one_does():
+    rng = random.Random(1)
+
+    def box():
+        angle = rng.choice([0, math.pi / 2, rng.uniform(0, math.pi)])
+        half = rng.uniform(0.05, 1.5), rng.uniform(0.05, 1.5)
+        return Box(rng.uniform(0, 3), rng.uniform(0, 3), math.cos(angle), math.sin(angle), *half)
+
+    for a, b, allowed in ((box(), box(), rng.uniform(0, 0.3)) for _ in range(2000)):
+        assert is_clear(a, b, allowed) == (penetration(a, b)[0] <= allowed)
+
+
 def test_furniture_too_big_for_its_niche_shrinks_a_little():
     niche = wall("niche", (1.35, 4), (1.35, 3.2))  # 1.15 m between wall w and this wall
     closet = item("f1", "closet", CLOSET, (0.675, 3.6), 1.2, 0.6)
@@ -135,6 +150,18 @@ def test_edits_cannot_push_a_wall_into_furniture():
 
 
 SOFA = "couch_medium_by_quaternius.glb"
+
+
+def test_a_sentence_about_furniture_says_what_was_in_the_way():
+    desk = item("furniture_1", "desk", DESK, (2.0, 3.55), 1.4, 0.7)
+    beds = [item(f"furniture_{n}", "bed", BED, (6.0 + n / 20, 2.0), 1.93, 2.03) for n in (2, 3)]
+    chair = item("furniture_4", "chair", CHAIR, (2.0, 3.25), 0.5, 0.55, facing=(0.0, 1.0))
+    _, fixes = guardrails.settle(two_rooms(furniture=[desk, *beds, chair]))
+    said = {fix.item_id: fix.summary for fix in fixes}
+    assert said["furniture_3"] == "Removed bed furniture_3: no room for it clear of bed furniture_2."
+    assert said["furniture_4"].startswith("Moved chair furniture_4 ")
+    assert said["furniture_4"].endswith(" m to clear desk furniture_1.")
+    assert fixes[-1].conflicts == ["furniture_1"]  # only the sentence has names
 
 
 def test_furniture_beside_a_door_moves_out_of_its_way():

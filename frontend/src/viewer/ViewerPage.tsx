@@ -8,7 +8,7 @@ import type { ShownSizes } from "./load/labels";
 import RoomNames from "./RoomNames";
 import { measureRooms, type RoomSize } from "./roomSizes";
 import type { MeshMeta, SceneResponse, StartView } from "./types";
-import { isTyping } from "./typing";
+import { isTyping, keyOf } from "./typing";
 import { toggleUnits, useUnits } from "./units";
 import { COMPACT, TOUCH, useMediaQuery } from "./useMediaQuery";
 import "./viewer.css";
@@ -138,11 +138,12 @@ export default function ViewerPage({
 
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+      const key = event.repeat ? "" : keyOf(event);
       // In the headset T is the tabletop model (XrSession's own keys), not the top-down view.
-      if (event.code === "KeyT" && !event.repeat && !viewer.xr.current && !viewer.driven) viewer.toggleMode();
-      if (event.code === "KeyE" && !event.repeat) viewer.toggleDoor();
-      if (event.code === "KeyM" && !event.repeat) viewer.sounds.muted = !viewer.sounds.muted;
-      if (event.code === "KeyU" && !event.repeat) toggleUnits();
+      if (key === "KeyT" && !viewer.xr.current && !viewer.driven) viewer.toggleMode();
+      if (key === "KeyE") viewer.toggleDoor();
+      if (key === "KeyM") viewer.sounds.muted = !viewer.sounds.muted;
+      if (key === "KeyU") toggleUnits();
     };
     const onLockChange = () => setLocked(document.pointerLockElement === canvas);
     window.addEventListener("keydown", onKey);
@@ -198,17 +199,18 @@ export default function ViewerPage({
       }
       const hud = hudRef.current?.getBoundingClientRect();
       const panels = (overlaysRef.current ?? sheetButtonRef.current)?.getBoundingClientRect();
-      const right = !compact && panels ? panels.left : w;
-      const bottom = compact && panels ? panels.top : h;
-      const besideX = hud ? hud.right : 0;
-      const belowY = hud ? hud.bottom : 0;
-      const area = (left: number, top: number) => ({
-        left: left + PLAN_GAP_PX,
-        top: top + PLAN_GAP_PX,
-        width: right - left - 2 * PLAN_GAP_PX,
-        height: bottom - top - 2 * PLAN_GAP_PX,
-      });
-      viewerRef.current?.setFreeAreas([area(besideX, 0), area(0, belowY)]);
+      // Beside or below the viewer's own panel, and beside or above the page's: there is no room in most of these.
+      const starts = hud ? [[hud.right, 0], [0, hud.bottom]] : [[0, 0]];
+      const ends = panels ? [[panels.left, h], [w, panels.top]] : [[w, h]];
+      const areas = starts.flatMap(([left, top]) =>
+        ends.map(([right, bottom]) => ({
+          left: left + PLAN_GAP_PX,
+          top: top + PLAN_GAP_PX,
+          width: right - left - 2 * PLAN_GAP_PX,
+          height: bottom - top - 2 * PLAN_GAP_PX,
+        })),
+      );
+      viewerRef.current?.setFreeAreas(areas);
     };
     const observer = new ResizeObserver(measure);
     for (const element of [page, stage, hudRef.current, overlaysRef.current, sheetButtonRef.current]) if (element) observer.observe(element);
@@ -222,6 +224,15 @@ export default function ViewerPage({
     const start = downAt.current;
     if (!start?.touch || dragged || mode !== "first-person") return;
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_TOLERANCE_PX) setDragged(true);
+  };
+
+  /** A finger that began on the button for the door, and walks on from there: from now on it is the canvas's. */
+  const letWalk = (event: React.PointerEvent) => {
+    const [start, canvas] = [downAt.current, canvasRef.current!];
+    if (!start?.touch || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= DRAG_TOLERANCE_PX) return;
+    const { pointerId, pointerType, isPrimary } = event;
+    canvas.setPointerCapture(pointerId);
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { pointerId, pointerType, isPrimary, clientX: start.x, clientY: start.y, buttons: 1, bubbles: true }));
   };
 
   const pickAt = (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -282,11 +293,25 @@ export default function ViewerPage({
 
   return (
     <div className={`viewer${compact ? " compact" : ""}`}>
-      <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onClick={onClick} className="viewer-canvas" />
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label="The plan in 3D"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onClick={onClick}
+        className="viewer-canvas"
+      />
       <RoomNames key={loadKey} viewer={loaded} scene={scene} rooms={rooms} units={units} sizes={roomSizes} />
       {mode === "first-person" && locked && <div className="crosshair" aria-hidden />}
       {mode === "first-person" && door && touch && (
-        <button type="button" className="door-hint door-button" onClick={() => viewerRef.current?.toggleDoor()}>
+        <button
+          type="button"
+          className="door-hint door-button"
+          onPointerDown={onPointerDown}
+          onPointerMove={letWalk}
+          onClick={() => viewerRef.current?.toggleDoor()}
+        >
           {door.open ? "Close" : "Open"} the door
         </button>
       )}

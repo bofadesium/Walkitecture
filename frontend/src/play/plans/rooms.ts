@@ -15,7 +15,7 @@ const HALLWAY = { narrow: 1.7, long: 1.8 }; // m wide at most, and this many tim
 const OFFICE = 6; // points: two desks or more
 const COOKING = 2; // points: a sink or a fridge
 
-const UNMEASURED = { length: 0, width: 0, irregular: false, openTo: [], repeated: false, space: null, height: 0, heightAssumed: false };
+const UNMEASURED = { outline: null, length: 0, width: 0, irregular: false, openTo: [], repeated: false, space: null, height: 0, heightAssumed: false };
 
 /** What the words of a name mean. */
 const KNOWN: readonly [RegExp, RoomKind][] = [

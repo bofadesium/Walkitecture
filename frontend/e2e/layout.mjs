@@ -4,12 +4,13 @@
 //   npm run e2e:layout -- <baseUrl>              e.g. npm run e2e:layout -- http://localhost:5173
 //
 // Env: CHROME_PATH (default: macOS Google Chrome), CHROME_ARGS (one extra flag), E2E_SHOTS=<dir> to save screenshots.
-// Checks: the public sample opens on a view with furniture in it; seen from above, no panel covers the plan; the keys show
-// until someone has walked; on a phone the view stays clear until a menu or the sheet is opened, touch instructions show
-// until the first drag, a drag walks and turns, and a tap selects; room sizes show in the rooms and in the list, and switch
-// between meters and feet; Log in shows at every phone width; the line between the drawing and the 3D picture on the front page
-// follows the mouse, a finger and the keys, but not a finger that scrolls the page; the list of plans shows their drawings, and what
-// became of an upload.
+// Checks: the public sample opens on a view with furniture in it, and both leaves of its double door open and shut; from above,
+// no panel covers the plan; the keys show until someone has walked; on a phone the view stays clear until a menu or the sheet
+// is opened, touch instructions show until the first drag, a drag walks and turns, and a tap selects; room sizes show in the
+// rooms and in the list, and switch between meters and feet; Log in shows at every phone width; the line between the drawing
+// and the 3D picture on the front page follows the mouse, a finger and the keys, but not a finger that scrolls the page; the
+// list of plans shows their drawings and what became of an upload, and keeps the place for whoever goes back to it; every page
+// has a title.
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { openDrawer } from "./panel.mjs";
@@ -45,6 +46,8 @@ const ANSWERS = {
   "/api/plans/p1/scene": { ...fixture("demo-apartment"), planId: "p1" },
 };
 ANSWERS["/api/plans/p2"] = ANSWERS["/api/plans"][1];
+ANSWERS["/api/plans/office"] = { ...plan, id: "office" };
+ANSWERS["/api/plans/office/scene"] = { ...fixture("call-center-offices"), planId: "office" };
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
@@ -168,6 +171,75 @@ async function sample() {
   await close();
 }
 
+/** The way from the reception into the offices is a double door: both leaves open and shut together. */
+async function doubleDoor() {
+  const { page, shot, close } = await open("/viewer?fixture=call-center-offices", 1000, 700);
+  const door = await page.evaluate(() => {
+    const { id, position: [x, , z], rotationY: yaw, leaf, secondLeaf } = window.__viewer.spec.openings.filter((o) => o.secondLeaf).sort((a, b) => b.width - a.width)[0];
+    return { x, z, yaw, leaves: [leaf, secondLeaf].map(({ rotationY, swing }, i) => ({ name: `${id}${i ? ":second" : ""}:pivot`, shut: rotationY, swing })) };
+  });
+  /** Puts the walker 1.3 m in front of the door, `aside` of its middle (m), and waits until they stand still there. */
+  const stand = (aside = 0) =>
+    page.evaluate(({ x, z, yaw }, aside) => {
+      const { scene, cameras: { walker } } = window.__viewer;
+      const [nx, nz] = [Math.sin(yaw), Math.cos(yaw)];
+      [walker.position.x, walker.position.z] = [x - 1.3 * nx + aside * nz, z - 1.3 * nz - aside * nx];
+      walker.rotation.set(0, yaw, 0);
+      return new Promise((rests) => {
+        let last;
+        const eachFrame = scene.onAfterRenderObservable.add(() => {
+          const now = `${walker.position}`;
+          if (now === last) rests(void scene.onAfterRenderObservable.remove(eachFrame));
+          last = now;
+        });
+      });
+    }, door, aside);
+  /** How far behind the door the walker is (m), once it is at least `least` or a while has gone by. */
+  const behind = (least) =>
+    page.evaluate(async ({ x, z, yaw }, enough) => {
+      const { position } = window.__viewer.cameras.walker;
+      const now = () => (position.x - x) * Math.sin(yaw) + (position.z - z) * Math.cos(yaw);
+      for (let i = 0; i < 200 && now() < enough; i++) await new Promise((r) => setTimeout(r, 100));
+      return now();
+    }, door, least);
+  /** Waits until both leaves have opened (1) or shut (0). */
+  const both = (open, problem) =>
+    page
+      .waitForFunction(
+        (leaves, part) => leaves.every(({ name, shut, swing }) => Math.abs(window.__viewer.scene.getTransformNodeByName(name).rotation.y - shut - part * swing) < 0.02),
+        { timeout: 10000 }, door.leaves, open,
+      )
+      .catch(() => problems.push(`the double door: ${problem}`));
+
+  await stand();
+  await page.waitForFunction(() => window.__viewer.doorFocus, { timeout: 10000 });
+  await page.keyboard.press("e");
+  await both(1, "E doesn't open both leaves");
+  await shot("layout-double-door");
+  await page.keyboard.press("e");
+  await both(0, "E doesn't shut both leaves");
+  await page.evaluate(() => (window.__viewer.doors.letThrough = () => {})); // a shut door stays shut
+  for (const aside of [0.45, -0.45]) {
+    await stand(aside);
+    await page.keyboard.down("w");
+    await behind(-0.5);
+    await sleep(1500);
+    const before = await behind(-Infinity);
+    await page.keyboard.up("w");
+    check(before > -0.5 && before < -0.2, `a shut leaf of the double door leaves the walker ${before.toFixed(2)} m behind it`);
+  }
+  await page.evaluate(() => delete window.__viewer.doors.letThrough);
+  await stand();
+  await page.keyboard.down("w");
+  await both(1, "its leaves don't open for someone who walks up to it");
+  const after = await behind(1.3);
+  await page.keyboard.up("w");
+  check(after > 1.2, `nobody gets through the double door: ${after.toFixed(2)} m behind it`);
+  await both(0, "its leaves stay open behind someone");
+  log("both leaves of a double door open and shut with E, stop the walker while they are shut, and open for whoever walks through");
+  await close();
+}
+
 async function desktopEditor() {
   const { page, shot, close } = await open("/plans/p1", 1440, 900, { signedIn: true });
   await click(page, "From above");
@@ -241,8 +313,7 @@ async function phoneEditor(width, height) {
   await shot(`layout-phone-${width}`);
 
   const pose = () => page.evaluate(() => ({ ...window.__viewer.cameras.walker.position, yaw: window.__viewer.cameras.walker.rotation.y }));
-  const drag = async (dx, dy) => {
-    const [x, y] = [width / 2, height * 0.6];
+  const drag = async (dx, dy, [x, y] = [width / 2, height * 0.6]) => {
     await page.touchscreen.touchStart(x, y);
     for (let i = 1; i <= 5; i++) {
       await page.touchscreen.touchMove(x + (dx * i) / 5, y + (dy * i) / 5);
@@ -262,6 +333,26 @@ async function phoneEditor(width, height) {
   const turned = (await pose()).yaw - walked.yaw;
   check(turned > 0.2, `${at}: dragging right turned ${turned.toFixed(2)} rad`);
   check(!(await page.$(".touch-hint")), `${at}: touch instructions still showing after dragging`);
+
+  // In front of a door: a tap on its button opens it, and a finger that only begins on the button walks
+  await page.evaluate(() => {
+    const { cameras, spec } = window.__viewer;
+    const { position: [x, , z], rotationY: yaw } = spec.openings.find(({ type, id }) => type === "door" && id !== "door_1");
+    [cameras.walker.position.x, cameras.walker.position.z] = [x - 2 * Math.sin(yaw), z - 2 * Math.cos(yaw)];
+    cameras.walker.rotation.set(0, yaw, 0);
+  });
+  const doorSays = (text) => page.waitForFunction((t) => document.querySelector(".door-button")?.innerText === t, { timeout: 10000 }, text).then(() => true, () => false);
+  check(await doorSays("Open the door"), `${at}: no button for the door 2 m ahead`);
+  const button = await page.$eval(".door-button", (e) => {
+    const { left, top, width, height } = e.getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
+  });
+  await page.touchscreen.tap(...button);
+  check(await doorSays("Close the door"), `${at}: a tap on its button did not open the door`);
+  const there = await pose();
+  await drag(0, -100, button);
+  const { _x, _z } = await pose();
+  check(Math.hypot(_x - there._x, _z - there._z) > 0.1, `${at}: a finger that began on the door's button did not walk`);
 
   await click(page, "From above");
   await planIsClear(page, `${at} from above`);
@@ -293,6 +384,20 @@ async function phoneEditor(width, height) {
   await close();
 }
 
+/** The sizes of many rooms on a phone: the button at the bottom doesn't lie over the end of the list. */
+async function manyRooms() {
+  const { page, shot, close } = await open("/plans/office", 360, 640, { phone: true, signedIn: true });
+  await openDrawer(page, "Sizes");
+  const covered = await page.evaluate(() => {
+    const panel = document.querySelector(".hud");
+    panel.scrollTop = panel.scrollHeight;
+    return panel.querySelector(".room-sizes").getBoundingClientRect().bottom - document.querySelector(".sheet-open").getBoundingClientRect().top;
+  });
+  await shot("layout-phone-sizes");
+  check(covered <= 0, `on a phone, "Edit this plan" covers the last ${Math.round(covered)} px of "Sizes"`);
+  await close();
+}
+
 async function landing() {
   for (const width of [320, 360, 390, 420]) {
     const { page, shot, close } = await open("/", width, 800, { phone: true, flat: true });
@@ -309,6 +414,27 @@ async function landing() {
     await close();
   }
   log("Log in shows and fits at 320, 360, 390 and 420 px");
+}
+
+/** What the browser's tab says. A page has another title than the one before it, also when no page is loaded for it. */
+async function titles() {
+  const { page, close } = await open("/", 1280, 800, { signedIn: true, flat: true });
+  const said = async (path, title) => {
+    if (path) await page.evaluate((path) => [...document.querySelectorAll("a")].find((a) => a.getAttribute("href") === path).click(), path);
+    await page.waitForFunction((title) => document.title === title, { timeout: 30_000 }, title).catch(async () => {
+      check(false, `the title of ${path ?? "the front page"} is "${await page.title()}", not "${title}"`);
+    });
+  };
+  await said(null, "Walkitecture");
+  await page.waitForSelector('a[href="/plans"]');
+  await said("/plans", "Your plans – Walkitecture");
+  await page.waitForSelector('a[href="/plans/p1"]');
+  await said("/plans/p1", "demo-apartment – Walkitecture");
+  await said("/plans", "Your plans – Walkitecture");
+  await said("/play", "Play – Walkitecture");
+  await said("/play/creative", "Creative mode – Walkitecture");
+  log("every page has a title of its own");
+  await close();
 }
 
 /** The front page's cabin: the line between its drawing and its 3D picture. */
@@ -383,19 +509,29 @@ async function plans() {
     check(go === "Walk through it" && remove === "Delete", `plans at ${width}: a click on the drawing meets "${go}", one on Delete "${remove}"`);
     await close();
   }
-  const { page, shot, close } = await open("/plans/p2", 390, 800, { phone: true, signedIn: true, flat: true });
+  const { page, shot, close } = await open("/plans", 390, 800, { phone: true, signedIn: true, flat: true });
+  await page.waitForSelector('.plan a[href="/plans/p2"]');
+  const place = () => page.evaluate(() => Math.round(scrollY));
+  await page.evaluate(() => document.querySelector('.plan a[href="/plans/p2"]').scrollIntoView({ block: "end" }));
+  const at = await place();
+  await page.evaluate(() => document.querySelector('.plan a[href="/plans/p2"]').click());
   await page.waitForSelector(".stages .active", { timeout: 30000 });
   const [before, active] = [await page.$$eval(".stages .done", (steps) => steps.length), await page.$eval(".stages .active", (step) => step.textContent)];
   check(before === 1 && active.startsWith("Finding walls"), `an upload on its way: ${before} steps done, now "${active}"`);
   await shot("layout-processing");
-  log("the list of plans: drawings, uploads on their way and failed ones, at 1280 and 320 px");
+  await page.goBack();
+  await page.waitForSelector(".plan");
+  await sleep(500);
+  check(at > 100 && (await place()) === at, `going back to the list of plans ends ${await place()} px down in it, not ${at} px`);
+  log("the list of plans: drawings, uploads on their way and failed ones, at 1280 and 320 px; going back keeps the place");
   await close();
 }
 
 try {
-  await Promise.all([landing(), drawnAndBuilt(false), drawnAndBuilt(true), plans()]);
+  await Promise.all([landing(), drawnAndBuilt(false), drawnAndBuilt(true), plans(), titles()]);
   await Promise.all([sample(), desktopEditor(), phoneEditor(390, 844)]);
-  await Promise.all([roomSizes(), phoneEditor(360, 640)]);
+  await Promise.all([roomSizes(), phoneEditor(360, 640), doubleDoor()]);
+  await Promise.all([phoneEditor(667, 375), manyRooms()]); // the first one on its side
 } catch (error) {
   problems.push(`FAILED: ${error.message}`);
 } finally {

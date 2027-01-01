@@ -41,7 +41,7 @@ def test_implausible_declared_units_are_corrected(settings):
     doc.modelspace().add_lwpolyline([(0, 0), (19, 0), (19, 10), (0, 10)], close=True, dxfattribs={"layer": "MURO"})
     result = parse_dxf(_dxf_bytes(doc), ParseOptions(), settings)
     assert result.stats["extent"] == [19.0, 10.0]
-    assert any("declares inches" in w for w in result.warnings)
+    assert any("its unit is inches, which would make it 0.483 m across" in w for w in result.warnings)
 
 
 def test_multi_leaf_walls_become_one_wall(settings):

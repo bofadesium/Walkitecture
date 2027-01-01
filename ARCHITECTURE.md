@@ -33,13 +33,13 @@ uploads. (DXF uploads work too, but DWG is the product's input format.)
 | D11 | What the 3D scene may never show | **Guardrails (§4.4):** code finds every violation and precomputes the possible fixes as validated edits; the AI only *chooses* among them (defaults without AI); a final deterministic pass enforces the hard rule (no furniture inside walls or other furniture), also after every manual edit. Corrections are stored in the building model, so re-rendering keeps them | The AI judges *which* mistake the drawing has; code guarantees the geometry. Nothing the AI says can produce an impossible scene | Free-form LLM geometry fixes; checking only in the frontend; asking the user to press "review" |
 | D12 | Upload latency | **Background job** (`services/jobs.py`): the upload returns `status=processing` at once, the plan page shows the pipeline stage, and the job ends in `parsed` or `failed` (Retry: `POST /plans/{id}/process`). No DB transaction stays open during LLM calls; CPU-heavy steps run in worker processes | With three LLM calls at high reasoning effort a fresh drawing takes 1–4 minutes | Holding the upload request open for minutes; a separate queue service (overkill for one container) |
 | D13 | The map's end | The scene spec closes the world: open **ground** to `MAP_MARGIN` (6 m) around the building, four solid **boundary** walls and a **sky** lid on top. The viewer keeps them invisible (the ground and walls still stop the walker) and, in first person, shows the plan on a fenced lot, on a suburban street or in the countryside (`viewer/surroundings.ts` and `viewer/outdoors/`, picked under **Surroundings**). The fence stands exactly on the map's end. All of it is 3D, with real blades of grass near the walker; only the sky and the horizon are a photo. A plan has no property lines, so the lot is an assumption: the open ground around the building, with the street on the side of the widest outside door. The viewer also respawns a walker who falls or leaves the map | Walking out of a door must never mean falling out of the world or seeing a void | Infinite ground plane (still a void at the horizon); skybox only (no collision); a landscape photo on the boundary walls with a sky box (the first version: up close it looked like a painted wall); a 360° photo projected onto the ground (the second: sharp, but the grass stayed a flat picture) |
-| D14 | Finishes and the roof | The scene spec stays plain boxes with one floor and one ceiling rectangle; how the building looks is the viewer's choice, remembered in the browser (`viewer/finishes.ts`). The viewer works out the real outline (`viewer/footprint.ts`: every cell that can't be reached from outside, closing gaps up to 4 m if it has to) and gives it a floor, a ceiling and a roof (`viewer/roof.ts`: gables over the largest rectangles, each wing running into the roof before it). Dividers (`viewer/dividers.ts`) go between rooms in one space: along drawn outlines, else on the shortest cut between the two names, which is a guess. None of it is solid; the spec's boxes still stop the walker | Drawings carry no materials, roof or, mostly, room outlines, and edits must keep working without the server knowing about looks | Finishes stored per plan (needs a database change; can be added later); a hip roof over the bounding rectangle (covers the notch of an L) |
+| D14 | Finishes and the roof | The scene spec stays plain boxes with one floor and one ceiling rectangle; how the building looks is the viewer's choice, remembered in the browser (`viewer/finishes.ts`). The viewer works out the real outline (`viewer/footprint.ts`: every cell that can't be reached from outside, closing gaps up to 4 m if it has to, for the whole building or only for a hallway behind an entrance without a door) and gives it a floor, a ceiling and a roof (`viewer/roof.ts`: gables over the largest rectangles, each wing running into the roof before it). Dividers (`viewer/dividers.ts`) go between rooms in one space: along drawn outlines, else on the shortest cut between the two names, which is a guess. None of it is solid; the spec's boxes still stop the walker | Drawings carry no materials, roof or, mostly, room outlines, and edits must keep working without the server knowing about looks | Finishes stored per plan (needs a database change; can be added later); a hip roof over the bounding rectangle (covers the notch of an L) |
 | D15 | Story, creative and demo mode | Three modes under `/play` that run entirely in the browser: on plans of their own, without an account or the backend. Three of those were read from the sample drawings once (`play/plans/samples/`) and don't change when the server reads drawings better, because the jobs are about them; the others are drawn in code. They put their own panels over the same viewer (`ViewerPage`'s `overlay` and `look`) instead of having one of their own. Story mode is data (`play/story/jobs.ts`) and one pure function that plays it (`run.ts`: `act(run, event)`), so the page and the board in a headset ask the same things, and tests can play whole jobs. Creative mode builds the scene spec in the browser (`play/plans/build.ts`, a port of `services/babylon_scene.py`; a test compares the two). Demo tours are worked out from the plan (`play/demo/tour.ts`), so any plan can have one | Before an upload there was only one sample office to walk through. A game gives people a reason to walk, judge and change a plan, and without the backend a drag shows at once and nothing is lost when the server is down | Creative mode through `POST /edits` (an account, and a round trip for every drag); recorded camera paths (wrong as soon as a plan changes); a separate page with its own renderer (two viewers to keep alike) |
 | D16 | Reading uploaded files | `dwg2dxf`, OpenCV and PDFium run in a **sandbox** (`services/sandbox.py`): one short-lived process per file that starts without the server's environment, locks itself with Linux's **Landlock** (reads only system libraries and its temp folder, no view of other processes and, from Linux 6.7, no TCP) and has limits on memory, CPU time and file size. Results come back as plain files, checked before use | They are C and C++ code reading files from strangers, next to the OpenAI key and the database password. A picture of 1.6 MB could also fill the server's memory. This needs no extra container or rights; without Landlock (Linux before 5.13, Docker before late 2022) the empty environment, the hidden server process and the limits remain | A second container without network or secrets: stronger, since not even the kernel's process list is shared, but another service to deploy and a protocol to keep; the next step if this grows beyond a demo. The parse workers alone: they inherit the secrets, and answer with pickles, which can run code in the server |
 | D17 | The career: money, levels and lives | One set of rules over story and creative mode (`play/career/career.ts`, pure functions): a plan starts with 100 points, corrections cost points, and the level says how many must be left (easy 60, medium 75, hard 90) and how many lives there are (5, 4, 3). A plan that passes pays once, one that doesn't costs a life. What it pays is a month of a real starting salary (`pay.ts`: U.S. Bureau of Labor Statistics, May 2025, 10th percentile, each with its source). In creative mode three clients (`play/creative/clients.ts`, data like story mode's jobs) hand over a wish list; `survey.ts` measures the drawn plan (rooms, doors, windows, ways, what stands where) and `check.ts` compares the two. The same input always gives the same points, and every point lost has a sentence that says why. Kept in localStorage, next to the plans | Points need something to be measured against: a list of wishes is that, and a player can read it before drawing. Fixed rules can be tested: `npm test` draws a plan with 100 points for every client | An AI as the judge (costs money, needs the backend, and two tries at one plan could get two scores); points for the plans people draw for themselves (nobody asked for anything there); accounts and a leaderboard on the server (needs a database change, and scores from a browser can't be trusted) |
-| D18 | The plan seen from above | It looks like a floor plan on paper. Every door shows its open leaf and the quarter circle it swings through (`viewer/swings.ts`), and the rooms' names are ordinary text on the page, laid on the free floor of their room (`viewer/nameSpots.ts`: the picture in squares of a few pixels, and the spot that covers the least, away from the floor in front of doors). They are in English like the page (`viewer/roomWords.ts`), and a name the drawing wrote beside its room goes into it (`roomLabels` in `viewer/roomSizes.ts`). In creative mode a click on a door takes the next of its four ways to open (`play/plans/doors.ts`). A way in which something is hit is drawn in red and named, not refused. The model on the table in a headset shows the doors too, and its walls are cut at 1.1 m (`viewer/cut.ts`) | People read a plan by its doors, and testers looked for a way to turn them. Names on boxes covered the furniture. Whoever turns a door in the wrong direction first wants to see why it doesn't work there | Names hanging in the 3D scene, as while walking (blurred, and in the way); choosing the way on a menu (it names what one could point at); full walls on the model (from the side, they hide everything) |
+| D18 | The plan seen from above | It looks like a floor plan on paper. Every door shows its open leaf and the quarter circle it swings through (`viewer/swings.ts`), and the rooms' names are ordinary text on the page, laid on the free floor of their room (`viewer/nameSpots.ts`: the picture in squares of a few pixels, and the spot that covers the least, away from the floor in front of doors; of rooms that are open to each other, each has the floor that the drawing gives it). They are in English like the page (`viewer/roomWords.ts`), and a name the drawing wrote beside its room goes into it (`roomLabels` in `viewer/roomSizes.ts`). In creative mode a click on a door takes the next of its four ways to open (`play/plans/doors.ts`). A way in which something is hit is drawn in red and named, not refused. The model on the table in a headset shows the doors too, and its walls are cut at 1.1 m (`viewer/cut.ts`) | People read a plan by its doors, and testers looked for a way to turn them. Names on boxes covered the furniture. Whoever turns a door in the wrong direction first wants to see why it doesn't work there | Names hanging in the 3D scene, as while walking (blurred, and in the way); choosing the way on a menu (it names what one could point at); full walls on the model (from the side, they hide everything) |
 | D19 | A drawn plan in PICO's app | The app shows the site in a panel, and hands the page to PICO Browser for VR (`pico-app/`). The two don't share their storage, so a plan that is being drawn travels in the address, after `#`, where no server sees it (`play/creative/address.ts`). Anyone can write an address, so that plan is only taken if the view can show it, its furniture and doors can only come from our own library, and Undo leads back to the plan that was there | Creative mode works without an account, and in the app it should lead into VR in one step | Saving it on the server (needs an account); passing it through the app's own web server (only there when the site is packed into the app) |
-| D20 | The clear floor at doors | One definition of the floor a door needs on both sides (`viewer/doorZones.ts`): as wide as the door and as deep as its leaf reaches, or 0.8 m at doors wider than 1.2 m. The server has kept it free for uploads and edits all along (`door_clearances`). Creative mode keeps it too: furniture is nudged out of it up to 0.6 m or refused, walls are refused, and a held door slides to where both sides are free. It is shown dashed (`viewer/zones.ts`) while someone holds something, and red where something stands in it. Whoever walks into it on their way through finds the door open, and it shuts behind them; only a shut leaf stops people | Testers found the many doors hard to get through: every one had to be aimed at and opened with E, and a leaf left open could block the next door. Creative mode kept only 0.3 m free | Always showing every zone (a plan full of dashed boxes); the walker opening every door they pass (opens doors along a hallway); no leaves at all (a plan is read by its doors); refusing plans from before that have something in a zone (they show it in red instead) |
+| D20 | The clear floor at doors | One definition of the floor a door needs on both sides (`viewer/doorZones.ts`): as wide as the door and as deep as its leaf reaches, or 0.8 m at doors wider than 1.2 m. The server has kept it free for uploads and edits all along (`door_clearances`; in front of a double door, as much as one of its leaves needs). Creative mode keeps it too: furniture is nudged out of it up to 0.6 m or refused, walls are refused, and a held door slides to where both sides are free. It is shown dashed (`viewer/zones.ts`) while someone holds something, and red where something stands in it. Whoever walks into it on their way through finds the door open, and it shuts behind them; only a shut leaf stops people | Testers found the many doors hard to get through: every one had to be aimed at and opened with E, and a leaf left open could block the next door. Creative mode kept only 0.3 m free | Always showing every zone (a plan full of dashed boxes); the walker opening every door they pass (opens doors along a hallway); no leaves at all (a plan is read by its doors); refusing plans from before that have something in a zone (they show it in red instead) |
 
 ## 3. System overview
 
@@ -99,7 +99,7 @@ synchronously with explicit parse options and without the AI steps; the demo pla
 | --- | --- | --- |
 | 1 Convert | `services/dwg_convert.py` | Detects DWG/DXF by content; runs `dwg2dxf` in the sandbox (D16); DXF cached in `plans.dxf_file` |
 | 2 Describe | `services/drawing_reader.py` (+ `classify.py`, `layers.py`) | **Descriptive drawing JSON** in `plans.drawing`: DXF version, units, extents, summary by category, layers (types + categories), blocks (insert count, category, entity types), and every model-space entity with raw geometry (drawing units), `category`, and the `reason` it was chosen |
-| 3 Build | `services/dxf_parser.py` (+ `round_walls.py`, `room_labels.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against building size (both examples declare wrong units). Geometry outside the building outline is ignored |
+| 3 Build | `services/dxf_parser.py` (+ `plain_lines.py`, `round_walls.py`, `window_walls.py`, `double_lines.py`, `half_open.py`, `room_labels.py`, `furniture_catalog.py`, `furniture_placement.py`, `furniture_llm.py`, `geometry.py`) | **Building model** in `plans.model`: walls (auto-detected centerline / double-line, multi-leaf walls merged, split walls re-joined, corners closed, round walls as rows of straight pieces), openings snapped onto walls, rooms from outlines + text labels, furniture. Units checked against the width of the doors (three of four examples declare wrong ones). Geometry outside the building outline is ignored. Of a picture or PDF, `raster_plan.py` makes the same model, without stage 2 (§4.6) |
 | 4 Scene | `services/babylon_scene.py` | **Babylon scene spec** in `plans.scene`, regenerated after every edit |
 
 Classification signals, strongest first (`classify.py`): block names in English, Spanish, Italian, French, German,
@@ -183,24 +183,76 @@ AI can choose, never invent geometry.
 The parser feeds these checks better geometry first: a window or door filling the gap between a wall's end and
 the next wall extends that wall; doors hang on the wall line through their swing arc's hinge and closed end (a
 door block's square outline touches two walls), also when the block is mirrored or stretched, and on the wall whose
-lines have a gap there; a door that fills a hallway or closet from side to side gets a thin wall of its own; two lines
-on a layer for the wall above openings ("MURO-PROY", "A-WALL-HEAD") with no door between them are a doorway without
-one; double-line pairs shorter than 0.3 m rank after long pairs and count only when they cover most of both lines
-(tile grids drawn on the wall layer used to eat partitions); what is left of a wall beside an opening (a *stub*,
-shorter than the wall is thick) counts when it goes on from a longer piece on the same line; the lines across a wall's
-ends are no faces; an open leaf drawn as loose lines beside its arc is no door of its own; a cryptic door-like name
-with an arc is not a door on a sanitary layer (shower trays).
+lines have a gap there; the arc also tells which way the door opens (`drawn_doors.py`); two doors whose leaves meet when
+they are closed, and that open to the same side, are one double door; a door that fills a hallway or closet from side to
+side gets a thin wall of its own; two lines on a layer for the wall above openings ("MURO-PROY", "A-WALL-HEAD") with no
+door between them are a doorway without one, in 3D, too; an open leaf drawn as loose lines beside its arc is no door of
+its own; a cryptic door-like name with an arc is not a door on a sanitary layer (shower trays).
+
+The two faces of a wall (`double_lines.py`): of all pairs of lines 5 to 50 cm apart, the widest come first, so that a wall
+with several layers stays one. Pairs shorter than 0.3 m rank after the long ones and count only when they cover most of
+both lines. What is left of a wall beside an opening (a *stub*, shorter than the wall is thick) counts when it goes on
+from a longer piece on the same line. The lines across a wall's ends are no faces. Lines that are left over then may be
+the faces of a wall up to 1 m thick, as in old houses: here the closest ones come first, and nothing may be between them.
+When nothing says that the lines are about walls, a wall has to end at such a thick one, and a closed box is none (a sofa,
+the frame around a sheet).
+
+Lines that are no faces, though they are on the layer of the walls (`wall_lines.py`): five or more that are as far from
+each other, such as steps and the joints between tiles, and what stands in front of a face and ends there, such as a
+handrail. The first and the last line of such a row may be faces after all, but only where no other wall wants them. Two
+dashed lines beside each other show what is above, or torn down (`Dashes` in `visible.py`). One dashed line may be a face:
+some plans show with it how far a wall goes that is the neighbors', too. Dashes that are too small or too large to be
+seen in the whole plan don't count, and neither do any when most of the walls have some.
 
 Round walls (`round_walls.py`): the building model has only straight walls, so two arcs around (nearly) one center, a
 wall's thickness apart, become a row of straight pieces that stay within 2 cm of the arc. A door in it hangs in one
 piece, and a window is cut into one window per piece. Arcs without a partner are no walls (door swings, columns),
 except where walls are drawn as single lines: there, only an arc around the end of a line is a door's swing.
 
+Walls of windows (`window_walls.py`): an outer wall that is glass from side to side has no lines of its own, so nothing
+would hold its windows. Windows that stand side by side (up to 0.5 m apart, with the doors between them) are one row;
+a row becomes a wall when no wall goes through it and both of its ends are at a wall or at another such row (a bay
+window). It is as thick as the wall it goes on from, else as the windows are drawn. A single line on a window layer
+that runs along a wall is none (curtains, an open window). Where there are short piers between the windows, these
+count as wall when a window begins at their end (*stubs*, above). Two pieces of a wall join over a gap only when doors
+and windows fill at least half of it: the open leaf of a door around the corner may reach into a wide opening.
+
+What isn't drawn as lines (`plain_lines.py`): `read_dxf` puts plain lines in the place of multilines (with the gaps that
+were cut into them) and of objects that ezdxf doesn't know but that have a picture saved with them (AutoCAD
+Architecture's `AEC_WALL`). Objects without one are left out with a warning. Filled areas on a wall layer (hatches,
+solids) count by their outline when there are hardly any lines on such layers, and a polyline with a width is a wall
+as thick as that.
+
+What one sees (`visible.py`): there is more in a drawing than it shows. `read_dxf` drops what is invisible, such as the
+other variants in a dynamic block, and such a block goes by its own name instead of "*U23". What is on a layer that is
+off or frozen is collected apart (`_Collected.hidden`). A frozen layer hides all of a block that is put on it, one that
+is off only what isn't on another layer. It counts only where one sees nothing of its kind: walls when less than a
+quarter of all are visible, doors, windows, outlines and names of rooms when there are none. Hidden furniture stays
+out. Warnings say so.
+
+How large a unit is (`drawing_units.py`): `$INSUNITS` counts when the doors confirm it, or when it makes the building 2
+to 300 m across and the doors don't say otherwise. A new drawing in AutoCAD is in inches, whatever is drawn in it then:
+three of the four real drawings in `examples/` name a wrong unit. When at least three doors, and half of them, are 0.55
+to 1.25 m wide in one unit, it is that. A drawing as large as its print gets the scale that makes its doors 0.8 m wide.
+Without doors, one that shows lengths in feet and inches (`$LUNITS`) is in inches, and others go by their size. Whenever
+it isn't what the header says, a warning tells. The doors are those that are known by name, or else what looks like one
+(`drawn_shapes.py`): a leaf, and the arc that its end swings along, which may also be many short lines, or a part of an
+ellipse in a block that was stretched.
+
+Doors without a swing (`half_open.py`): many American plans only show the leaf, half open. A line of 0.55 to 1.3 m that
+begins where a wall ends, 15 to 80° from its direction, is one when the wall goes on, or another one is across, behind
+a gap as wide as the line is long. For two leaves that face each other, the gap is twice as wide. They are looked for on
+the layers for doors and among the lines of the walls. Those on a layer for doors may be open up to 93°. Among the lines
+of the walls, one that is open that far, or that has its hinge in a corner of the room, has to have more that speaks for
+it: the end of a wall across looks the same.
+
 Rooms' names (`room_labels.py`): a text belongs to the room that its middle is in, and only when that is in a wall, to
 the one where it starts. How wide a text is, is a guess from its letters. Texts of one height and layer that are closely
 under each other, with no wall between them, are lines of one name when they name a room together and the lower one is a
 part of that ("LIVING" / "ROOM", not "KITCHEN" / "TILE FLOOR"). More than three are a list. In a mirrored block, some
-entities are seen from their back, so their points and angles go through `ocs().to_wcs()`.
+entities are seen from their back, so their points and angles go through `ocs().to_wcs()`. A room without a name goes by
+its number ("Room 101"), if that is on a layer for rooms or in a room's tag. Notes on stairs and holes ("UP", "OPEN TO
+BELOW") and the title of the plan are no names.
 
 ### 4.5 Visual review — implemented (`services/plan_images.py`)
 
@@ -221,6 +273,63 @@ Everything is stored in the building model, so re-rendering keeps the correction
 records the AI use, the classification summary, findings with decisions, changes, and notes, and the plan page shows a
 summary in its activity log.
 
+### 4.6 Pictures and PDFs — implemented (`services/raster_plan.py`)
+
+A picture has no layers and no lines, only dark and light. The building model is made with classic image processing; only
+the furniture comes from a trained model (`furniture_detector.py`, `detector/`). All later stages are the same as for a
+drawing. In pixels until the scale is known:
+
+1. **The page** (`raster_page.py`). The file is decoded in the sandbox (D16), as shades of gray. Ink is what is narrower,
+   the dark or the light, so blueprints and dark mode are inverted. A table around the paper or the black edges of a scan
+   are what touches the edge of the picture and is darker than the paper, unless many lines go on from there. They become
+   white, as does a dark bar with writing along an edge, and shadows are evened out. Most lines of a plan have one of two
+   directions: that tells how a page is turned (up to 20°), and from where a photo was taken. Below 1600 px, the picture
+   is enlarged, up to three times. Ink is what is much darker than the paper, and also a thin line that is no more than
+   gray, as in a small picture. Such a line is followed to where it is hardly gray any more (`_with_lines`).
+2. **Walls** (`raster_walls.py`) are thick strokes, gray areas, two lines each (`raster_outlines.py`), or areas with a
+   pattern of lines in them. `_find_walls` tries these one after the other, and what gives the most of a plan counts: the
+   area of the rooms (`plan_area`), and how many of the gaps between the walls make sense (`looks_right`). How thick
+   walls are is read from the ink: strokes are grouped by their thickness, and there may be several kinds, such as outer
+   walls and partitions. Of two lines each, walls are what goes around corners and is equally thick everywhere, and what
+   goes on from there. In a herringbone floor, any two boards that meet are such a corner, so small ones only count in
+   line with a larger piece (`_crumbs`). To find walls with a pattern (`raster_hatch.py`), the gaps between its lines are
+   closed, wider and wider ones, until the plan gets no better. That also joins the lines of windows, tiles, words and
+   furniture. But the lines in walls are slanted in nearly every plan, and hardly any others are, so walls are what has
+   as much of such edges in it as most of it has (`_hatched`). Only where that finds no plan, any pattern counts
+   (`_patterned`). The search ends early only with walls that are right for sure (`_Found.is_plan`). Then once more with
+   only the plan in the picture (`_closer`), because a page may be much larger.
+3. **What is no wall** (`raster_strays.py`): the leaves of open doors, the back of a bed along a wall, a sofa, a frame
+   around the page with its title block, a logo.
+4. **Gaps** (`raster_gaps.py`). From every end of a wall it goes straight ahead to the next one. A quarter circle around
+   a hinge at either side, with or without the leaf, is a door that opens that way (`raster_swings.py`), and two that
+   meet in the middle are a double door; if the leaf isn't drawn wide open, the circle ends where the leaf does. A dashed
+   circle is told by its dashes, which are equally long and equally far apart (`evenly`), and as soon as one door has
+   them, the others are looked at again with the same distance (`more_doors`). A line across the gap, inside the wall, is
+   glass, and so is a gray box; where there is nothing, it is a doorway. With lines along both faces of the wall, but none
+   between them, a door has a threshold. The joints of a tile floor look like all of these, but there are more of them
+   beside the wall, equally far apart (`_in_pattern`), or beside the circle (`_is_a_line`). Some gaps don't go from one
+   wall to the next: a door may fill a hallway from side to side, or have a window beside it. There a short post is put in
+   (`raster_posts.py`), which also makes a wall longer that is only gray for a while, below a watermark. And the slanted
+   sides of a bay window are found by the two faces of the wall, which lead from one side to the next (`raster_bays.py`).
+   Any two slanted lines may be such sides, so the faces are looked for at all positions at once, and only what has both
+   gets a closer look. In the end, each leaf is measured where its circle is darkest (`exact_leaf`).
+5. **Rooms** (`raster_rooms.py`) tell what a gap itself doesn't: a window leads outside, and there is a way into every
+   room. So a line across a gap between two rooms is a sliding door if there is no other way in; an empty gap in an outer
+   wall is a window, if doors are drawn with their swing, and otherwise all but one are, the way into the building; and
+   lines along the inner side of the wall only are the back of a sofa.
+6. **Scale.** At the right one, most doors are 0.7, 0.8 or 0.9 m wide (`_by_doors`): 2 to 3 % off on average, more in a
+   small flat with few doors. `_about` tells before that what is a door: tiles and words have many small quarter circles,
+   but not in a wall that is longer than the door is wide, and if they were doors, the walls would be half a meter thick.
+   Without doors, walls are 0.15 m thick. It can also be given.
+7. **Furniture.** The detector finds much less in a picture with twice or half as many pixels per meter as the ones it
+   learned from. So it comes last, when the scale is known, and sees the plan clean, straight, without its surroundings,
+   and at 80 pixels per meter (`detect_in_plan`). What it sees in the walls is left out: a dark end of a wall beside a
+   window looks like a shelf.
+
+`is_no_plan` refuses pages of text and photos, where the pieces are short, enclose nothing and end anywhere. Rooms have
+no names, unless the AI review reads them in the picture. Round walls are not found, nor are slanted ones of two lines
+each, unless they are the windows of a bay.
+
 ## 5. Canonical building model
 
 Source of truth: `backend/app/schemas/building.py` (Pydantic, camelCase on the wire). All lengths in meters, plan
@@ -235,7 +344,8 @@ coordinates `(x, y)`.
     {
       "id": "wall_12", "start": [0, 0], "end": [5, 0], "thickness": 0.15, "height": 3.048,
       "openings": [
-        { "id": "door_2",   "type": "door",   "offset": 0.4, "width": 0.91, "height": 2.134, "sillHeight": 0 },
+        { "id": "door_2",   "type": "door",   "offset": 0.4, "width": 0.91, "height": 2.134, "sillHeight": 0,
+          "swing": { "atStart": true, "side": 1 }, "leaves": 1 },
         { "id": "window_3", "type": "window", "offset": 2.5, "width": 1.2,  "height": 1.219, "sillHeight": 0.762 }
       ]
     }
@@ -257,6 +367,8 @@ coordinates `(x, y)`.
 | Field | Rule |
 | --- | --- |
 | `offset` | Distance along the wall from `start` to the opening's left edge |
+| `swing` | Which way a door is drawn to open, seen along the wall from `start` to `end`: the hinge at the near side of the doorway (`atStart`) or the far one, and to the left (`side` 1) or right (-1). `null` when the drawing doesn't tell |
+| `leaves` | How many leaves a door is drawn with: 1, 2 (a double door, with a hinge on both sides of the doorway), or 0 (a doorway without a door). `null` when the drawing doesn't tell |
 | Heights (settings) | wall = ceiling = `10 ft`; door sill 0, height `7 ft`; window sill `2.5 ft`, height `4 ft` (top at 6.5 ft) |
 | Furniture `category` | `bed`, `chair`, `sofa`, `desk`, `table`, `closet`, `toilet`, `bathtub`, `shower`, `sink` (a kitchen's or a washbasin: its `model` says which, `kind_of`), `kitchen` (counter/cabinet unit), `fridge`, `cabinet` (low or filing), `dresser`, `nightstand`, `bookshelf` (`schemas/parse.py FURNITURE_CATEGORIES`) |
 | Furniture `model` | GLB file name from the catalog (`furniture_catalog.py`) |
@@ -281,11 +393,11 @@ meters, **y up; plan x → x, plan y → z**.
 | Walls | One height (10 ft). Split into `wall` boxes around openings; connected ends are extended to where the outer faces meet, so corners close at any angle (`_end_extension`, and `reach` in the browser's copy) |
 | Doors | Open from 0 to 7 ft; a `header` box of the wall's thickness from 7 ft to the wall top |
 | Windows | Open from 2.5 to 6.5 ft; a `sill` box below, a `header` above, a thin `glass` pane in between |
-| `openings[]` | Opening centers, sizes, and rotation (for picking and highlighting); single doors (≤ 1.2 m) carry a `leaf` |
-| Door `leaf` | `{url, hinge, rotationY, swing, modelPosition, modelRotationY, scaling, size}`: the door GLB on a pivot at the hinge; `rotationY + swing` = open (88°). `services/doors.py` tries both jambs × both sides and keeps the swing that sweeps through no furniture or other wall; ties go to the hinge nearer a corner. An open leaf must never cut the 0.9 m walking path between two doors of the room it opens into (so it never stands across a hallway or in front of another doorway): that comes before everything else, and a door that would block whichever way it opens gets no leaf. Doors whose swings can meet choose together so no two leaves sweep the same floor; when no combination works, the narrower door gets no leaf (an open doorway) |
+| `openings[]` | Opening centers, sizes, and rotation (for picking and highlighting); doors of up to 1.2 m carry a `leaf`, double doors of up to 2.4 m a `secondLeaf`, too |
+| Door `leaf` | `{url, hinge, rotationY, swing, modelPosition, modelRotationY, scaling, size}`: the door GLB on a pivot at the hinge; `rotationY + swing` = open (88°). `services/doors.py` tries both jambs × both sides and keeps the swing that sweeps through no furniture or other wall; ties go to the way the door is drawn (`swing`), then to the hinge nearer a corner. An open leaf must never cut the 0.9 m walking path between two doors of the room it opens into (so it never stands across a hallway or in front of another doorway): that comes before everything else, and a door that would block whichever way it opens gets no leaf. For the way a door is drawn, it is enough that the 0.6 m walker gets past it. Doors whose swings can meet choose together so no two leaves sweep the same floor; when no combination works, the narrower door gets no leaf (an open doorway). The two leaves of a double door open to the same side, and count as one door in all of this |
 | `furniture[]` | `{id, category, model, url, position, rotationY, scaling, footprintCenter, footprint, facing}`; `url` is `/furniture/<file>`, served from `frontend/public/furniture/` |
 | `rooms[]` | Label positions |
-| `camera` | First-person spawn point at eye height (6 ft walker: 1.709 m), `bodyHeight`, plus a target. The roomiest room label (≥ 0.5 m clear); without one, the roomiest spot on a 0.5 m grid over the rooms' floor, never inside a wall or furniture |
+| `camera` | First-person spawn point at eye height (6 ft walker: 1.709 m), `bodyHeight`, plus a target. The roomiest room label (≥ 0.5 m clear); without one, the roomiest spot on a 0.5 m grid over the rooms' floor, never inside a wall or furniture. The viewer starts a walk where there is more to see (§7, "Loading") |
 | `materials` | Color + alpha per mesh `kind` |
 | `bounds` · `mapBounds` | Building extents · the walkable map (building + `MAP_MARGIN`) |
 
@@ -343,7 +455,8 @@ frontend/
       roomWords.ts          room names in English, from Spanish, Catalan, Italian, French, Portuguese and German
       cut.ts                low walls for the model on the table
       engine.ts             Viewer: load(spec, {keepCamera}), applyUpdate(spec, affectedIds), pick, select,
-                            cameraForward; HighlightLayer selection; spawn faces the longest clear sightline
+                            cameraForward; HighlightLayer selection
+      firstView.ts          where a walk starts: the spot from which one sees most
       registry.ts           objectId (wallId / furniture id / room id) → nodes, for partial rebuilds
       load/boxes.ts         spec.meshes → boxes; collisions on wall/header/sill/glass/floor/ground/boundary
                             (ground and boundary walls invisible, no sky box)
@@ -388,7 +501,10 @@ frontend/
 ```
 
 Behaviour:
-- **Loading:** a fresh load spawns at `spec.camera` facing the most open direction. Edits, undo, and AI fixes call
+- **Loading:** a walk starts where one sees farthest, and most of the furniture and the windows (`firstView.ts`). Spots every
+  0.5 m are compared, in all directions, wherever one can walk to from `spec.camera`: that is the middle of a room, where a
+  wall is often all there is to see. A page can also name a view of its own (`startView`, `START_VIEWS` for the public sample).
+  Where walls don't close a room in, it is `spec.camera`, facing the most open direction. Edits, undo, and AI fixes call
   `applyUpdate` / `load(…, {keepCamera: true})`, so the walkthrough continues from the same spot.
 - **`applyUpdate`:** disposes and recreates only the meshes of walls / furniture in `affectedIds` (an affected opening
   rebuilds its wall); `"building"` (e.g. ceiling height) rebuilds everything but keeps the camera.
@@ -405,10 +521,10 @@ Behaviour:
   loads and the activity log lists what the automatic checks changed) or `failed` (error + Retry).
 - **AI panel:** hidden (`SHOW_AI_TOOLS = false` in `PlanPage.tsx`): classification and review run on every upload. The
   component and the `/review`, `/classify` endpoints are kept.
-- **Doors:** single doors start closed. In first person, a door opens for whoever is about to walk through it, not for who
+- **Doors:** they start closed. In first person, a door opens for whoever is about to walk through it, not for who
   walks past, and shuts 0.8 s after they have left its clear floor (D20). A door (or open doorway) under the crosshair within
-  2.5 m can also be opened or closed with E; that one stays as it is, also across edits. A door swings on its hinge in 0.45 s
-  and blocks the walker only while it is shut.
+  2.5 m can also be opened or closed with E; that one stays as it is, also across edits. A door swings on its hinge in 0.45 s,
+  both leaves of a double door together, and blocks the walker only while it is shut.
 - **The clear floor at doors** shows in creative mode while something is held, for the door under the pointer, and in red
   wherever something stands in it. Holding a thing over it says "The door needs this space."
 - **Seen from above:** doors show how they swing, and names lie on the free floor (D18). In creative mode, a click on a door or
@@ -448,8 +564,25 @@ backend/app/
     classify.py, layers.py  classification rules
     room_names.py         what rooms are called, in seven languages
     dxf_parser.py         DXF → building model
+    double_lines.py       its walls: which two lines are the faces of one, also in old houses
+    wall_lines.py         lines on the walls' layers that are none, such as steps, tiles and handrails
     round_walls.py        its round walls
+    window_walls.py       its walls that are nothing but windows
+    plain_lines.py        multilines, objects of other programs and filled areas as lines
+    visible.py            what one sees of it: layers that are off, dynamic blocks
+    drawing_units.py      how large its unit is, whatever its header says
+    drawn_shapes.py       what is drawn in it, whatever that is called, and what looks like a door
+    half_open.py          its doors that are drawn half open, without their swing
+    drawn_doors.py        how its doors are drawn: one or two leaves or none, and which way they open (pictures, too)
     room_labels.py        its rooms' names: texts of one or several lines, tags
+    raster_plan.py        picture or PDF → building model (§4.6)
+    raster_page.py        the page in it: dark on white and straight, without the table it lies on
+    raster_walls.py, raster_outlines.py, raster_hatch.py  its walls: thick strokes and areas, two lines each, hatched ones
+    raster_lines.py, raster_swings.py    the other lines, and the swings of doors in them
+    raster_gaps.py, raster_rooms.py      what is in the gaps between the walls, and what the rooms tell about that
+    raster_posts.py, raster_bays.py      gaps that no wall ends at: doors across a hallway, the sides of a bay window
+    raster_strays.py      what looks like a wall and is none
+    furniture_detector.py furniture in a picture, by the trained model in detector/
     furniture_catalog.py, furniture_placement.py, furniture_llm.py, glb_bounds.py
     babylon_scene.py      model → scene spec (walls, openings, furniture, map end)
     doors.py              door leaves: hinge side and swing that clear furniture and each other
@@ -674,7 +807,7 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 | Today's AI calls used up | like "LLM unavailable" below, until midnight UTC |
 | Picture with too many pixels, or a file that unpacks to too much | plan saved with `status=failed` and what to do about it |
 | Converter fails or times out | plan saved with `status=failed` and an `error` message; re-parse or delete |
-| No walls found | fallback: layer `0` linework when wall layers are sparse; warning; `failed` if still empty |
+| No walls found | fallback: layer `0` linework when wall layers are sparse; warning; `failed` if still empty. For a picture: `failed`, with the ways in which walls may be drawn |
 | Furniture block not identified | LLM category if a key is set, otherwise listed in `parseStats.unresolvedFurnitureBlocks` |
 | LLM unavailable | rules only; edits use the rule-based interpreter; classify/review return `503 llm_unavailable` |
 | Invalid edit | `422` with `problems[]`; model unchanged |
@@ -714,11 +847,12 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 - **Outdoors test:** `npm run e2e:outdoors -- <baseUrl>` lays both settings around every contract fixture and checks the
   fence on all four sides, grass in the yard but not in the house or on paths, clear doors, how much there is to draw,
   how the grass follows the device's speed, and that the fence and trees stop the walker. No backend needed.
-- **Layout test:** `npm run e2e:layout -- <baseUrl>` opens the viewer, the plans and the front page on a desktop and on phones:
-  nothing covers the plan, buttons are large enough for a finger, and dragging walks, turns and moves the line on the front
-  page. No backend needed.
+- **Layout test:** `npm run e2e:layout -- <baseUrl>` opens the viewer, the plans and the front page on a desktop and on phones,
+  upright and on their side: nothing covers the plan, buttons are large enough for a finger, dragging walks, turns and moves the
+  line on the front page, and going back to the list of plans finds the same place. No backend needed.
 - **Setbacks test:** `npm run e2e:setbacks -- <baseUrl>` answers for the server, badly: a login, the page of a plan that is
-  being built and the list of plans get over an outage, a slider goes back when a change isn't possible, a change made right
-  before leaving is kept, and two tabs share one career. No backend needed.
+  being built and the list of plans get over an outage, nobody is called back by an upload that they left, a slider goes back
+  when a change isn't possible, a change made right before leaving is kept, Undo shows what another tab has changed, and two
+  tabs share one career. No backend needed.
 - **Headset test:** `npm run e2e:xr -- <baseUrl>` walks a plan in an emulated headset, in VR and mixed reality, with controllers
   and with the keyboard alone, and checks the card, the vignette, the doors and the model on the table. No backend needed.

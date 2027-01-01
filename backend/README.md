@@ -184,9 +184,9 @@ turned so their **front faces away from the wall they stand against**; chairs ne
 it. Blocks the rules cannot identify are sent to the LLM for a category when `OPENAI_API_KEY` is
 set (placement stays rule-based); the rest are listed in `parseStats.unresolvedFurnitureBlocks`.
 
-Results on `/examples`: the call center gives 43 walls, 11 windows, 17 doors, 13 labelled rooms,
-and 20 furniture models; the apartment gives 26 walls, 6 windows, 7 doors, 8 named rooms, and 17
-furniture models.
+Results on `/examples`: the call center gives 27 walls, 11 windows, 21 doors (three of them double
+doors), 13 labelled rooms, and 18 furniture models; the apartment gives 23 walls, 7 windows, 9 doors,
+8 named rooms, and 20 furniture models.
 
 ## Floor plan pictures and PDFs
 
@@ -194,22 +194,26 @@ furniture models.
 the same building model a drawing gives, so the checks, the AI review and the 3D scene are shared
 (`pipeline.build_image_model`). Classic image processing, no trained model:
 
-- **Walls** are the thickest long strokes. Their usual width is measured from the ink; text, swings and
-  furniture outlines are thinner and are dropped. Dark-mode plans (light walls on a dark background) are
-  inverted, phone-photo lighting is flattened, a scan rotated up to 20° is straightened, and walls drawn as
-  two thin outlines are filled first. Grey furniture fills under black walls are told apart by their tone.
-- **Openings** are the gaps between wall pieces: a quarter-circle swing (or two half ones) makes a door,
-  thin lines across the gap inside the wall make a window, an empty gap between two wall pieces in line is
-  a doorway, an empty gap beside a short stub stays open.
-- **Scale** comes from the door gaps (taken as 0.8 m each), else from the wall thickness (0.15 m), or is
-  given (`pixels_per_meter`).
+- **The page** (`services/raster_page.py`) is made clean and straight first. Light lines on a dark or colored page are
+  inverted, whatever is around a sheet of paper (a table, the black edges of a scan) and shadows on it are taken away, and
+  a photo from the side or a scan rotated up to 20° is straightened.
+- **Walls** are thick strokes, gray areas, two lines each, or areas with a pattern of lines in them. These ways are
+  tried one after the other, and what gives the most of a plan is taken. How thick walls are is measured from the ink;
+  there may be several kinds, such as outer walls and partitions. Furniture, open doors and a frame around the page are
+  told apart from walls.
+- **Openings** are the gaps between wall pieces: a quarter-circle swing makes a door that opens that way (two half ones
+  a double door), a line across the gap inside the wall makes a window, an empty gap of door size is a doorway. The rooms
+  on both sides tell a sliding door from a window, and a window that is drawn as an empty gap from a doorway.
+- **Scale** comes from the doors (most are 0.7 to 0.9 m wide, as is each leaf of a double door), else from the wall
+  thickness (0.15 m), or is given (`pixels_per_meter`).
 - **Rooms** are the enclosed spaces once every opening is closed; they are named `Room 1`, `Room 2`… (no text
   reading yet; the AI review sees the picture and can rename them).
-- **Furniture** comes from the detector (`furniture_boxes`: category and box in the picture's pixels).
+- **Furniture** comes from the trained detector (`services/furniture_detector.py`), once the walls and the scale are known:
+  it is shown the plan clean, straight and at the size that it learned from (`detect_in_plan`).
 
-`examples/floor-plan-darkmode.png` (a 36'-0" × 52'-4" house) comes out 10.95 × 16.02 m against
-10.97 × 15.95 m, with 25 walls, 12 doors, 13 windows and 10 rooms; it is also a viewer fixture
-(`/viewer?fixture=floor-plan-darkmode`).
+ARCHITECTURE.md §4.6 says how it works. `examples/floor-plan-darkmode.png` (a 36'-0" × 52'-4" house) comes out
+11.28 × 16.47 m against 10.97 × 15.95 m, with 26 walls, 16 doors, 9 windows and 12 rooms; it is also a viewer fixture
+(`/viewer?fixture=floor-plan-darkmode`). `tests/test_plan_pictures.py` draws one flat in all these ways.
 
 ## LLM classification and review
 
@@ -279,6 +283,7 @@ app/
     classify.py, layers.py  entity classification (block names, layers, geometry)
     dxf_parser.py         DXF -> building model (walls, openings, rooms, furniture)
     raster_plan.py        floor plan picture / PDF -> building model (walls, doors, windows, rooms)
+    raster_*.py           its parts: walls, outlined walls, gaps, rooms, what is no wall (ARCHITECTURE.md §4.6)
     furniture_*.py        GLB catalog, rule-based placement, LLM fallback; glb_bounds.py measures GLBs
     babylon_scene.py      building model -> Babylon.js scene spec (module 2)
     edits.py, geometry.py allowlisted edits + validation

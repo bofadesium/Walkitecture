@@ -2,6 +2,106 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-01 — The furniture detector v4 and the new way of reading pictures, together
+
+- **v4 finds 25 of the 39 pieces of furniture in `examples/floor-plan-darkmode.png`, and v3 17,** now that the
+  detector sees an upload clean, straight and at 80 pixels per meter. Read the way it was before, v4 found 28 and v3
+  18. v4's one wrong box is the great room's second sofa, taken for a bed. The washer and dryer are no longer a
+  shower. The example's 3D plan has 34 pieces with v4 and 21 with v3, all three toilets among them.
+- **One way of making one piece of what a tile's edge cuts in two.** Both changes brought one: `join_cut` stays, and
+  `_without_halves` goes. On 120 large generated plans, v4 with `join_cut` gets 20,983 pieces right and 1,749 boxes
+  wrong, with `_without_halves` 20,977 and 1,765, and with neither 20,911 and 1,837. `join_cut` also joins a piece
+  larger than the overlap of two tiles, which neither tile sees whole. The joined piece keeps the score of the box
+  that it joins.
+- **A "fridge" with a side shorter than 50 cm is a sink** where the boxes get their size in meters (`_sized` in
+  `furniture_detector.py`), so `eval_detector.py` counts it the way an upload has it.
+- How it works: `join_cut` and `detect_in_plan` in `furniture_detector.py`; the scores are in `detector/models/README.md`.
+- Tested: 1,823 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff, on both changes together.
+  The two tests that run v4 on the example ask for what it does there now. The test of the small fridges runs
+  `detect_in_plan` and fails without the rule.
+
+## 2026-12-31 — More furniture is found in plans drawn to sell a house, and a piece cut by the detector's tiles is one piece
+
+- **The new detector, v4, finds 28 of the 39 pieces of furniture in `examples/floor-plan-darkmode.png`, where v3
+  found 18,** with 1 wrong box instead of 3: 10 of its 14 chairs (v3: 4), among them 5 dining chairs, all 3 beds,
+  both tables, a shower and a sink. Its 3D plan has 34 pieces instead of 21: the dining table with its chairs, the
+  bed of the middle bedroom, where a table stood, and two washbasins in the primary bath, where a fridge stood. It
+  still misses the closets, the cooktop, the kitchen's double sink, both double vanities, 3 of the 4 bar stools and
+  the primary bath's shower, and it takes the washer and dryer for a shower.
+- **On plain line drawings it is a little behind:** 0.865 mAP50 on the 1,538 real test drawings, against 0.873 for
+  v3 and 0.886 for v1. Sofas lost most (0.834 against 0.864 mAP50-95): none of the generated houses it learned from
+  had one. Those of the next round do.
+- **v4** (`detector/models/furniture-v4.onnx`) is v3 trained for one more round of 20 epochs on 9,809 pictures,
+  among them 1,500 generated houses drawn the way American presentation plans are and 1,200 shaded copies of them.
+  It is the default of the backend and the Docker image now. `DETECTOR_MODEL_PATH` still picks another one.
+- **A piece of furniture that the edge of a tile cuts in two is one piece.** The detector looks at a picture in
+  overlapping squares of 1,024 pixels. A bed across the edge of one square was found whole in the other one and as
+  its lower half in this one, and the plan got two beds there. On 120 large generated plans, this takes away 1,301
+  of v4's 3,065 wrong boxes and finds 8 more pieces; for v3, 1,227 of 4,817 wrong boxes, and 2 pieces fewer.
+- **A "fridge" with a side shorter than 50 cm is a sink.** v4 took the primary bath's two basins for fridges.
+- How it works: `join_cut` in `furniture_detector.py`, `FRIDGE_MIN` in `furniture_catalog.py`; the scores are in
+  `detector/models/README.md`.
+- Tested: 1,070 backend tests (55 skipped here: no database and no `dwg2dxf`) and ruff. 6 tests are new and 2 now
+  ask for what v4 does; all 8 fail without these changes. `eval_detector.py` gives v4 the same scores here as on the
+  Jetson. The example was uploaded with v3 and with v4 and looked at from above in the viewer.
+
+## 2026-12-31 — Generated houses have sofas, and bathrooms with a sink, a toilet and a shower or tub
+
+This is about the pictures the furniture detector trains on. Nothing changes in the app.
+
+- **Living rooms have sofas.** None of the 1,500 houses drawn for the next round of training had one: the generator had
+  no drawing of a sofa. Now every living room gets one, often with a second one across from it or at a right angle, or
+  armchairs, some of them turned 45° as presentation plans draw them, around a coffee table, and now and then side
+  tables. A room too small for that gets a sofa against a wall, some with a chaise at one end. Sofas and armchairs are
+  labeled sofa, which the app makes an armchair up to 1.3 m. In the same 150 houses there are 271 of them where there
+  were none, and all 164 living rooms have one.
+- **Bathrooms have a toilet, a sink and a shower or a bathtub.** The sink and the shower were left out of some, and
+  didn't fit in others. Of 344 bathrooms, 328 have a sink now (232 before), 323 a shower or bathtub (203) and 336 a
+  toilet (344). A house's pieces get more tries to find a place, also in the corners of a room.
+- **A vanity is one sink**, the whole counter, as `detector/eval/` counts a double vanity. Each basin was one.
+- **In shaded copies, one rug lies under a living room's seats,** not one under each sofa.
+- **An oval table no longer stops the generator.** When its round ends came less than 2 px apart, Pillow failed: on the
+  Jetson's 10.2, and on 13 too. Such a shape is drawn with its ends meeting now; every other one as before.
+- Without `--whole-house`, `synth_furniture.py` draws exactly what it drew before: 30 plans came out byte for byte the
+  same, with Pillow 10.2 and 13.
+- How it works: `make_sofagroup`, `_couch`, `draw_sofa`, `place_free`, `ALWAYS` and `_Draw.rounded_rectangle` in
+  `synth_furniture.py`; `rug_spots` in `shade_aug.py`.
+- Tested: 113 detector tests on Pillow 13 and on the Jetson's 10.2, 44 of them new. They and the changed test of whole
+  houses fail with the code before. Looked at 200 sofa groups and at a house and its shaded copies.
+
+## 2026-12-31 — Generated houses are planned as a whole, and their shaded copies look more like real ones
+
+This is about the pictures the furniture detector trains on. Nothing changes in the app.
+
+- **A generated house has the rooms a house has.** Each room's kind was picked by its size alone: of 150 houses, 77
+  had no bathroom and 55 had two kitchens or more, and 40 had a room of over 60 m², up to 252 m², with little in it.
+  Now a house of three rooms or more has one kitchen and one living room among its largest rooms, a bathroom for
+  about every five rooms, a dining room in most, and bedrooms and offices for the rest. No room is longer than 6 to
+  8 m, so the largest of 1,564 rooms has 45 m². 150 houses now hold 330 toilets instead of 142, and 139 showers
+  instead of 68.
+- **A kitchen has its stove.** Its counter goes along a long wall, or another one where a door is in the way, and
+  holds at least the stove when the sink doesn't fit too. 150 houses have 139 stoves, where they had 84. Kitchens
+  and great rooms may have a dining table.
+- **Room names in bold keep their letters apart.** They were drawn so bold that the letters ran together.
+- **In shaded copies, beds and other pieces are grey all over.** When only a part of a piece's outline was closed,
+  such as the pillows of a bed drawn without its foot, only that part was filled.
+- **Rugs and floors end at the walls.** A rug under a bed that stands against a wall went on in the next room, and
+  a room could have two floors, which met in its middle. Walls, and doors drawn with their swing, part them now.
+- Without `--whole-house`, `synth_furniture.py` draws exactly what it drew before: 30 plans came out byte for byte
+  the same.
+- How it works: `house_kinds`, `split_rooms` (its `max_side`), `place_counter` and `bold_text` in
+  `synth_furniture.py`; `enclosed_by` and `_rug` in `shade_aug.py`.
+- Tested: 69 detector tests, 6 of them new, which all fail without the change. Looked at 5 houses and their shaded
+  copies.
+
+## 2026-12-31 — A generated bathroom called "BAÑO" is written without a box in its name
+
+- **The font of the generated plans has no "Ñ"**, so it drew a box in "BAÑO", which no real plan has. The name is "BANO"
+  now, as drawings in CAD fonts without that letter write it. The houses for the next round of training on the Jetson
+  were made before this: about one in seven has such a box in a bathroom's name, which is labeled as nothing.
+- Tested: 63 detector tests, 1 of them new, which fails without the change: every room name is checked against the
+  font's letters.
+
 ## 2026-12-31 — American CAD drawings and old houses: the right size, open doors without a swing, and thick walls
 
 - **A drawing has its real size, whatever unit it names.** Many name none or a wrong one: a new drawing in AutoCAD is in inches,

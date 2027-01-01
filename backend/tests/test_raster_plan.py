@@ -256,6 +256,25 @@ def test_pdf_and_transparent_png():
     assert result.stats["doorCount"] == 3 and len(result.building.rooms) == 3
 
 
+def test_a_detected_fridge_too_small_for_one_is_a_basin(monkeypatch):
+    """v4 takes a vanity's basins for fridges. A fridge is 0.6 m or more each way; a box 0.4 m deep is a sink."""
+    from app.services import furniture_detector, plan_images
+
+    plan = parse(png(draw_plan()), ppm=PPM)
+    left, _, _, top = plan_images.crop_to(plan.building)
+    seen = [  # x0, y0, x1, y1 in plan meters
+        (8.0, 2.6, 8.45, 3.0),  # a basin
+        (8.0, 1.8, 8.55, 2.2),  # a wider basin: wide enough, but not deep enough
+        (1.0, 6.3, 1.7, 7.0),  # a fridge
+    ]
+    at = furniture_detector.SEEN_AT
+    boxes = [("fridge", *(at * v for v in (x0 - left, top - y1, x1 - left, top - y0)), 0.8) for x0, y0, x1, y1 in seen]
+    monkeypatch.setattr(furniture_detector, "detect_furniture", lambda *_: boxes)
+    found = furniture_detector.detect_in_plan(draw_plan(), plan.building, plan.stats, Settings(_env_file=None))
+    assert [kind for kind, *_ in found] == ["sink", "sink", "fridge"]
+    assert np.allclose([box for _, *box, _ in found], seen, atol=0.02)
+
+
 def as_saved_by_a_phone(picture: np.ndarray, tag: int, kind: str = "JPEG") -> bytes:
     """`picture` stored the way the sensor lay, with the EXIF tag that says how to turn it."""
     turned = {
@@ -454,15 +473,18 @@ async def test_uploaded_picture_without_a_detector_model_still_builds(settings):
 @pytest.mark.skipif(not (EXAMPLE.is_file() and BUNDLED_DETECTOR_MODEL.is_file()), reason="needs detector/models/")
 async def test_uploaded_example_picture_gets_furniture_from_the_bundled_model(settings):
     """The suite turns the detector off. With the default model, the example's bedrooms, living room and bathrooms
-    get their grey furniture: v1 put 4 pieces into its 3D plan, all of them in the bathrooms and the kitchen."""
+    get their grey furniture: v3 puts 21 pieces into its 3D plan and v4 34. Among those are all 3 beds and a fourth
+    one on the great room's second sofa, 9 chairs, all 3 toilets and the primary bath's two basins, which v4 takes for
+    fridges."""
     from app.services import pipeline
 
     with_model = settings.model_copy(update={"detector_model_path": str(BUNDLED_DETECTOR_MODEL)})
     built = await pipeline.build_image_model(EXAMPLE.read_bytes(), with_model, ai=False)
     detected = Counter(f.category for f in built.result.building.furniture if f.matched_by == "detector")
-    assert built.error is None and sum(detected.values()) >= 15, detected
-    assert detected["toilet"] >= 2 and detected["bed"] >= 2, detected
-    assert detected["sofa"] >= 1 and detected["nightstand"] >= 4, detected
+    assert built.error is None and sum(detected.values()) >= 30, detected
+    assert detected["toilet"] == 3 and detected["bed"] >= 3 and detected["chair"] >= 8, detected
+    assert detected["sofa"] >= 1 and detected["nightstand"] >= 5, detected
+    assert detected["sink"] >= 4 and detected["fridge"] == 0, detected
 
 
 def test_pictures_and_pdfs_are_detected_as_image_uploads():

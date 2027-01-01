@@ -107,19 +107,61 @@ def texture(shape: tuple[int, int], tone: float, scale: float, rng: random.Rando
 
 
 def enclosed_by(ink_box: np.ndarray) -> np.ndarray:
-    """The paper that a symbol's lines enclose; for an open symbol (a chair drawn as a few lines), the paper
-    inside the hull of its lines."""
+    """The paper that a symbol's lines enclose; for an open symbol (a chair drawn as a few lines, or a bed whose
+    outline is open but for its pillows), the paper inside the hull of its lines."""
     h, w = ink_box.shape
     closed = _closed(ink_box, 3) if min(h, w) >= 12 else ink_box
     inside = ~_from_edge(~closed) & ~ink_box
-    if inside.sum() >= 0.12 * h * w:
-        return inside
     points = np.argwhere(ink_box)[:, ::-1].astype(np.int32)
     if len(points) < 3:
-        return ~ink_box
+        return inside if inside.sum() >= 0.12 * h * w else ~ink_box
     hull = np.zeros((h, w), np.uint8)
     cv2.fillConvexPoly(hull, cv2.convexHull(points), 1)
-    return hull.astype(bool) & ~ink_box
+    hull = hull.astype(bool) & ~ink_box
+    return inside if inside.sum() >= 0.5 * hull.sum() else hull
+
+
+def _rug(floor: np.ndarray, rect, box) -> np.ndarray:
+    """Where a rug as large as `rect` lies, under the piece in `box`: the floor in `rect` that one reaches from
+    the piece without crossing a line, so that it ends at the walls of its room."""
+    rx0, ry0, rx1, ry1 = max(0, rect[0]), max(0, rect[1]), max(0, rect[2]), max(0, rect[3])
+    area = floor[ry0:ry1, rx0:rx1]
+    if not area.any():
+        return area
+    _, parts = cv2.connectedComponents(area.astype(np.uint8), connectivity=4)
+    x0, y0, x1, y1 = box[0] - rx0, box[1] - ry0, box[2] - rx0, box[3] - ry0
+    ring = np.zeros(area.shape, bool)  # the floor right around the piece
+    ring[max(0, y0 - 1) : max(0, y1 + 1), max(0, x0 - 1) : max(0, x1 + 1)] = True
+    ring[max(0, y0) : max(0, y1), max(0, x0) : max(0, x1)] = False
+    beside = np.unique(parts[ring & area])
+    return np.isin(parts, beside[beside > 0])
+
+
+def rug_spots(labels, near: float) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """Where a rug may lie: under a bed, a table or a sofa, and under a living room's seats as one, a sofa with the
+    armchairs, sofas and tables that stand less than `near` px from it: ("seats", the box around them all)."""
+    spots = [(cls, list(box)) for cls, box in labels if cls in RUG_UNDER]
+    group = list(range(len(spots)))
+
+    def top(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+
+    for i, (ci, a) in enumerate(spots):
+        for j, (cj, b) in enumerate(spots[:i]):
+            gap = max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3])
+            if "sofa" in (ci, cj) and "bed" not in (ci, cj) and gap < near:
+                group[top(i)] = top(j)
+    out = {}
+    for i, (cls, box) in enumerate(spots):
+        g = top(i)
+        if g in out:
+            b = out[g][1]
+            out[g] = ("seats", (min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3])))
+        else:
+            out[g] = (cls, tuple(box))
+    return list(out.values())
 
 
 def a_look(rng: random.Random) -> dict:
@@ -185,24 +227,25 @@ def shade(gray: np.ndarray, labels, rng: random.Random) -> np.ndarray:
     img[~ink] = 255.0
     sizes = [min(x1 - x0, y1 - y0) for _, (x0, y0, x1, y1) in labels]
     scale = float(np.median(sizes)) if sizes else 30.0
-    floor, closed = floor_of(ink, scale, rng)
+    floor, _ = floor_of(ink, scale, rng)
     tone = rng.uniform(165, 235)
     tex = texture(img.shape, tone, scale, rng, nrng)
     img[floor] = tex[floor]
-    n, rooms, stats, _ = cv2.connectedComponentsWithStats((floor & ~closed).astype(np.uint8))
+    # Rooms: walls, and doors with their swings, part them. Floor that furniture closes off stays with its room.
+    n, rooms, stats, _ = cv2.connectedComponentsWithStats(floor.astype(np.uint8), connectivity=4)
     big = [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] > 15 * scale * scale]
     for i in rng.sample(big, min(len(big), rng.randint(0, 3))):  # some rooms get a floor of their own
         room = rooms == i
         img[room] = texture(img.shape, rng.uniform(165, 235), scale, rng, nrng)[room]
     painted = np.zeros(img.shape, bool)
-    for cls, (x0, y0, x1, y1) in labels:
-        if cls in RUG_UNDER and rng.random() < 0.3:
+    for cls, (x0, y0, x1, y1) in rug_spots(labels, 1.5 * scale):
+        if rng.random() < (0.5 if cls == "seats" else 0.3):
             bw, bh = x1 - x0, y1 - y0
-            rx0, rx1 = int(x0 - bw * rng.uniform(0.1, 0.6)), int(x1 + bw * rng.uniform(0.1, 0.6))
-            ry0, ry1 = int(y0 - bh * rng.uniform(0.1, 0.6)), int(y1 + bh * rng.uniform(0.1, 0.6))
+            lo, hi = (0.03, 0.2) if cls == "seats" else (0.1, 0.6)  # a rug under seats reaches a little beyond them
+            rx0, rx1 = int(x0 - bw * rng.uniform(lo, hi)), int(x1 + bw * rng.uniform(lo, hi))
+            ry0, ry1 = int(y0 - bh * rng.uniform(lo, hi)), int(y1 + bh * rng.uniform(lo, hi))
             rug = np.zeros(img.shape, bool)
-            rug[max(0, ry0) : max(0, ry1), max(0, rx0) : max(0, rx1)] = True
-            rug &= floor
+            rug[max(0, ry0) : max(0, ry1), max(0, rx0) : max(0, rx1)] = _rug(floor, (rx0, ry0, rx1, ry1), (x0, y0, x1, y1))
             if rug.any():
                 img[rug] = np.median(img[rug]) - rng.uniform(15, 45) + nrng.normal(0, 2, int(rug.sum()))
     look = a_look(rng)

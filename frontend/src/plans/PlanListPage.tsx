@@ -1,9 +1,11 @@
-import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
 import * as endpoints from "../api/endpoints";
 import type { PlanSummary } from "../api/schema";
+import { useAuth } from "../auth/AuthContext";
 import SiteHeader from "../brand/SiteHeader";
+import { usePageTitle } from "../pageTitle";
 import { TOUCH, useMediaQuery } from "../viewer/useMediaQuery";
 import { planName } from "./names";
 import PlanCard from "./PlanCard";
@@ -11,11 +13,16 @@ import "./plans.css";
 
 const MAX_MB = 25;
 
+/** The list as it was last seen, and whose it is: whoever goes back to it finds the place where they were. */
+let seen: { user?: string; plans: PlanSummary[] } | null = null;
+
 /** `/plans`: a person's own plans, and where new ones come in. */
 export default function PlanListPage() {
+  usePageTitle("Your plans");
   const touch = useMediaQuery(TOUCH);
   const navigate = useNavigate();
-  const [plans, setPlans] = useState<PlanSummary[] | null>(null);
+  const user = useAuth().user?.id;
+  const [plans, setPlans] = useState<PlanSummary[] | null>(() => (seen?.user === user ? (seen?.plans ?? null) : null));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -27,12 +34,13 @@ export default function PlanListPage() {
   const refresh = useCallback(() => {
     endpoints.listPlans().then(
       (list) => {
+        seen = { user, plans: list };
         setPlans(list);
         setStale(null);
       },
       (e) => setStale(errorMessage(e)),
     );
-  }, []);
+  }, [user]);
   useEffect(refresh, [refresh]);
   // Plans being processed in the background: refresh until they are done. Also when the list didn't come.
   const processing = !!stale || (plans?.some((p) => p.status === "processing") ?? false);
@@ -41,6 +49,16 @@ export default function PlanListPage() {
     const timer = window.setInterval(refresh, 3000);
     return () => window.clearInterval(timer);
   }, [processing, refresh]);
+
+  /** Whoever has gone to another page by the time a plan is there isn't called back. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const open = (id: string) => {
+    if (here.current) navigate(`/plans/${id}`);
+  };
 
   const upload = async (file: File) => {
     setError(null);
@@ -56,7 +74,7 @@ export default function PlanListPage() {
     try {
       // The drawing is processed in the background; its page shows the progress.
       const plan = await endpoints.uploadPlan(file);
-      navigate(`/plans/${plan.id}`);
+      open(plan.id);
     } catch (e) {
       setError(errorMessage(e));
       refresh();
@@ -70,19 +88,40 @@ export default function PlanListPage() {
     event.target.value = "";
     if (file) void upload(file);
   };
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    setDragging(false);
-    const file = event.dataTransfer.files?.[0];
-    if (file) void upload(file);
-  };
+  // A file can be dropped anywhere on the page. Where nothing takes it, the browser opens it, and the page is gone.
+  useEffect(() => {
+    const onDrag = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      setDragging(!busy);
+      if (busy) event.dataTransfer.dropEffect = "none";
+    };
+    const onLeave = (event: DragEvent) => {
+      if (!event.relatedTarget) setDragging(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      const file = event.dataTransfer?.files[0];
+      if (!file) return;
+      event.preventDefault();
+      setDragging(false);
+      if (!busy) void upload(file);
+    };
+    window.addEventListener("dragover", onDrag);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onDrag);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  });
 
   const addSample = async () => {
     setError(null);
     setBusy("Opening the sample apartment…");
     try {
       const result = await endpoints.createDemoPlan();
-      navigate(`/plans/${result.plan.id}`);
+      open(result.plan.id);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -103,7 +142,7 @@ export default function PlanListPage() {
   const retry = async (plan: PlanSummary) => {
     try {
       await endpoints.processPlan(plan.id);
-      navigate(`/plans/${plan.id}`);
+      open(plan.id);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -118,17 +157,7 @@ export default function PlanListPage() {
       </SiteHeader>
       <main className="plans">
         <h1>Your plans</h1>
-        <section
-          className="plan-upload"
-          data-over={dragging || undefined}
-          aria-labelledby="upload-title"
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-        >
+        <section className="plan-upload" data-over={dragging || undefined} aria-labelledby="upload-title">
           <div>
             <h2 id="upload-title">Upload a floor plan</h2>
             <p className="muted">

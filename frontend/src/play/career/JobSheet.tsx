@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ON_ITS_SIDE, useMediaQuery } from "../../viewer/useMediaQuery";
 import "./career.css";
 import type { Stamp as Kind } from "./career";
 import Stamp from "./Stamp";
@@ -13,7 +14,9 @@ interface Props {
 }
 
 /** The most that a plan may take on a sheet (px); play.css gives its column the same width. */
-export function planSize(compact: boolean, brief: boolean): { width: number; height: number } {
+export function usePlanSize(compact: boolean, brief: boolean): { width: number; height: number } {
+  const onItsSide = useMediaQuery(ON_ITS_SIDE);
+  if (compact && onItsSide) return { width: window.innerWidth * 0.32, height: 190 };
   if (compact) return { width: 300, height: brief ? 100 : 190 };
   const width = Math.min(500, window.innerWidth * 0.42 - 42);
   return { width, height: width * 0.76 };

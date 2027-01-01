@@ -1,11 +1,11 @@
-"""Hinged door leaves for single doors (services/doors.py)."""
+"""Hinged door leaves (services/doors.py)."""
 
 import math
 
 import pytest
 
-from app.schemas.building import Building, FurnitureItem, Opening, Wall
-from app.services import doors
+from app.schemas.building import Building, DoorSwing, FurnitureItem, Opening, Wall
+from app.services import doors, guardrails
 from app.services.babylon_scene import build_scene
 from app.services.doors import OPEN_ANGLE
 from app.services.furniture_catalog import DOOR_LEAF
@@ -69,14 +69,72 @@ def test_the_hinge_goes_next_to_the_corner_and_the_door_swings_away_from_furnitu
     assert leaf.hinge[0] == pytest.approx(1.0)  # 1.0 m from the corner, vs 2.1 m for the other jamb
     inside = leaf_corners(leaf, opened=True)[1][1] > 0
     assert inside  # by default it opens into the room (the wall's left side)
-    closet = FurnitureItem(id="f1", category="closet", model="closet_by_quaternius.glb", position=(1.5, 0.45),
-                           facing=(0.0, 1.0), width=1.2, depth=0.6, height=2.1)  # fmt: skip
-    leaf = leaf_of(room(furniture=[closet]))
+    leaf = leaf_of(room(furniture=[CLOSET]))
     assert leaf_corners(leaf, opened=True)[1][1] < 0  # the closet is in the way inside: it opens outwards
+
+
+CLOSET = FurnitureItem(id="f1", category="closet", model="closet_by_quaternius.glb", position=(1.5, 0.45),
+                       facing=(0.0, 1.0), width=1.2, depth=0.6, height=2.1)  # fmt: skip
+
+
+@pytest.mark.parametrize("side", [1, -1])
+@pytest.mark.parametrize("at_start", [True, False])
+def test_a_door_opens_the_way_it_is_drawn(at_start, side):
+    building = room()
+    building.walls[0].openings[0].swing = DoorSwing(at_start=at_start, side=side)
+    hinge, tip = leaf_corners(leaf_of(building), opened=True)
+    assert hinge == pytest.approx((1.0 if at_start else 1.9, 0.0), abs=1e-3)
+    assert tip[1] * side > 0.85
+    building.furniture.append(CLOSET)  # nothing but this is stronger
+    assert leaf_corners(leaf_of(building), opened=True)[1][1] < 0
+
+
+def test_a_doorway_that_is_drawn_without_a_door_has_no_leaf():
+    building = room()
+    building.walls[0].openings[0].leaves = 0
+    assert leaf_of(building) is None
 
 
 def test_wide_openings_have_no_leaf():
     assert leaf_of(room(door_width=1.6)) is None
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_a_double_door_opens_both_leaves_to_the_side_that_is_drawn(side):
+    building = room(door_width=1.6)
+    door = building.walls[0].openings[0]
+    door.leaves, door.swing = 2, DoorSwing(at_start=True, side=side)
+
+    def both(opened):
+        [spec] = build_scene(building).openings
+        return [leaf_corners(leaf, opened) for leaf in (spec.leaf, spec.second_leaf)]
+
+    (hinge, latch), (other_hinge, other_latch) = both(opened=False)
+    assert (hinge[0], other_hinge[0]) == pytest.approx((1.0, 2.6), abs=1e-3)
+    assert (latch[0], other_latch[0]) == pytest.approx((1.8, 1.8), abs=1e-3)
+    assert all(tip[1] * side > 0.75 for _, tip in both(opened=True))
+    building.furniture.append(CLOSET)  # in the way of one of them
+    assert all(tip[1] < -0.75 for _, tip in both(opened=True))
+
+
+@pytest.mark.parametrize(("width", "leaves"), [(0.8, [0.8]), (0.9, [0.45, 0.45]), (2.4, [1.2, 1.2]), (2.6, [])])
+def test_how_wide_the_leaves_of_a_double_door_may_be(width, leaves):
+    """Somebody may have made it narrower or wider since."""
+    building = room(door_width=width)
+    building.walls[0].openings[0].leaves = 2
+    [spec] = build_scene(building).openings
+    assert [leaf.size[0] for leaf in (spec.leaf, spec.second_leaf) if leaf] == pytest.approx(leaves)
+
+
+@pytest.mark.parametrize(
+    ("width", "leaves", "depth"),
+    [(0.9, 1, 0.9), (1.6, None, 0.8), (1.2, None, 1.2), (1.2, 2, 0.8), (1.6, 2, 0.8), (2.2, 2, 1.1)],
+)
+def test_the_floor_that_a_door_sweeps_stays_free(width, leaves, depth):
+    building = room(door_width=width)
+    building.walls[0].openings[0].leaves = leaves
+    [(name, box)] = guardrails.door_clearances(building.walls)
+    assert (name, box.hu, box.hv) == ("doorway door_1", pytest.approx(width / 2), pytest.approx(0.1 + depth))
 
 
 def sweep(leaf):
@@ -99,24 +157,44 @@ def test_doors_at_a_corner_never_swing_into_each_other():
     assert doors._overlap(sweep(leaves["door_1"]), sweep(leaves["door_2"])) <= doors.CLASH_TOLERANCE
 
 
-def test_a_door_never_opens_across_a_hallway():
-    # 6 x 4 m: hallway along the south (y 0.1-1.2) with a door at each end; door_c leads from it to the room
-    # above through partition h. h runs west, so door_c's default side (the wall's left) is the hallway.
-    def door(id, offset, width=0.9):
-        return Opening(id=id, type="door", offset=offset, width=width, height=2.134)
+def into_the_hallway(wide, drawn=None, closets=False):
+    """Whether a door of 0.8 m opens into a hallway with a door at each end, and not into the room beside it. `closets`:
+    along the wall across from it."""
 
+    # 6 m long, along the south; door_c leads to the room above through partition h. h runs west, so door_c's default
+    # side (the wall's left) is the hallway.
+    def door(id, offset, width=0.9, swing=None):
+        return Opening(id=id, type="door", offset=offset, width=width, height=2.134, swing=swing)
+
+    row = FurnitureItem(id="f1", category="closet", model="closet_by_quaternius.glb", position=(3.0, 0.4),
+                        facing=(0.0, 1.0), width=3.4, depth=0.6, height=2.1)  # fmt: skip
+    y = wide + (0.8 if closets else 0.2)
     walls = [
         Wall(id="s", start=(0, 0), end=(6, 0), thickness=0.2, height=H),
         Wall(id="e", start=(6, 0), end=(6, 4), thickness=0.2, height=H, openings=[door("door_b", 0.25)]),
         Wall(id="n", start=(6, 4), end=(0, 4), thickness=0.2, height=H),
         Wall(id="w", start=(0, 4), end=(0, 0), thickness=0.2, height=H, openings=[door("door_a", 2.85)]),
-        Wall(id="h", start=(6, 1.3), end=(0, 1.3), thickness=0.2, height=H, openings=[door("door_c", 2.6, 0.8)]),
+        Wall(id="h", start=(6, y), end=(0, y), thickness=0.2, height=H, openings=[door("door_c", 2.6, 0.8, drawn)]),
     ]
-    leaves = {o.id: o.leaf for o in build_scene(Building(ceiling_height=H, walls=walls)).openings}
+    building = Building(ceiling_height=H, walls=walls, furniture=[row] if closets else [])
+    leaves = {o.id: o.leaf for o in build_scene(building).openings}
     leaf = leaves["door_c"]
     assert leaf is not None
-    opened = -leaf.rotation_y - leaf.swing  # plan angle of the open leaf
-    assert math.sin(opened) > 0.9  # it opens into the room above, not across the 1.1 m hallway
+    opened = math.sin(-leaf.rotation_y - leaf.swing)  # plan angle of the open leaf
+    assert abs(opened) > 0.9
+    return opened < 0
+
+
+@pytest.mark.parametrize("closets", [False, True])
+def test_a_door_never_opens_across_a_hallway(closets):
+    assert not into_the_hallway(1.1, closets=closets)
+    assert not into_the_hallway(1.1, DoorSwing(at_start=True, side=1), closets)
+
+
+@pytest.mark.parametrize("closets", [False, True])
+def test_a_door_that_is_drawn_into_a_hallway_opens_into_it_if_one_gets_past(closets):
+    assert not into_the_hallway(1.4, closets=closets)  # 0.7 m would be left beside the leaf
+    assert into_the_hallway(1.4, DoorSwing(at_start=True, side=1), closets)
 
 
 def test_a_door_that_cannot_avoid_another_becomes_an_open_doorway():

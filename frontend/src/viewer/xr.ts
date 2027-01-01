@@ -15,7 +15,7 @@ import {
 import { eyeHeightOf } from "./height";
 import { lettered } from "./lettering";
 import type { BabylonSceneSpec, MeshMeta } from "./types";
-import { isTyping } from "./typing";
+import { isTyping, keyOf } from "./typing";
 import { type Board, XrBoard } from "./xrBoard";
 import { XrCard } from "./xrCard";
 import { ComfortVignette, TabletopStand } from "./xrComfort";
@@ -158,10 +158,10 @@ export class XrSession {
   private inHand: WebXRInputSource[] = [];
   private keysOnly = false;
   private startedAt = 0;
-  /** Keys held down (KeyboardEvent.code) while a session runs: keyboard controls for the PICO Emulator. */
+  /** Keys held down (as `keyOf` names them) while a session runs: keyboard controls for the PICO Emulator. */
   private readonly keys = new Set<string>();
   private readonly onKeyDown = (event: KeyboardEvent) => this.keyDown(event);
-  private readonly onKeyUp = (event: KeyboardEvent) => this.keys.delete(event.code);
+  private readonly onKeyUp = (event: KeyboardEvent) => this.keys.delete(keyOf(event));
   private readonly onBlur = () => this.keys.clear();
   private readonly vignette: ComfortVignette;
   private readonly stand: TabletopStand;
@@ -337,18 +337,19 @@ export class XrSession {
    */
   private keyDown(event: KeyboardEvent): void {
     if (isTyping(event.target)) return;
-    this.keys.add(event.code);
+    const key = keyOf(event);
+    this.keys.add(key);
     if (event.repeat) return;
-    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
+    const digit = /^Digit([1-9])$/.exec(key);
     // A page with keys of its own for the answers has taken it by now.
     if (digit && !event.defaultPrevented) this.answer(Number(digit[1]) - 1);
-    if (event.code === "ArrowLeft") this.snapTurn(-1);
-    if (event.code === "ArrowRight") this.snapTurn(1);
-    if (event.code === "KeyT") this.setTabletop(!this.status?.tabletop);
-    if (event.code === "KeyE" && this.status?.tabletop) this.useDoor(this.gaze());
-    if (event.code === "KeyV") this.toggleVignette();
-    if (event.code === "KeyH") this.onCycleHeight?.();
-    if (event.code === "Escape") void this.exit();
+    if (key === "ArrowLeft") this.snapTurn(-1);
+    if (key === "ArrowRight") this.snapTurn(1);
+    if (key === "KeyT") this.setTabletop(!this.status?.tabletop);
+    if (key === "KeyE" && this.status?.tabletop) this.useDoor(this.gaze());
+    if (key === "KeyV") this.toggleVignette();
+    if (key === "KeyH") this.onCycleHeight?.();
+    if (key === "Escape") void this.exit();
   }
 
   /** Picks an answer on the board by its number. */

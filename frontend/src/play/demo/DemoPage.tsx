@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { usePageTitle } from "../../pageTitle";
 import type { Viewer } from "../../viewer/engine";
 import { sizeLines } from "../../viewer/load/labels";
 import type { RoomSize } from "../../viewer/roomSizes";
@@ -52,6 +53,7 @@ type Phase = "paper" | "tour" | "own";
 
 /** `/play/demo/:preset?`: sit back and watch one plan after the other. */
 export default function DemoPage() {
+  usePageTitle("Demo mode");
   const { preset: wanted } = useParams();
   const navigate = useNavigate();
   const presets = useMemo(presetsNow, []);

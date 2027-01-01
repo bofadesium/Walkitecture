@@ -80,11 +80,13 @@ const WRITTEN = /(?<![\w.])(?:(\d+(?:\.\d+)?)(\s*[-–x×]\s*))?(\d+(?:\.\d+)?) 
 
 /** A message from the server with its measurements in the chosen units. */
 export function inUnits(text: string, units: Units): string {
-  if (units === "metric") return text;
+  if (units === "metric") return text.replace(/(?<![\w.+-])0\.00 m(?![\w²])/g, "less than 1 cm");
   return text.replace(WRITTEN, (_, first: string | undefined, between: string | undefined, second: string, unit: string) => {
     const convert = (value: string) => {
       if (unit === "m²") return String(Math.round(Number(value) / SQUARE_FOOT));
-      return unit === "cm" ? formatShort(Number(value) / 100, units) : formatLength(Number(value), units);
+      if (unit === "cm") return formatShort(Number(value) / 100, units);
+      const length = formatLength(Number(value), units);
+      return length === "0′ 0″" ? "less than 1″" : length;
     };
     const range = first === undefined ? "" : `${convert(first)}${between?.trim() === "-" ? " – " : between}`;
     return `${range}${convert(second)}${unit === "m²" ? " ft²" : ""}`;

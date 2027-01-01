@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Slider from "../../Slider";
+import { keyOf } from "../../viewer/typing";
 import { formatLength, type Units } from "../../viewer/units";
 
 const FOOT = 0.3048;
@@ -26,7 +27,7 @@ export default function Ruler({ from, to, units, onAnswer }: Props) {
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "Enter" || (event.target as HTMLElement).closest("button, a")) return;
+      if (keyOf(event) !== "Enter" || (event.target as HTMLElement).closest("button, a")) return;
       event.preventDefault();
       onAnswer(value);
     };

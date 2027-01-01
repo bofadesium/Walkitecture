@@ -10,13 +10,10 @@ import {
   type Scene,
   TransformNode,
 } from "@babylonjs/core";
-import type { components } from "../../api/types";
 import { headsFor, inZone } from "../doorZones";
 import type { Registry } from "../registry";
 import type { Point, Strip } from "../roomSizes";
-import type { MeshMeta } from "../types";
-
-type OpeningSpec = components["schemas"]["OpeningSpec"];
+import { type LeafSpec, leavesOf, type MeshMeta, type OpeningSpec } from "../types";
 
 /** Every door is oak, unlike the walls and the glass around it. LEAF is what the model calls the leaf; the rest is its handle. */
 const OAK = "#c08a54";
@@ -30,12 +27,9 @@ const CLEAR_OF = 0.2;
 const SOLID = { shut: -1, open: 0 };
 
 interface DoorState {
-  pivot: TransformNode;
-  collider: Mesh;
+  leaves: { pivot: TransformNode; collider: Mesh; closed: number; swing: number }[];
   /** The doorway from above. */
   doorway: Strip;
-  closed: number;
-  swing: number;
   open: boolean;
   /** It opened for someone who came along, and shuts behind them. */
   byItself: boolean;
@@ -46,9 +40,9 @@ interface DoorState {
 }
 
 /**
- * Hinged door leaves (scene spec `openings[].leaf`): a pivot node on the hinge carries the GLB leaf and an
- * invisible collider, so the walker bumps into a shut door. Once it opens, its leaf stops nobody: it would push whoever
- * it opens towards, and stand in front of the next door.
+ * Hinged door leaves (scene spec `openings[].leaf` and `secondLeaf`): a pivot node on the hinge carries the GLB leaf
+ * and an invisible collider, so the walker bumps into a shut door. Once it opens, its leaf stops nobody: it would push
+ * whoever it opens towards, and stand in front of the next door.
  * Doors open for whoever is about to walk through and shut behind them (`letThrough`). `toggle` opens or shuts one by
  * hand; those stay open, also across edits (`load(…, {keepCamera})`).
  */
@@ -78,17 +72,30 @@ export class Doors {
     return pending;
   }
 
-  /** Builds one leaf; registered under its wall so rebuilding the wall rebuilds the door. */
+  /** Builds a door's leaves; registered under its wall so rebuilding the wall rebuilds the door. */
   async place(opening: OpeningSpec, registry: Registry): Promise<void> {
-    const leaf = opening.leaf;
-    if (!leaf) return;
+    const specs = leavesOf(opening);
+    if (!specs.length) return;
     const meta: MeshMeta = { objectId: opening.id, kind: "door", wallId: opening.wallId, openingId: opening.id };
-    const pivot = new TransformNode(`${opening.id}:pivot`, this.scene);
-    pivot.position.set(leaf.hinge[0], leaf.hinge[1], leaf.hinge[2]);
     const open = this.openIds.has(opening.id);
-    pivot.rotation.y = leaf.rotationY + (open ? leaf.swing : 0);
-    pivot.metadata = meta;
-    registry.add(opening.wallId, pivot);
+    const leaves = specs.map((leaf, i) => {
+      const name = i ? `${opening.id}:second` : opening.id;
+      const pivot = new TransformNode(`${name}:pivot`, this.scene);
+      pivot.position.set(leaf.hinge[0], leaf.hinge[1], leaf.hinge[2]);
+      pivot.rotation.y = leaf.rotationY + (open ? leaf.swing : 0);
+      pivot.metadata = meta;
+      registry.add(opening.wallId, pivot);
+      const [width, height, thickness] = leaf.size;
+      const collider = MeshBuilder.CreateBox(`${name}:collider`, { width, height, depth: thickness }, this.scene);
+      collider.parent = pivot;
+      collider.position.set(width / 2, height / 2, 0);
+      collider.isVisible = false;
+      collider.checkCollisions = true;
+      collider.isPickable = false;
+      collider.metadata = meta;
+      collider.collisionGroup = open ? SOLID.open : SOLID.shut;
+      return { name, leaf, pivot, collider };
+    });
     // The doorway itself (invisible, not solid): looking through an open door still targets it.
     const wall = this.wallThickness(opening);
     const doorway = MeshBuilder.CreateBox(
@@ -103,22 +110,17 @@ export class Doors {
     doorway.checkCollisions = false;
     doorway.metadata = meta;
     registry.add(opening.wallId, doorway);
-
-    const [width, height, thickness] = leaf.size;
-    const collider = MeshBuilder.CreateBox(`${opening.id}:collider`, { width, height, depth: thickness }, this.scene);
-    collider.parent = pivot;
-    collider.position.set(width / 2, height / 2, 0);
-    collider.isVisible = false;
-    collider.checkCollisions = true;
-    collider.isPickable = false;
-    collider.metadata = meta;
-    collider.collisionGroup = open ? SOLID.open : SOLID.shut;
     const [x, , z] = opening.position;
-    const strip = { x, z, length: opening.width, thickness: wall, angle: -opening.rotationY };
     this.doors.set(opening.id, {
-      pivot, collider, doorway: strip, closed: leaf.rotationY, swing: leaf.swing, open, byItself: false, byHand: false, left: 0,
+      leaves: leaves.map(({ leaf, pivot, collider }) => ({ pivot, collider, closed: leaf.rotationY, swing: leaf.swing })),
+      doorway: { x, z, length: opening.width, thickness: wall, angle: -opening.rotationY },
+      open, byItself: false, byHand: false, left: 0,
     });
+    await Promise.all(leaves.map(({ name, leaf, pivot }) => this.hang(name, leaf, pivot, meta)));
+  }
 
+  /** Hangs the model of a leaf on its pivot. */
+  private async hang(name: string, leaf: LeafSpec, pivot: TransformNode, meta: MeshMeta): Promise<void> {
     let container: AssetContainer;
     try {
       container = await this.container(leaf.url);
@@ -127,12 +129,12 @@ export class Doors {
       return;
     }
     if (pivot.isDisposed()) return; // rebuilt while loading
-    const root = new TransformNode(`${opening.id}:leaf`, this.scene);
+    const root = new TransformNode(`${name}:leaf`, this.scene);
     root.parent = pivot;
     root.position.set(leaf.modelPosition[0], leaf.modelPosition[1], leaf.modelPosition[2]);
     root.rotation.y = leaf.modelRotationY;
     root.scaling.set(leaf.scaling[0], leaf.scaling[1], leaf.scaling[2]);
-    const entries = container.instantiateModelsToScene((name) => `${opening.id}:door:${name}`, false);
+    const entries = container.instantiateModelsToScene((part) => `${name}:door:${part}`, false);
     for (const node of entries.rootNodes) node.parent = root;
     for (const mesh of root.getChildMeshes()) {
       mesh.metadata = meta;
@@ -150,7 +152,7 @@ export class Doors {
 
   has(id: string): boolean {
     const door = this.doors.get(id);
-    return !!door && !door.pivot.isDisposed();
+    return !!door && !door.leaves[0].pivot.isDisposed();
   }
 
   isOpen(id: string): boolean {
@@ -160,7 +162,7 @@ export class Doors {
   /** Opens a closed door or closes an open one; returns the new state (null: no such door). */
   toggle(id: string): boolean | null {
     const door = this.doors.get(id);
-    if (!door || door.pivot.isDisposed()) return null;
+    if (!door || !this.has(id)) return null;
     door.open = !door.open;
     door.byItself = false;
     door.byHand = true;
@@ -179,8 +181,8 @@ export class Doors {
    * `going`: which way and how fast (m/s). Calls `swung` for every door that opens or shuts.
    */
   letThrough(at: Point, going: Point, seconds: number, swung: (open: boolean) => void): void {
-    for (const door of this.doors.values()) {
-      if (door.pivot.isDisposed()) continue;
+    for (const [id, door] of this.doors) {
+      if (!this.has(id)) continue;
       const coming = headsFor(door.doorway, at, going);
       if (!coming) door.byHand = false;
       if (door.byHand || (door.open && !door.byItself)) continue;
@@ -200,14 +202,14 @@ export class Doors {
 
   private animate(): void {
     const step = (this.scene.getEngine().getDeltaTime() / 1000 / SWING_SECONDS) * Math.PI * 0.5;
-    for (const door of this.doors.values()) {
-      if (door.pivot.isDisposed()) continue;
-      const target = door.closed + (door.open ? door.swing : 0);
-      const delta = target - door.pivot.rotation.y;
-      const still = Math.abs(delta) < 1e-4;
-      door.collider.collisionGroup = still && !door.open ? SOLID.shut : SOLID.open;
-      if (still) continue;
-      door.pivot.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), step);
+    for (const { leaves, open } of this.doors.values()) {
+      for (const { pivot, collider, closed, swing } of leaves) {
+        if (pivot.isDisposed()) continue;
+        const delta = closed + (open ? swing : 0) - pivot.rotation.y;
+        const still = Math.abs(delta) < 1e-4;
+        collider.collisionGroup = still && !open ? SOLID.shut : SOLID.open;
+        if (!still) pivot.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), step);
+      }
     }
   }
 

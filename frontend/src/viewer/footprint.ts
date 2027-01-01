@@ -1,4 +1,5 @@
 import { corners, FloorGrid, foldAngle, type Point, type Strip, wallStrips } from "./roomSizes.ts";
+import { roomName } from "./roomWords.ts";
 import type { BabylonSceneSpec } from "./types";
 
 /** A straight piece of an outline: from (u0, v0) to (u1, v1), with (nu, nv) pointing out of the area. */
@@ -25,6 +26,8 @@ const CLOSINGS = [0, 0.5, 1, 2];
 const MARGIN = 2.5; // m of open ground around the grid, more than the largest closing
 const LABELS_INSIDE = 0.75; // share of the room names an outline has to contain
 const LEAST_AREA = 0.4; // share of its bounding rectangle a building covers
+/** What may well be open to the outside. */
+const OUTDOORS = /\b(terrace|balcony|porch|patio|garden|yard|courtyard|light well|deck|veranda|loggia|pool|carport|parking)\b/i;
 /** Free-standing walls and pieces thinner than this (m) get no roof, and notches narrower than this are roofed over. */
 const THIN = 0.8;
 
@@ -61,14 +64,24 @@ export class Footprint {
     const [[u0, u1], [v0, v1]] = [range(0), range(1)];
     this.grid = new FloorGrid(this.strips, { min: [u0, 0, v0], max: [u1, 0, v1] }, CELL, Math.ceil(MARGIN / CELL));
 
-    const labels = (spec.rooms ?? []).map((room) => this.cellAt(this.toPlan([room.position[0], room.position[2]])));
+    const rooms = (spec.rooms ?? []).map(({ name, position: [x, , z] }) => ({ cell: this.cellAt(this.toPlan([x, z])), outdoors: OUTDOORS.test(roomName(name)) }));
     const area = ((u1 - u0) * (v1 - v0)) / this.grid.cell ** 2;
-    this.inside =
-      CLOSINGS.map((reach) => this.enclosed(reach)).find(
-        (inside) =>
-          labels.filter((cell) => inside[cell]).length >= labels.length * LABELS_INSIDE &&
-          inside.reduce((sum, cell) => sum + cell, 0) >= area * LEAST_AREA,
-      ) ?? this.rectangle({ u0, v0, u1, v1 });
+    const isBuilding = (inside: Uint8Array) =>
+      rooms.filter(({ cell }) => inside[cell]).length >= rooms.length * LABELS_INSIDE && inside.reduce((sum, cell) => sum + cell, 0) >= area * LEAST_AREA;
+    const closings = [...CLOSINGS];
+    let inside: Uint8Array | null = null;
+    while (!inside && closings.length) {
+      const closed = this.enclosed(closings.shift()!);
+      if (isBuilding(closed)) inside = closed;
+    }
+    this.inside = inside ?? this.rectangle({ u0, v0, u1, v1 });
+    // The others are indoors as well: a hallway may be open to the outside where the drawing shows an entrance without a door.
+    for (const reach of closings) {
+      const open = rooms.filter(({ cell, outdoors }) => !outdoors && !this.inside[cell]);
+      if (!open.length) break;
+      const closed = this.enclosed(reach);
+      for (const { cell } of open) this.takeIn(cell, closed);
+    }
     const thin = Math.round(THIN / 2 / this.grid.cell);
     const closed = this.shrink(this.grow(this.inside, thin), thin);
     const opened = this.grow(this.shrink(closed, thin), thin);
@@ -122,6 +135,18 @@ export class Footprint {
       }
     }
     return this.grow(outside, steps).map((cell, i) => (cell && !solid[i] ? 0 : 1));
+  }
+
+  /** Count the floor around a cell as inside, as far as it is `closed`. */
+  private takeIn(start: number, closed: Uint8Array): void {
+    const { inside } = this;
+    const queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      const cell = queue[i];
+      if (inside[cell] || !closed[cell]) continue;
+      inside[cell] = 1;
+      queue.push(cell - 1, cell + 1, cell - this.grid.columns, cell + this.grid.columns);
+    }
   }
 
   private rectangle(block: Block): Uint8Array {

@@ -32,7 +32,8 @@ MARGIN = 0.6  # m around the building
 DPI = 100
 
 
-def _crop(building: Building) -> tuple[float, float, float, float] | None:
+def crop_to(building: Building) -> tuple[float, float, float, float] | None:
+    """The part of a plan that is looked at (meters): its walls and a little around them. None without walls."""
     points = [p for w in building.walls for p in (w.start, w.end)]
     if not points:
         return None
@@ -127,7 +128,7 @@ def render_model(building: Building, crop: tuple[float, float, float, float]) ->
 
 def render_pair(dxf: bytes, building: Building, factor: float, origin: Point2) -> tuple[bytes, bytes] | None:
     """(drawing.png, model.png), or None when there is nothing to show."""
-    crop = _crop(building)
+    crop = crop_to(building)
     if crop is None or not factor or not all(math.isfinite(v) for v in crop):
         return None
     return render_drawing(dxf, crop, factor, origin), render_model(building, crop)

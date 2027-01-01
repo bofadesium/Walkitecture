@@ -1,6 +1,5 @@
 /**
- * What happens to an uploaded plan, in order, and the backend's steps in each (STAGES in app/services/pipeline.py). Furniture
- * is found before the walls in a picture and after them in a CAD drawing, so both belong to one step here.
+ * What happens to an uploaded plan, in order, and the backend's steps in each (STAGES in app/services/pipeline.py).
  */
 const STEPS: readonly { label: string; stages: readonly string[] }[] = [
   { label: "Opening the file", stages: ["queued", "converting"] },

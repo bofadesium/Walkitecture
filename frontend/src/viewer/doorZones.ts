@@ -8,7 +8,7 @@ import type { Point, Strip } from "./roomSizes.ts";
  * A doorway is a strip here: `length` is the door's width, `thickness` the wall's.
  */
 
-/** Wider doors are double doors or open passages: no leaf hangs in them (m). */
+/** Wider doors are double doors or open passages: no single leaf hangs in them (m). */
 export const WIDEST_LEAF = 1.2;
 const PASSAGE = 0.8; // m of clear floor at those
 const BODY = 0.3; // m from the middle of whoever walks to their side

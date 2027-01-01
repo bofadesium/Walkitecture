@@ -1,15 +1,15 @@
 import { Mesh, type Observer, type Scene, StandardMaterial, VertexData } from "@babylonjs/core";
-import type { components } from "../api/types";
+import type { LeafSpec } from "./types";
 import { CALM } from "./useMediaQuery";
 
-type Leaf = components["schemas"]["DoorLeafSpec"];
 type Point = [number, number];
 type Rgb = readonly [number, number, number];
 
-/** A door that swings: how it hangs, and whether something is in its way. */
+/** A door that swings, or one half of a double door: how it hangs, and whether something is in its way. */
 export interface HungDoor {
   id: string;
-  leaf: Leaf;
+  leaf: LeafSpec;
+  second?: boolean;
   blocked?: boolean;
 }
 
@@ -54,11 +54,12 @@ export class Swings {
 
   /** `height`: of the walls (m). A door that swings another way than before sweeps there. */
   show(doors: readonly HungDoor[], height: number): void {
-    const before = new Map(this.doors.map((door) => [door.id, door]));
+    const half = ({ id, second }: HungDoor) => (second ? `${id}:second` : id);
+    const before = new Map(this.doors.map((door) => [half(door), door]));
     const now = performance.now();
     this.height = height + ABOVE;
     this.doors = doors.map((door) => {
-      const old = before.get(door.id);
+      const old = before.get(half(door));
       const turned = !this.still && old && !sameWay(old.leaf, door.leaf) && sameDoorway(old.leaf, door.leaf);
       return { ...door, since: turned ? now : (old?.since ?? -Infinity) };
     });
@@ -102,9 +103,9 @@ export class Swings {
   }
 }
 
-const sameWay = (a: Leaf, b: Leaf) => a.swing === b.swing && a.rotationY === b.rotationY;
+const sameWay = (a: LeafSpec, b: LeafSpec) => a.swing === b.swing && a.rotationY === b.rotationY;
 
-function sameDoorway(a: Leaf, b: Leaf): boolean {
+function sameDoorway(a: LeafSpec, b: LeafSpec): boolean {
   const [[ax, az], [bx, bz]] = [a, b].map(({ hinge, rotationY, size }): Point => [
     hinge[0] + (Math.cos(rotationY) * size[0]) / 2,
     hinge[2] - (Math.sin(rotationY) * size[0]) / 2,
@@ -113,7 +114,7 @@ function sameDoorway(a: Leaf, b: Leaf): boolean {
 }
 
 /** `part`: how far it is open, of all the way. `px`: a CSS pixel (m). */
-function drawDoor({ hinge: [x, , z], rotationY, swing, size: [width] }: Leaf, part: number, color: Rgb, fill: number, px: number, areas: Pen, lines: Pen): void {
+function drawDoor({ hinge: [x, , z], rotationY, swing, size: [width] }: LeafSpec, part: number, color: Rgb, fill: number, px: number, areas: Pen, lines: Pen): void {
   const at = (r: number, turned: number, aside = 0): Point => {
     const angle = -(rotationY + swing * turned);
     return [x + Math.cos(angle) * r - Math.sin(angle) * aside, z + Math.sin(angle) * r + Math.cos(angle) * aside];

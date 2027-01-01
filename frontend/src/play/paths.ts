@@ -176,12 +176,13 @@ export class Walkways {
   /** Points STEP apart along the route, with its corners rounded. */
   private smooth(points: Point[]): Point[] {
     const even = resample(points, STEP);
-    return even.map((point, i) => {
+    const rounded = even.map((point, i) => {
       const reach = Math.min(ROUNDING, i, even.length - 1 - i);
       const near = even.slice(i - reach, i + reach + 1);
       const middle: Point = [near.reduce((sum, p) => sum + p[0], 0) / near.length, near.reduce((sum, p) => sum + p[1], 0) / near.length];
       return this.clearAt(middle) >= Math.min(CLEAR, this.clearAt(point)) - CELL ? middle : point;
     });
+    return resample(rounded, STEP); // where a corner is too tight to be rounded, they are farther apart by now
   }
 }
 

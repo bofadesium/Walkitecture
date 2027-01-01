@@ -18,6 +18,7 @@ import {
 import { cutAt, MODEL_WALLS } from "./cut";
 import type { Divider } from "./dividers";
 import { type Finishes, loadFinishes, saveFinishes } from "./finishes";
+import { firstView } from "./firstView";
 import { Footprint } from "./footprint";
 import { Cameras, type Rect, type ViewMode } from "./cameras";
 import { boxObjectId, createBox, MAP_END, SCENERY } from "./load/boxes";
@@ -30,7 +31,7 @@ import { waitForFiles } from "./load/patience";
 import { Shell } from "./load/shell";
 import { Surroundings } from "./surroundings";
 import { Registry } from "./registry";
-import type { BabylonSceneSpec, MeshMeta, StartView } from "./types";
+import { type BabylonSceneSpec, leavesOf, type MeshMeta, type StartView } from "./types";
 import type { Sight } from "./nameSpots";
 import { HEIGHT_PRESETS, loadHeight, presetOf, saveHeight } from "./height";
 import type { Point, RoomSize } from "./roomSizes";
@@ -289,7 +290,8 @@ export class Viewer {
       walker.rotation.copyFrom(saved.rotation);
     } else {
       this.cameras.fit(spec);
-      if (startView) this.cameras.startAt(startView);
+      const view = startView ?? firstView(spec);
+      if (view) this.cameras.startAt(view);
       else this.faceOpenSpace();
     }
     this.syncMode();
@@ -405,7 +407,10 @@ export class Viewer {
     const { openings = [], wallHeight = 0 } = this.spec ?? {};
     // On the wall tops, so that no wall covers them; the model on the table is looked at from the side: on the floor.
     const height = this.xr.current ? 0 : wallHeight;
-    this.swings.show(openings.flatMap(({ id, leaf }) => (leaf ? [{ id, leaf, blocked: this.blocked.has(id) }] : [])), height);
+    const doors = openings.flatMap((opening) =>
+      leavesOf(opening).map((leaf, i) => ({ id: opening.id, leaf, second: i > 0, blocked: this.blocked.has(opening.id) })),
+    );
+    this.swings.show(doors, height);
   }
 
   /** Builds the walls with their doors, and the ground: all of it, or only the walls (or "building") in `only`. */
@@ -415,7 +420,7 @@ export class Viewer {
       if (!only || only.has(boxObjectId(box))) createBox(this.scene, box, spec, this.materials, this.footprint!, this.registry);
     }
     for (const opening of spec.openings) {
-      if (opening.leaf && (!only || only.has(opening.wallId))) void this.doors.place(opening, this.registry);
+      if (!only || only.has(opening.wallId)) void this.doors.place(opening, this.registry);
     }
   }
 

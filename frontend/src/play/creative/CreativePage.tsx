@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { RedoIcon, UndoIcon } from "../../brand/Icons";
+import { usePageTitle } from "../../pageTitle";
 import type { Viewer } from "../../viewer/engine";
 import HowTo from "../../viewer/HowTo";
 import type { RoomSize } from "../../viewer/roomSizes";
 import type { SceneResponse } from "../../viewer/types";
+import { keyOf } from "../../viewer/typing";
 import { formatLength, type Units, useUnits } from "../../viewer/units";
 import { TOUCH, useMediaQuery } from "../../viewer/useMediaQuery";
 import ViewerPage, { type ViewControls } from "../../viewer/ViewerPage";
@@ -55,6 +57,7 @@ export default function CreativePage() {
 
 /** Where plans are drawn: whatever they like, or what a client pays for. Each of them has a plan of its own. */
 function Bench({ client }: { client?: Client }) {
+  usePageTitle(client?.title ?? "Creative mode");
   const [query, setQuery] = useSearchParams();
   const from = startById(client ? client.start : query.get("from"));
   const [builds, setBuilds] = useSaved(client?.id);
@@ -205,9 +208,10 @@ function Bench({ client }: { client?: Client }) {
   useEffect(() => void (history.current = step));
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || (event.code !== "KeyZ" && event.code !== "KeyY")) return;
+      const key = keyOf(event);
+      if (!(event.ctrlKey || event.metaKey) || (key !== "KeyZ" && key !== "KeyY")) return;
       event.preventDefault();
-      history.current(event.code === "KeyY" || event.shiftKey ? redo : undo);
+      history.current(key === "KeyY" || event.shiftKey ? redo : undo);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

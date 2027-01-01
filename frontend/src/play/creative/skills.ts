@@ -8,7 +8,7 @@ const KEY = "walkitecture.creative.skills";
 
 /** One line for each, with a mouse and with a finger. */
 const TIPS: Record<Skill, { mouse: string; touch: string }> = {
-  place: { mouse: "Pick something below, then click where it goes.", touch: "Tap something below, then tap where it goes." },
+  place: { mouse: "Pick something below, then click where it goes.", touch: "Tap a symbol, then tap where it goes." },
   move: { mouse: "Drag anything in the plan to move it. Walls too.", touch: "Tap anything in the plan to move it. Walls too." },
   swing: { mouse: "Click a door's arc, and the door opens another way.", touch: "Tap a door's arc, and the door opens another way." },
   walk: { mouse: "Ready to step inside? Press T and walk through it.", touch: "Ready to step inside? Tap \u201cWalk through it\u201d." },

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { Logo } from "../brand/Logo";
 import SiteHeader from "../brand/SiteHeader";
+import { usePageTitle } from "../pageTitle";
 import Modes from "../play/modes/Modes";
 import { SAMPLE } from "../viewer/fixtures";
 import DrawnAndBuilt from "./DrawnAndBuilt";
@@ -29,6 +30,7 @@ const WITH_A_PLAN = [
 
 /** `/`: public landing page. */
 export default function LandingPage() {
+  usePageTitle();
   const { user } = useAuth();
   return (
     <div className="site front">

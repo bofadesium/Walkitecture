@@ -25,9 +25,11 @@ The pictures are from the PICO Emulator and show the site as it looked in versio
 
 ## Get the APK
 
-GitHub builds one for every pull request that changes the app or the site: open the pull request's **PICO APK** check, then
+The latest version, 1.3, is under [Releases](../../../releases/latest).
+
+GitHub also builds one for every pull request that changes the app or the site: open the pull request's **PICO APK** check, then
 **Summary**, and download **walkitecture-pico-apk** (you have to be signed in to GitHub). That APK carries the site as it is
-in the pull request. Finished versions are under [Releases](../../../releases).
+in the pull request.
 
 Every build is signed with another key. If `adb install -r` says `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, run
 `adb uninstall com.walkitecture.pico` first. That also deletes what you drew and earned in the panel.

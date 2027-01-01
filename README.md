@@ -28,18 +28,16 @@ in **VR and mixed reality** on PICO headsets, and without a plan of your own you
 
 ## Where to see it
 
-This README describes the code on `main`. The live site and the released app are older (as of December 30, 2026):
+This README describes the code on `main`. The live site is older (as of January 1, 2027):
 
 | Where | What you get there |
 | --- | --- |
 | **This repository** | Everything described here. [Run your own copy](#run-your-own-copy-and-share-it) with Docker. |
 | **[Live site](https://walkitecture.severyn.xyz)** | The first version, from November 8: upload a DWG or DXF, walk through it, change it. **Not there yet:** VR and MR, PDFs and pictures, the three modes, room sizes, materials and surroundings. |
-| **PICO app 1.2**, under [Releases](../../releases) | The site of December 21, packed into the app, with VR and MR. **Not there yet:** the **Play** button and the three modes, room sizes, materials, 3D grass and fences. Choosing a file to upload doesn't work in it either. |
-| **PICO app 1.3** | The current site, with **Play**. Not released yet: GitHub builds it for pull requests, and [`pico-app/README.md`](pico-app/README.md#get-the-apk) says how to get it. |
+| **PICO app 1.3**, under [Releases](../../releases/latest) | The site of January 1, 2027, packed into the app: VR and MR, **Play** with the three modes, room sizes, materials and surroundings. Uploads go to the live site's server, so it takes only DWG and DXF until that is updated too. |
 
-In app 1.2, the file picker greys out every file (a mistake in the app, fixed in 1.3). Upload in a browser instead, on the live
-site, and log in to the app with the same account. App 1.3 sends uploads to the live site's server, so it takes only DWG and
-DXF until that is updated too.
+App 1.2 greyed out every file when one wanted to upload a plan. That is fixed in 1.3. To get from 1.2 to 1.3, run
+`adb uninstall com.walkitecture.pico` first, because the two are signed with different keys.
 
 ## For PICO Space Program judges
 
@@ -48,12 +46,12 @@ PICO Emulator 6.3.1, not yet on a real headset). **License:** MIT ([`LICENSE`](L
 
 | | |
 | --- | --- |
-| **Install** | Download the APK from [Releases](../../releases) and run `adb install -r walkitecture-pico-*.apk` (headset in developer mode, or the PICO Emulator). Or build it: [`pico-app/README.md`](pico-app/README.md). |
+| **Install** | Download the APK from [Releases](../../releases/latest) and run `adb install -r walkitecture-pico-1.3.apk` (headset in developer mode, or the PICO Emulator). Or build it: [`pico-app/README.md`](pico-app/README.md). |
 | **Open** | **Walkitecture** in the app library. A floating SpatialUI panel opens on a sample office, already in 3D. No login needed. |
 | **Walk** | **Walk in VR / MR** hands the plan to PICO Browser. Press **Enter VR** (life size, with sky) or **Enter MR** (the building over your real room, through passthrough). A card in front of you explains the controls. |
-| **Draw** | Needs [app 1.3](#where-to-see-it): **Play** → **Start building**: put up walls, hang doors, furnish the rooms, then **Walk in VR / MR** to stand in it. No login needed. |
+| **Draw** | **Play** → **Start building**: put up walls, hang doors, furnish the rooms, then **Walk in VR / MR** to stand in it. No login needed. |
 | **Controls** | Left stick walks where you look · grip runs · right stick turns 30° · trigger (or pinch, with hand tracking) at a door opens it · A / X: the plan as a model on a table, where the trigger works on the doors too · B / Y: leave. |
-| **Your own plan** | In a browser, on a computer or in PICO Browser: **Sign up** on the [live site](https://walkitecture.severyn.xyz) (a username and a password) and upload a DWG from [`examples/`](examples/). It reads DWG and DXF only so far and takes one to four minutes. Then log in under **My plans** in the app, and once more in PICO Browser when you walk in VR or MR. Uploading from the app itself needs [app 1.3](#where-to-see-it). The `demo` login exists only on a copy that you run yourself. |
+| **Your own plan** | **My plans** in the app, then **Sign up** (a username and a password) and upload a DWG from [`examples/`](examples/) that you copied to the headset. Or do that in a browser on a computer, on the [live site](https://walkitecture.severyn.xyz), and log in to the app with the same account. It reads DWG and DXF only so far and takes one to four minutes. Log in once more in PICO Browser when you walk in VR or MR. The `demo` login exists only on a copy that you run yourself. |
 | **Emulator, step by step** | [PICO Emulator (pico-cli)](#pico-headsets-vr-and-mixed-reality) below. |
 
 **What existed before the submission period, and what was added during it.** Walkitecture started as a one-day

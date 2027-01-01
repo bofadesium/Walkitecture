@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-01 — A Raspberry Pi with 2 GB of memory is enough, and GitHub builds the app for it
+
+- **The Pi no longer builds the app,** because one step of that needs 1.3 GB of memory by itself. GitHub builds it from `main`, when all
+  checks have passed, and puts it on `ghcr.io`, where the Pi downloads it. The owner of the repository has to make that package public
+  once. `LIBREDWG_JOBS` is gone again.
+- **It fits 2 GB.** On a Pi, the app reads one drawing at a time and gets 1.2 GB of memory. With more, `PARSE_WORKERS` and
+  `BACKEND_MEMORY_LIMIT` in `.env` raise that.
+- How it works: the job `publish` in `ci.yml`, and `docker-compose.pi.yml`.
+- Tested with 1.2 GB for the app, on a PC: three of the example drawings, the example picture and a scan of 70 megapixels were read,
+  with at most 1.1 GB. With 1 GB, the scan failed with a message, and the app went on. The job `publish` only runs on `main`, so it hasn't
+  run yet. Not tried on a real Raspberry Pi.
+
 ## 2027-01-01 — The site can run on a Raspberry Pi, behind a Cloudflare Tunnel
 
 - **New guide, [`docs/raspberry-pi.md`](docs/raspberry-pi.md).** Visitors come through a Cloudflare Tunnel, at an address of one's own.
@@ -11,15 +23,12 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
   database.
 - **Raspberry Pi OS leaves out two protections** for files that strangers upload: Docker's memory limit, which can be turned on, and
   Landlock, which can't. The guide says what that means. Ubuntu Server on the Pi has both.
-- **A Pi with 2 GB of memory is enough.** It reads one drawing at a time. It doesn't build the app, which needs more memory: GitHub
-  builds it from `main`, when all checks have passed, and puts it on `ghcr.io`, where the Pi downloads it.
+- **A Pi with 4 GB of memory can compile the DWG converter,** one file at a time, with `LIBREDWG_JOBS=1`.
 - GitHub now builds and checks the Docker image on ARM, the kind of processor in a Raspberry Pi, too, and starts it the way it runs
   there.
-- How it works: `docker-compose.pi.yml` (new), and the jobs `image` and `publish` in `ci.yml`.
+- How it works: `docker-compose.pi.yml` (new), and the job `image` in `ci.yml`.
 - Tested: on GitHub's ARM computers the image builds, starts with the Pi's setup, and reads the example drawings as the tests expect
-  (29 tests, those of the sandbox among them). Some lengths differ by about a centimeter from a PC's. The setup was also started twice
-  on a PC. An account with an uploaded plan went from one to the other as the guide says. With 1.2 GB for the app, three of the example
-  drawings, the example picture and a scan of 70 megapixels were read, with at most 1.1 GB. With 1 GB, the scan failed with a message.
+  (29 tests, those of the sandbox among them). Some lengths differ by about a centimeter from a PC's. The setup was also started twice on a PC. An account with an uploaded plan went from one to the other as the guide says.
   The app only listens on the computer itself, the database isn't reachable from the tunnel's network, and the limit on logins holds
   when the visitor's address is made up. Not tried on a real Raspberry Pi or with a real tunnel.
 

@@ -113,6 +113,23 @@ test("seen from above, a name isn't written in front of a door when there is ano
   assert.ok(Math.abs(floor[0] - door[0]) > 0.6, `the name is at ${floor}, the door at ${door}`);
 });
 
+test("seen from above, rooms that are open to each other all have their names", () => {
+  // One space of 5.8 × 4.8 m. The drawing shows where the first two rooms in it end, but not the third one.
+  const box = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+  for (const outlined of [["Kitchen", "Den"], ["Kitchen", "Den", "Hall"], []]) {
+    const drawn = { Kitchen: box(0, 0, 3, 2.5), Den: box(3, 0, 6, 2.5), Hall: box(0, 2.5, 6, 5) };
+    for (const order of [["Kitchen", "Den", "Hall"], ["Hall", "Den", "Kitchen"]]) {
+      const rooms = order.map((name) => ({ id: name, name, polygon: outlined.includes(name) ? drawn[name] : null, labelPosition: { Kitchen: [1.5, 1], Den: [4.5, 1], Hall: [3, 4] }[name] }));
+      const scene = sceneOf({ ...emptyRoom(), rooms });
+      const picture = new NameSpots(measureRooms(scene), scene.babylon).look({ width: 800, height: 700, line: (x, y) => ({ from: [x / 100 - 1, 10, 6 - y / 100], along: [0, -1, 0] }) });
+      for (const [name, [[x0, z0], , [x1, z1]]] of Object.entries(drawn)) {
+        const [x, z] = picture.find(name, 90, 30, [400, 350])?.floor ?? [];
+        assert.ok(x > x0 && x < x1 && z > z0 && z < z1, `${name} is at ${x}, ${z} (${order}; with an outline: ${outlined})`);
+      }
+    }
+  }
+});
+
 test("one piece that belongs elsewhere doesn't change what a room is", () => {
   const PIECE = { bed: "bed_king", sink: "kitchen_sink", basin: "bathroom_sink", cupboard: "kitchen_cabinet", fridge: "kitchen_fridge", sofa: "couch_medium", table: "table_round", nightstand: "night_stand", wardrobe: "closet" };
   for (const [things, kind] of [

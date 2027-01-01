@@ -114,6 +114,7 @@
   min-height: 44px;
   border-color: var(--ink);
   pointer-events: auto;
+  touch-action: none; /* a finger that begins here can walk */
 }
 
 /* Touch screens: how to move, until the first drag. */
@@ -551,6 +552,11 @@ html.is-spatial .hud {
   padding: 8px 12px 12px;
 }
 
+/* What it opens can be scrolled to its end. */
+.compact:has(> .sheet-open) .hud {
+  max-height: calc(100% - 74px);
+}
+
 .compact .hud .row {
   gap: 6px;
 }
@@ -581,7 +587,7 @@ html.is-spatial .hud {
   width: auto;
   max-height: 46%;
   gap: 0;
-  background: var(--sheet);
+  background: rgba(11, 50, 96, 0.97); /* behind an opaque one, Chrome without a graphics card leaves out part of the view */
   border-top: 1px solid var(--line-faint);
   pointer-events: auto;
 }
@@ -607,4 +613,58 @@ html.is-spatial .hud {
   border-width: 0 0 1px;
   border-color: var(--line-faint);
   background: var(--sheet);
+}
+
+/* On its side (ON_ITS_SIDE): one row on top, and the sheet beside the plan. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .compact .hud {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 6px 8px 6px 12px;
+  }
+
+  .compact .hud > * {
+    flex: 1 0 100%;
+  }
+
+  .compact .hud > .hud-title {
+    flex: 1 1 90px;
+  }
+
+  .compact .hud > .row {
+    flex: 0 1 auto;
+  }
+
+  .compact .hud > .settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 28px;
+    align-items: start;
+    padding: 4px 4px 6px 0;
+  }
+
+  .compact .hud .setting {
+    grid-template-columns: minmax(6em, 1fr) minmax(0, 170px);
+  }
+
+  .compact .hud .room-sizes {
+    grid-column: 1 / -1;
+  }
+
+  .compact .overlays {
+    top: 0;
+    left: auto;
+    width: min(46%, 340px);
+    max-height: none;
+    border-top: none;
+    border-left: 1px solid var(--line-faint);
+  }
+
+  .compact:has(> .overlays) .hud {
+    right: calc(min(46%, 340px) + 10px);
+  }
+
+  .sheet-open {
+    left: auto;
+  }
 }

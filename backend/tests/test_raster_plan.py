@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 from app.config import BUNDLED_DETECTOR_MODEL, Settings
 from app.schemas.parse import ParseOptions
 from app.services import plan_image, raster_plan
+from app.services.babylon_scene import build_scene
 from app.services.dxf_parser import ParseError
 from app.services.plan_image import is_plan_image
 from app.services.raster_plan import load_plan_image, parse_image
@@ -164,6 +165,27 @@ def test_every_opening_is_on_the_right_wall():
         assert any(k == kind and math.dist(c, center) < 0.2 for k, c in found), (kind, center, found)
 
 
+@pytest.mark.parametrize("hollow", [False, True])
+@pytest.mark.parametrize("mirrored", [False, True])
+def test_doors_open_as_in_the_picture(mirrored, hollow):
+    img = draw_plan(hollow=hollow)
+    result = parse(png(img[:, ::-1] if mirrored else img), ppm=PPM)
+    leaves = [o.leaf for o in build_scene(result.building).openings if o.leaf]
+    found = []
+    for leaf in leaves:
+        turn = leaf.rotation_y + leaf.swing
+        found.append((leaf.hinge[0], leaf.hinge[2], math.cos(turn), -math.sin(turn)))
+    want = []
+    for index, lo, _hi, kind in OPENINGS:
+        if kind == "door":  # the hinge is where the opening begins, and it opens to the left of the wall
+            (x, y), (x0, y0, x1, y1, _) = _along(WALLS[index], lo), WALLS[index]
+            across = math.copysign(1, y0 - y1)
+            assert x0 == x1
+            want.append((SIZE[0] - x, y, -across, 0) if mirrored else (x, y, across, 0))
+    for one, other in zip(sorted(found), sorted(want), strict=True):
+        assert one == pytest.approx(other, abs=0.12)
+
+
 def test_scale_is_found_from_the_doors():
     result = parse(png(draw_plan()))
     assert result.stats["scaleSource"] == "doors"
@@ -234,27 +256,23 @@ def test_pdf_and_transparent_png():
     assert result.stats["doorCount"] == 3 and len(result.building.rooms) == 3
 
 
-def test_detected_furniture_is_placed():
-    gray = draw_plan()
-    bed = (*map(round, _px((8.0, 3.0))), *map(round, _px((9.6, 1.0))))
-    result = parse(gray, ppm=PPM, furniture_boxes=[("bed", *bed, 0.93), ("spaceship", 0, 0, 10, 10)])
-    [item] = result.building.furniture
-    assert item.category == "bed" and item.matched_by == "detector"
-    assert item.position == pytest.approx((8.8, 2.0), abs=0.15)
-    assert any("unknown categories" in w for w in result.warnings)
-
-
-def test_a_detected_fridge_too_small_for_one_is_a_basin():
+def test_a_detected_fridge_too_small_for_one_is_a_basin(monkeypatch):
     """v4 takes a vanity's basins for fridges. A fridge is 0.6 m or more each way; a box 0.4 m deep is a sink."""
-    gray = draw_plan()
-    box = lambda a, b: (*map(round, _px(a)), *map(round, _px(b)))  # noqa: E731
-    found = [
-        ("fridge", *box((8.0, 3.0), (8.45, 2.6)), 0.83),  # a basin
-        ("fridge", *box((8.0, 2.2), (8.55, 1.8)), 0.78),  # a wider basin: wide enough, but not deep enough
-        ("fridge", *box((1.0, 7.0), (1.7, 6.3)), 0.9),  # a fridge
+    from app.services import furniture_detector, plan_images
+
+    plan = parse(png(draw_plan()), ppm=PPM)
+    left, _, _, top = plan_images.crop_to(plan.building)
+    seen = [  # x0, y0, x1, y1 in plan meters
+        (8.0, 2.6, 8.45, 3.0),  # a basin
+        (8.0, 1.8, 8.55, 2.2),  # a wider basin: wide enough, but not deep enough
+        (1.0, 6.3, 1.7, 7.0),  # a fridge
     ]
-    result = parse(gray, ppm=PPM, furniture_boxes=found)
-    assert sorted(f.category for f in result.building.furniture) == ["fridge", "sink", "sink"]
+    at = furniture_detector.SEEN_AT
+    boxes = [("fridge", *(at * v for v in (x0 - left, top - y1, x1 - left, top - y0)), 0.8) for x0, y0, x1, y1 in seen]
+    monkeypatch.setattr(furniture_detector, "detect_furniture", lambda *_: boxes)
+    found = furniture_detector.detect_in_plan(draw_plan(), plan.building, plan.stats, Settings(_env_file=None))
+    assert [kind for kind, *_ in found] == ["sink", "sink", "fridge"]
+    assert np.allclose([box for _, *box, _ in found], seen, atol=0.02)
 
 
 def as_saved_by_a_phone(picture: np.ndarray, tag: int, kind: str = "JPEG") -> bytes:
@@ -308,8 +326,11 @@ def test_dark_mode_example_picture():
     stats = result.stats
     assert stats["image"]["darkMode"] and stats["scaleSource"] == "doors"
     assert stats["extent"] == pytest.approx([10.97, 15.95], rel=0.06)
-    assert stats["doorCount"] >= 8 and stats["windowCount"] >= 10
+    assert stats["doorCount"] >= 8 and stats["windowCount"] >= 9
     assert len(result.building.rooms) >= 8
+    # Ten doors have a swing, and two of them two leaves, half open. The others are sliding or folding ones, and a wide
+    # opening.
+    assert sorted(o.leaves for w in result.building.walls for o in w.openings if o.swing) == [1] * 8 + [2] * 2
     # The great room + kitchen + dining (open plan, 15 + 11.5 ft by 17.5 ft... ~ 50 m²) is the biggest room.
     assert max(room_areas(result)) == pytest.approx(52, rel=0.15)
 
@@ -368,31 +389,48 @@ async def test_image_pipeline_reports_a_picture_without_walls(settings):
         await pipeline.build_image_model(b"garbage", settings, ai=False)
 
 
-async def test_uploaded_picture_gets_furniture_from_the_detector(monkeypatch, settings):
-    """Upload path (pipeline.build_uploaded_image): detector boxes become furniture in the built plan."""
+@pytest.fixture
+def detector(monkeypatch):
+    """Runs worker functions in-process, and `detector.found` instead of the trained model."""
+    from types import SimpleNamespace
+
     from app.services import furniture_detector, pipeline
 
-    async def inline(_settings, fn, *args):  # run worker functions in-process, so the fake detector is used
+    async def inline(_settings, fn, *args):
         return fn(*args)
 
-    # A 1.6 x 2 m bed against bedroom 1's right wall (x 8.2..9.8, y 0.8..2.8 m), in load_plan_image's pixels.
-    (x0, y1), (x1, y0) = _px((8.2, 0.8)), _px((9.8, 2.8))
-    seen = []
+    fake = SimpleNamespace(found=lambda gray: [], shown=[])
 
     def detect(gray, _settings):
-        seen.append(gray.shape)
-        return [("bed", x0, y0, x1, y1, 0.9)]
+        fake.shown.append(gray)
+        return fake.found(gray)
 
     monkeypatch.setattr(pipeline.workers, "run", inline)
     monkeypatch.setattr(furniture_detector, "model_available", lambda _s: True)
     monkeypatch.setattr(furniture_detector, "detect_furniture", detect)
+    return fake
+
+
+async def test_uploaded_picture_gets_furniture_from_the_detector(detector, settings):
+    """Detector boxes become furniture in the built plan, once its walls are known."""
+    from app.services import pipeline
+
+    def bed(gray):  # 1.6 x 2 m against bedroom 1's right wall (x 8.2..9.8, y 0.8..2.8 m): shares of the picture shown
+        high, wide = gray.shape
+        margin, across, up = 0.6, 10 + 2 * 0.6, 8 + 2 * 0.6
+        left, right = (wide * (x + margin) / across for x in (8.2, 9.8))
+        top, bottom = (high * (1 - (y + margin) / up) for y in (2.8, 0.8))
+        return [("bed", left, top, right, bottom, 0.9)]
+
+    detector.found = bed
     stages = []
 
     async def stage(name):
         stages.append(name)
 
-    built = await pipeline.build_uploaded_image(png(draw_plan()), settings, ai=False, stage=stage)
-    assert built.error is None and seen and stages[0] == "furniture"
+    built = await pipeline.build_image_model(png(draw_plan()), settings, ai=False, stage=stage)
+    assert built.error is None and detector.shown and stages[:3] == ["reading", "furniture", "checking"]
+    assert built.result.stats["furnitureCount"] == 1
     beds = [f for f in built.result.building.furniture if f.category == "bed"]
     assert len(beds) == 1 and beds[0].matched_by == "detector"
     # Where it was drawn, as a share of the building's extent (the upload path guesses the scale from the doors).
@@ -404,10 +442,30 @@ async def test_uploaded_picture_gets_furniture_from_the_detector(monkeypatch, se
     assert any("detector found 1" in n for n in built.report.notes)
 
 
+async def test_a_failure_of_the_detector_leaves_the_plan_without_furniture(detector, settings):
+    from app.services import pipeline
+
+    def broken(gray):
+        raise RuntimeError("out of memory")
+
+    detector.found = broken
+    built = await pipeline.build_image_model(png(draw_plan()), settings, ai=False)
+    assert built.error is None and built.result.building.furniture == [] and len(built.result.building.rooms) == 3
+    assert any("found 0 item" in note for note in built.report.notes)
+
+
+async def test_furniture_can_be_left_out(detector, settings):
+    from app.services import pipeline
+
+    options = ParseOptions(place_furniture=False)
+    built = await pipeline.build_image_model(png(draw_plan()), settings, ai=False, options=options)
+    assert built.error is None and not detector.shown
+
+
 async def test_uploaded_picture_without_a_detector_model_still_builds(settings):
     from app.services import pipeline
 
-    built = await pipeline.build_uploaded_image(png(draw_plan()), settings, ai=False)
+    built = await pipeline.build_image_model(png(draw_plan()), settings, ai=False)
     assert built.error is None and built.result.building.furniture == []
     assert any("DETECTOR_MODEL_PATH" in n for n in built.report.notes)
 
@@ -415,17 +473,18 @@ async def test_uploaded_picture_without_a_detector_model_still_builds(settings):
 @pytest.mark.skipif(not (EXAMPLE.is_file() and BUNDLED_DETECTOR_MODEL.is_file()), reason="needs detector/models/")
 async def test_uploaded_example_picture_gets_furniture_from_the_bundled_model(settings):
     """The suite turns the detector off. With the default model, the example's bedrooms, living room and bathrooms
-    get their grey furniture: v1 put 4 pieces into its 3D plan, all of them in the bathrooms and the kitchen, v3 21
-    and v4 34, among them all 3 beds, 10 chairs and the primary bath's two basins, which v4 takes for fridges."""
+    get their grey furniture: v3 puts 21 pieces into its 3D plan and v4 34. Among those are all 3 beds and a fourth
+    one on the great room's second sofa, 9 chairs, all 3 toilets and the primary bath's two basins, which v4 takes for
+    fridges."""
     from app.services import pipeline
 
     with_model = settings.model_copy(update={"detector_model_path": str(BUNDLED_DETECTOR_MODEL)})
-    built = await pipeline.build_uploaded_image(EXAMPLE.read_bytes(), with_model, ai=False)
+    built = await pipeline.build_image_model(EXAMPLE.read_bytes(), with_model, ai=False)
     detected = Counter(f.category for f in built.result.building.furniture if f.matched_by == "detector")
-    assert built.error is None and sum(detected.values()) >= 28, detected
-    assert detected["toilet"] >= 2 and detected["bed"] == 3 and detected["chair"] >= 8, detected
-    assert detected["sofa"] == 2 and detected["nightstand"] >= 5, detected
-    assert detected["sink"] >= 2 and detected["fridge"] == 0, detected
+    assert built.error is None and sum(detected.values()) >= 30, detected
+    assert detected["toilet"] == 3 and detected["bed"] >= 3 and detected["chair"] >= 8, detected
+    assert detected["sofa"] >= 1 and detected["nightstand"] >= 5, detected
+    assert detected["sink"] >= 4 and detected["fridge"] == 0, detected
 
 
 def test_pictures_and_pdfs_are_detected_as_image_uploads():

@@ -25,7 +25,12 @@
       "offset": 1.0,
       "width": 0.9,
       "height": 2.1336,
-      "sillHeight": 0.0
+      "sillHeight": 0.0,
+      "swing": {
+       "atStart": true,
+       "side": 1
+      },
+      "leaves": 1
      }
     ]
    },
@@ -104,7 +109,9 @@
       "offset": 2.3,
       "width": 1.2,
       "height": 1.2192,
-      "sillHeight": 0.762
+      "sillHeight": 0.762,
+      "swing": null,
+      "leaves": null
      }
     ]
    }
@@ -140,8 +147,8 @@
      ]
     ],
     "labelPosition": [
-     1.2,
-     2.2
+     1.68,
+     2.3
     ]
    }
   ],
@@ -615,7 +622,8 @@
       2.1336,
       0.045
      ]
-    }
+    },
+    "secondLeaf": null
    },
    {
     "id": "window_1",
@@ -630,7 +638,8 @@
     "height": 1.2192,
     "sillHeight": 0.762,
     "rotationY": 1.570796,
-    "leaf": null
+    "leaf": null,
+    "secondLeaf": null
    }
   ],
   "furniture": [
@@ -730,22 +739,22 @@
     "id": "room_1",
     "name": "Studio",
     "position": [
-     1.2,
+     1.68,
      1.709,
-     2.2
+     2.3
     ]
    }
   ],
   "camera": {
    "position": [
-    1.2,
+    1.68,
     1.709,
-    2.2
+    2.3
    ],
    "target": [
-    1.2,
+    1.68,
     1.709,
-    3.2
+    3.3
    ],
    "eyeHeight": 1.709,
    "bodyHeight": 1.8288000000000002

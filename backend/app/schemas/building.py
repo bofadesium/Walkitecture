@@ -14,6 +14,15 @@ from app.schemas.base import CamelModel
 Point2 = tuple[float, float]
 
 
+class DoorSwing(CamelModel):
+    """Which way a door opens, as one sees it who looks along its wall from the wall's start to its end."""
+
+    at_start: bool = Field(
+        description="The hinge is on the side of the doorway where the wall starts. A double door has one on both."
+    )
+    side: Literal[1, -1] = Field(description="It opens to the left of the wall (1) or to the right (-1).")
+
+
 class Opening(CamelModel):
     id: str
     type: Literal["window", "door"]
@@ -23,6 +32,14 @@ class Opening(CamelModel):
     width: float = Field(gt=0)
     height: float = Field(gt=0)
     sill_height: float = Field(default=0.0, ge=0)
+    swing: DoorSwing | None = Field(
+        default=None, description="Which way a door is drawn to open. None if the drawing doesn't tell."
+    )
+    leaves: Literal[0, 1, 2] | None = Field(
+        default=None,
+        description="How many leaves a door is drawn with: none in a mere doorway, two in a double door. None if the "
+        "drawing doesn't tell.",
+    )
 
     @property
     def center(self) -> float:

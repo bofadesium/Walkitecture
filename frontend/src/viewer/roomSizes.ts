@@ -16,6 +16,8 @@ export interface RoomSize {
   written: string | null;
   /** Where the name belongs (scene x, z): a spot in the room. */
   label: Point;
+  /** Where the room ends in the drawing, also where there is no wall (scene x, z). Null: the drawing doesn't say. */
+  outline: Point[] | null;
   /** Longest and shortest side (m), or null when walls don't enclose the room. */
   length: number | null;
   width: number | null;
@@ -110,7 +112,7 @@ export function roomLabels({ model, babylon: spec }: SceneResponse, grid?: Floor
   }
 
   let doors: Point[][] | null = null;
-  const doorsTo = (space: Space): number => (doors ??= besideDoors(spec)).filter((sides) => sides.some((spot) => spaceAt(spot) === space)).length;
+  const doorsTo = (space: Space): number => (doors ??= besideOpenings(spec, "door")).filter((sides) => sides.some((spot) => spaceAt(spot) === space)).length;
 
   for (const { label, words, things } of telling) {
     const here = spaceAt(label.label);
@@ -154,8 +156,8 @@ export function measureRooms(scene: SceneResponse): RoomSize[] {
     const start = grid.floorNear(room.label, outline);
     return { room, outline, start, cells: start === null ? null : outline ? grid.fill(start, outline) : grid.space(start) };
   });
-  const sizes = rooms.map(({ room }): RoomSize => ({
-    ...room, height, heightAssumed, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: room.label, space: null,
+  const sizes = rooms.map(({ room, outline }): RoomSize => ({
+    ...room, outline: outline ?? null, height, heightAssumed, length: null, width: null, irregular: false, openTo: [], repeated: false, spot: room.label, space: null,
   }));
 
   // Names with no wall between them share one space, which is measured once.
@@ -196,32 +198,37 @@ export function measureRooms(scene: SceneResponse): RoomSize[] {
   return sizes;
 }
 
-/**
- * The walls' footprints as rendered, plus every door and window, which close the room like a wall. A wall that is drawn a crack
- * short of the next one reaches it here: nobody gets through there, and the rooms on both sides aren't one.
- */
-export function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
-  const strips: Strip[] = [];
+/** The walls' footprints as rendered, and those of the doors and windows in them. */
+function footprints(spec: SceneResponse["babylon"]): { walls: Strip[]; openings: Strip[] } {
+  const walls: Strip[] = [];
   const thickness = new Map<string, number>();
   for (const mesh of spec.meshes) {
     if (mesh.kind !== "wall") continue;
     if (mesh.wallId) thickness.set(mesh.wallId, mesh.size[2]);
-    strips.push({ x: mesh.position[0], z: mesh.position[2], length: mesh.size[0], thickness: mesh.size[2], angle: -mesh.rotationY });
+    walls.push({ x: mesh.position[0], z: mesh.position[2], length: mesh.size[0], thickness: mesh.size[2], angle: -mesh.rotationY });
   }
-  for (const o of spec.openings) {
-    strips.push({ x: o.position[0], z: o.position[2], length: o.width, thickness: thickness.get(o.wallId) ?? 0.1, angle: -o.rotationY });
-  }
-  const walls = strips.length - spec.openings.length;
-  return strips.map((strip, i) => (i < walls ? withoutCracks(strip, strips) : strip));
+  const openings = spec.openings.map((o) => ({
+    x: o.position[0], z: o.position[2], length: o.width, thickness: thickness.get(o.wallId) ?? 0.1, angle: -o.rotationY,
+  }));
+  return { walls, openings };
 }
 
-/** For every door, a spot on the floor on each of its sides. */
-function besideDoors(spec: SceneResponse["babylon"]): Point[][] {
-  const strips = wallStrips(spec);
-  return strips.slice(strips.length - spec.openings.length).flatMap(({ x, z, angle, thickness }, i) => {
+/**
+ * All of them: doors and windows close a room like a wall. A wall that is drawn a crack short of the next one reaches it here:
+ * nobody gets through there, and the rooms on both sides aren't one.
+ */
+export function wallStrips(spec: SceneResponse["babylon"]): Strip[] {
+  const { walls, openings } = footprints(spec);
+  const strips = [...walls, ...openings];
+  return [...walls.map((wall) => withoutCracks(wall, strips)), ...openings];
+}
+
+/** For every door or every window, a spot on the floor on each of its sides. */
+export function besideOpenings(spec: SceneResponse["babylon"], type: "door" | "window"): Point[][] {
+  return footprints(spec).openings.flatMap(({ x, z, angle, thickness }, i) => {
     const off = thickness / 2 + 0.1;
     const side = (to: 1 | -1): Point => [x - to * Math.sin(angle) * off, z + to * Math.cos(angle) * off];
-    return spec.openings[i].type === "door" ? [[side(1), side(-1)]] : [];
+    return spec.openings[i].type === type ? [[side(1), side(-1)]] : [];
   });
 }
 
@@ -229,10 +236,12 @@ function withoutCracks(wall: Strip, strips: readonly Strip[]): Strip {
   const along: Point = [Math.cos(wall.angle), Math.sin(wall.angle)];
   /** How far it is from one end (1 or -1) to the next wall, if that is only a crack. */
   const crack = (end: number) => {
+    const beyond = (gap: number): Point => [wall.x + along[0] * end * (wall.length / 2 + gap), wall.z + along[1] * end * (wall.length / 2 + gap)];
+    const [x, z] = beyond(0);
+    const close = strips.filter((other) => other !== wall && Math.hypot(other.x - x, other.z - z) < (other.length + other.thickness) / 2 + CRACK);
     for (let gap = 0.01; gap < CRACK; gap += 0.02) {
-      const reach = end * (wall.length / 2 + gap);
-      const spot: Point = [wall.x + along[0] * reach, wall.z + along[1] * reach];
-      if (strips.some((other) => other !== wall && isIn(spot, other))) return gap > 0.01 ? gap : 0;
+      const spot = beyond(gap);
+      if (close.some((other) => isIn(spot, other))) return gap > 0.01 ? gap : 0;
     }
     return 0;
   };

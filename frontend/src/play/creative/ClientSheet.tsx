@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import type { SceneResponse } from "../../viewer/types";
 import type { Correction, LevelId, Outcome, Stamp } from "../career/career";
-import JobSheet, { planSize } from "../career/JobSheet";
+import JobSheet, { usePlanSize } from "../career/JobSheet";
 import Settled from "../career/Settled";
 import Stakes from "../career/Stakes";
 import type { Work } from "../career/work";
@@ -34,9 +34,10 @@ interface Props {
 /** A client's sheet: what they want before the work, and what Ines says to it once it is handed in. */
 export default function ClientSheet({ client, work, scene, checked, begun, compact, headset, onStart, onBack }: Props) {
   const floor = useMemo(() => scene && new Floor(scene), [scene]);
+  const size = usePlanSize(compact, !checked);
   const passed = checked?.stamp === "approved";
   // Before the work begins it is a small picture on a phone, too small for the names of the rooms.
-  const plan = floor && <PlanMap floor={floor} {...planSize(compact, !checked)} names={!compact || !!checked} label={checked ? "Your plan" : "The plan so far"} />;
+  const plan = floor && <PlanMap floor={floor} {...size} names={!compact || !!checked} label={checked ? "Your plan" : "The plan so far"} />;
   return (
     <JobSheet title={client.title} plan={plan} stamp={checked?.stamp}>
       {checked ? (

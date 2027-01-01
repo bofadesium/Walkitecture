@@ -1,7 +1,8 @@
 import { type FormEvent, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { errorMessage } from "../api/client";
 import { Logo } from "../brand/Logo";
+import { usePageTitle } from "../pageTitle";
 import { SAMPLE } from "../viewer/fixtures";
 import { useAuth } from "./AuthContext";
 import "./auth.css";
@@ -9,13 +10,15 @@ import "./auth.css";
 /** Login and registration share one form; `mode` picks the endpoint. */
 export default function AuthPage({ mode }: { mode: "login" | "register" }) {
   const auth = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const next = (location.state as { from?: string } | null)?.from ?? "/plans";
+  const isLogin = mode === "login";
+  const heading = isLogin ? "Log in" : "Create an account";
+  usePageTitle(heading);
 
   if (auth.user) return <Navigate to={next} replace />;
 
@@ -24,9 +27,8 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
     setError(null);
     setBusy(true);
     try {
-      if (mode === "login") await auth.login(username.trim(), password);
+      if (isLogin) await auth.login(username.trim(), password);
       else await auth.register(username.trim(), password);
-      navigate(next, { replace: true });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -34,12 +36,11 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
     }
   };
 
-  const isLogin = mode === "login";
   return (
     <main className="auth">
       <Logo />
       <div className="sheet">
-        <h1>{isLogin ? "Log in" : "Create an account"}</h1>
+        <h1>{heading}</h1>
         <form onSubmit={submit} className="stack">
           <label>
             Username

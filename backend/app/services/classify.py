@@ -16,6 +16,7 @@ from ezdxf.document import Drawing
 from ezdxf.entities import DXFGraphic
 
 from app.services.furniture_catalog import FALSE_FRIENDS, category_for
+from app.services.visible import HiddenLayers, block_name
 
 # Rooms that a door or window is named after: "PUERTA COCINA" and "WC DOOR" are doors, not a kitchen unit and a toilet.
 # Other furniture words still win ("wardrobe door" is part of a wardrobe).
@@ -67,6 +68,7 @@ TEXT_TYPES = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF"}
 ANNOTATION_TYPES = TEXT_TYPES | {"DIMENSION", "LEADER", "MULTILEADER", "TOLERANCE"}
 LINEAR_TYPES = {"LINE", "LWPOLYLINE", "POLYLINE"}
 WALL_TYPES = LINEAR_TYPES | {"ARC", "CIRCLE"}  # what a wall is drawn with: those two are the faces of round ones
+FILLED_TYPES = {"HATCH", "MPOLYGON", "SOLID", "TRACE"}
 
 CATEGORIES = ("wall", "window", "door", "room", "room_label", "furniture", "annotation", "hatch", "other")
 
@@ -139,6 +141,7 @@ class DrawingClassifier:
     def __init__(self, doc: Drawing, patterns: LayerPatterns):
         self.doc = doc
         self.patterns = patterns
+        self.hidden = HiddenLayers(doc)
         self._block_has_arc = lru_cache(maxsize=None)(self._compute_block_has_arc)
         self._overrides = dict(patterns.block_overrides)
 
@@ -169,7 +172,7 @@ class DrawingClassifier:
 
     def _classify_insert(self, entity: DXFGraphic, layer: str, layer_kind: str | None) -> Classification:
         """Classify a block reference: overrides, then the layer, then the block's name and contents."""
-        name = entity.dxf.get("name", "")
+        name, drawn = block_name(entity, self.doc), entity.dxf.get("name", "")
         override = self._overrides.get(name.upper())
         plain = FALSE_FRIENDS.sub(" ", XREF_PREFIX.sub("", name)).strip()
         if override == "ignore":
@@ -187,10 +190,10 @@ class DrawingClassifier:
             return Classification("window", f"block name {name!r} looks like a window")
         if DOOR_BLOCK.search(plain) and not category_for(without_room):
             return Classification("door", f"block name {name!r} looks like a door")
-        if WEAK_DOOR_BLOCK.search(plain) and not FIXTURE_LAYER.search(layer) and self._block_has_arc(name):
+        if WEAK_DOOR_BLOCK.search(plain) and not FIXTURE_LAYER.search(layer) and self._block_has_arc(drawn):
             return Classification("door", f"block {name!r} has a door-like name and a swing arc")
         if layer_kind == "opening":
-            if self._block_has_arc(name):
+            if self._block_has_arc(drawn):
                 return Classification("door", f"block {name!r} on openings layer {layer!r} has a swing arc")
             return Classification("window", f"block {name!r} on openings layer {layer!r} has no swing arc")
         furniture = category_for(plain)

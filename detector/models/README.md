@@ -5,15 +5,15 @@ Four YOLO11s furniture detectors trained on a Jetson Orin Nano with `detector/tr
 
 | File | Trained on | Classes | Real test drawings (mAP50 / mAP50-95) | Shaded copies of them | Real shaded picture (found of 39, wrong) |
 |---|---|---|---|---|---|
-| `furniture-v1.onnx` | FloorPlanCAD only | 11 | **0.886 / 0.843** | 0.692 / 0.610 | 6, 1 wrong |
-| `furniture-v2.onnx` | FloorPlanCAD plus 5,975 synthetic plans | 16 | 0.872 / 0.828 | 0.680 / 0.596 | 4, 0 wrong |
-| `furniture-v3.onnx` | v2, then 40 epochs on 2,587 FloorPlanCAD drawings, 2,680 synthetic plans and 2,107 shaded copies | 16 | 0.873 / 0.831 | **0.890 / 0.837** | 18, 3 wrong |
-| `furniture-v4.onnx` | v3, then 20 epochs on the round 4 pictures: those of v3, 1,500 generated houses and 1,200 shaded copies of them (9,809 to train on) | 16 | 0.865 / 0.821 | not scored | **28**, 1 wrong |
+| `furniture-v1.onnx` | FloorPlanCAD only | 11 | **0.886 / 0.843** | 0.692 / 0.610 | 6, 0 wrong |
+| `furniture-v2.onnx` | FloorPlanCAD plus 5,975 synthetic plans | 16 | 0.872 / 0.828 | 0.680 / 0.596 | 5, 0 wrong |
+| `furniture-v3.onnx` | v2, then 40 epochs on 2,587 FloorPlanCAD drawings, 2,680 synthetic plans and 2,107 shaded copies | 16 | 0.873 / 0.831 | **0.890 / 0.837** | 17, 2 wrong |
+| `furniture-v4.onnx` | v3, then 20 epochs on the round 4 pictures: those of v3, 1,500 generated houses and 1,200 shaded copies of them (9,809 to train on) | 16 | 0.865 / 0.821 | not scored | **25**, 1 wrong |
 
 **Which one to use:** v4, the backend's default. Plans made to sell a house draw furniture as grey shapes on a
 wood or tile floor, and v1 and v2 hardly see it there. v3 learned it from shaded copies, and v4 also from whole
 houses drawn the way American presentation plans are (`synth_furniture.py --whole-house`), with bathrooms,
-kitchens and dining tables. On the real shaded picture v4 finds 28 of the 39 pieces where v3 finds 18, and on
+kitchens and dining tables. On the real shaded picture v4 finds 25 of the 39 pieces where v3 finds 17, and on
 plain line drawings it is 0.8 points below v3 and 2.1 below v1, which is still a little better there, most of all
 on tables (0.735 against 0.625 AP50 for v3, 0.633 for v4). v2 to v4 also find desks, dressers, nightstands,
 bookshelves and fridges. Those score 0.99-1.00 mAP50, but only on synthetic validation plans, because the real
@@ -22,18 +22,23 @@ test set has none of them.
 **How far to trust the shaded score:** the shaded copies come from `detector/shade_aug.py`, the tool that made
 v3's training pictures, so they flatter v3. The fairer check is a real plan made to sell a house, hand-labeled and
 never trained on (`detector/eval/floor-plan-darkmode.json`, scored with `backend/scripts/eval_detector.py`).
-There v4 finds both sofas, all 6 nightstands, all 3 beds, 10 of the 14 chairs (the 4 armchairs, 5 dining chairs
-and a bar stool), both tables, the 3 toilets, a shower and a sink. It still misses 3 of the 4 bar stools and a
-dining chair, the closets, the cooktop, the kitchen's double sink, both double vanities and the primary bath's
-shower. Its 1 wrong box is the washer and dryer, taken for a shower. It also saw the primary bed whole in the upper
-1024 px tile and only its lower half in the lower one. The backend makes that one bed (`join_cut` in
-`furniture_detector.py`); without that, v4 has 2 wrong boxes.
+There v4 finds all 3 beds, all 6 nightstands, 9 of the 14 chairs (the 4 armchairs and 5 dining chairs), both
+tables, the 3 toilets, a sink and one of the two sofas. It still misses the bar stools and a dining chair, the
+closets, the cooktop, the kitchen's double sink, both double vanities and the showers. Its 1 wrong box is the great
+room's second sofa, taken for a bed (0.37, just above the server's minimum score of 0.35).
 
-v3 finds both sofas, all 6 nightstands, 2 of the 3 beds and the 4 armchairs, and none of the showers and sinks on
-tiled floors, where v1 finds 1 shower and 2 sinks. Its 3 wrong boxes are a bed taken for a table, a table on the
-foot of a bed and a sink taken for a fridge. It also called a sofa a bed and a table a bed, in the same spots, but
-where two classes cover one spot the backend keeps only the likelier one (`one_per_object`); without that it has 5
-wrong boxes.
+v3 finds both sofas, 5 of the 6 nightstands, 2 of the 3 beds and 4 armchairs. It still misses the dining chairs and
+bar stools (small plain grey boxes), the dining table with text over it, the closets, the stove, and the showers and
+sinks on tiled floors, where v1 finds 1 shower and 2 sinks. Its 2 wrong boxes are a bed taken for a table and a
+kitchen counter taken for a cabinet. In other real plans it also takes the dark ends of walls beside windows for
+shelves and nightstands; the backend leaves out what it sees in the walls (`IN_WALLS` in `furniture_detector.py`).
+And it calls some sofas beds as well, in the same spot: where two classes cover one spot, the backend keeps only the
+likelier one (`one_per_object`).
+
+These scores are taken as an upload is read: clean, straight and at 80 pixels per meter (`SEEN_AT`, chosen for v3).
+Shown the example at 60 to 100 pixels per meter, v4 finds 25 to 29 of its pieces; v3 falls off above 80 (10 at 100,
+with 13 wrong). Where the edge of a 1024 px tile cuts a piece in two, the backend makes it one piece (`join_cut`); in
+the example no tile cuts one.
 
 - **The 11 classes:** bed, chair, sofa, table, closet, toilet, bathtub, shower, sink, kitchen, cabinet.
 - **v2 to v4 add:** desk, dresser, nightstand, bookshelf, fridge.

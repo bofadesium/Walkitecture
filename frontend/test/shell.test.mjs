@@ -55,6 +55,21 @@ test("a missing piece of outer wall doesn't open the building up", () => {
   near(area(footprint, footprint.covered), 8.2 * 4.2, 1.5, "area");
 });
 
+test("a hallway is indoors, also where the drawing shows an entrance without a door", () => {
+  // Seven rooms along a hallway with an entrance 1.4 m wide, and in the notch of the L a terrace with a wall around it.
+  const walls = [
+    [0, 0, 5, 0], [6.4, 0, 14, 0], [14, 0, 14, 6], [14, 6, 6, 6], [6, 6, 6, 9], [6, 9, 0, 9], [0, 9, 0, 0], [0, 2, 14, 2],
+    [2, 2, 2, 9], [4, 2, 4, 9], [6, 2, 6, 6], [8, 2, 8, 6], [10, 2, 10, 6], [12, 2, 12, 6], [14, 6, 14, 9], [14, 9, 11, 9], [9, 9, 6, 9],
+  ];
+  const rooms = [...[1, 3, 5, 7, 9, 11, 13].map((x, i) => [`Office ${i + 1}`, x, 4]), ["Pasillo", 7, 1]];
+  for (const outside of ["TERRAZA", "Balcony"]) {
+    const footprint = new Footprint(plan(walls, [...rooms, [outside, 10, 7.5]]).babylon);
+    for (const [name, x, z] of rooms) assert.equal(footprint.at(x, z), "room", name);
+    assert.deepEqual([footprint.at(5.7, 1.5), footprint.at(5.7, -0.5), footprint.at(10, 7.5)], ["room", "outdoors", "outdoors"]);
+    near(area(footprint, footprint.inside), 14.2 * 6.2 + 6.2 * 3 + 9 * 0.2, 2, "area");
+  }
+});
+
 test("a rectangle gets one gable along its long side, an L two that meet", () => {
   const [only, ...none] = gables(new Footprint(plan(BOX).babylon));
   assert.equal(none.length, 0);

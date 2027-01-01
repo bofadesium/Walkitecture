@@ -49,6 +49,15 @@ def penetration(a: Box, b: Box) -> tuple[float, Point2]:
     return best
 
 
+def is_clear(a: Box, b: Box, allowed: float) -> bool:
+    """Whether two boxes overlap by at most `allowed`: what `penetration` tells, but faster."""
+    dx, dy = a.cx - b.cx, a.cy - b.cy
+    return any(
+        a.radius(ax, ay) + b.radius(ax, ay) - abs(dx * ax + dy * ay) <= allowed
+        for ax, ay in ((a.ux, a.uy), (-a.uy, a.ux), (b.ux, b.uy), (-b.uy, b.ux))
+    )
+
+
 def _corners(box: Box) -> list[Point2]:
     """The four corners of a box."""
     vx, vy = -box.uy, box.ux
@@ -87,7 +96,8 @@ PASSAGE_CLEARANCE = 0.8  # m kept free on each side of a wider door (double door
 def door_clearances(walls: list[Wall]) -> list[tuple[str, Box]]:
     """The floor that must stay free in front of every door, on both sides: as wide as the door and as deep
     as it is wide (the leaf sweeps a quarter circle that fits in this square, whichever way it opens), or
-    PASSAGE_CLEARANCE deep for doors too wide for a leaf. Each box spans the wall's thickness too."""
+    PASSAGE_CLEARANCE deep for doors too wide for a leaf. In front of a double door it is as deep as one of
+    its leaves is wide, and PASSAGE_CLEARANCE at least. Each box spans the wall's thickness too."""
     out = []
     for wall in walls:
         if wall.length <= 0:
@@ -97,6 +107,8 @@ def door_clearances(walls: list[Wall]) -> list[tuple[str, Box]]:
             if opening.type != "door":
                 continue
             depth = opening.width if opening.width <= LEAF_DOOR_MAX else PASSAGE_CLEARANCE
+            if opening.leaves == 2:
+                depth = max(opening.width / 2, PASSAGE_CLEARANCE)
             s = opening.offset + opening.width / 2
             box = Box(wall.start[0] + ux * s, wall.start[1] + uy * s, ux, uy, opening.width / 2,
                       wall.thickness / 2 + depth)  # fmt: skip

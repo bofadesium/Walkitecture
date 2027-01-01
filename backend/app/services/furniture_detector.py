@@ -4,29 +4,41 @@ The models were trained on black-on-white plans in 1024 px tiles (line drawings,
 too), so a plan of any size is cut into overlapping 1024 px tiles, each tile is detected separately, and the
 boxes are merged per class with non-maximum suppression. A piece that a tile's edge cuts in two is one piece
 (join_cut), and where boxes of two classes cover the same spot, only the best stays (one_per_object). Output
-boxes are in the input image's pixels, ready for raster_plan.parse_image.
+boxes are in the input image's pixels.
+
+They only know furniture at about the size they were trained with, SEEN_AT pixels per meter: in a picture with 40, v1
+finds next to nothing. So `detect_in_plan` shows them the plan at that size, clean and straight, once the walls and the
+scale are known. And what they see in the walls is left out: v3 takes the dark ends of walls beside windows for shelves.
 
 The model is detector/models/furniture-v4.onnx unless DETECTOR_MODEL_PATH names another. Returns [] when it
 is empty or the file is missing: image plans still build, only without detected furniture.
 """
 
 import logging
+import math
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from app.config import Settings
+from app.schemas.building import Building, Wall
 from app.schemas.parse import FURNITURE_CATEGORIES
+from app.services import plan_images, raster_plan
+from app.services.furniture_catalog import FRIDGE_MIN
 
 logger = logging.getLogger(__name__)
 
 TILE = 1024
 OVERLAP = 192
 NMS_IOU = 0.5
+SAME = 0.6  # of the smaller one of two boxes: so much of it is inside the other one, if both are the same object
 SAME_OBJECT_IOU = 0.8
 EDGE = 6  # px: a box this close to a tile's edge inside the picture is cut by it
 CUT_SHARE = 0.5  # a cut box that another tile's box of its class covers this much is the same piece
+SEEN_AT = 80.0  # pixels per meter
+LONGEST = 6000.0  # px: a building of more than 75 m is shown smaller, to be done in time
+IN_WALLS = 0.6  # of a box: with more of it in the walls, it is a part of them. Real furniture has less than 0.2 there
 
 Detection = tuple[str, float, float, float, float, float]  # category, x0, y0, x1, y1, score
 
@@ -62,8 +74,9 @@ def _decode(raw: np.ndarray, min_score: float) -> np.ndarray:
     return np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, best[keep], cls[keep]], axis=1)
 
 
-def _suppress(rows: np.ndarray, iou: float) -> list[np.ndarray]:
-    """Best box first; a box that overlaps one already kept by IoU >= iou is dropped."""
+def _suppress(rows: np.ndarray, iou: float, inside: float | None = None) -> list[np.ndarray]:
+    """Best box first; a box that overlaps one already kept by IoU >= iou is dropped, and so is one if `inside` of the
+    smaller one of both, or more, is inside the other."""
     out = []
     r = rows[np.argsort(-rows[:, 4])]
     while len(r):
@@ -74,14 +87,19 @@ def _suppress(rows: np.ndarray, iou: float) -> list[np.ndarray]:
         ix0, iy0 = np.maximum(top[0], r[:, 0]), np.maximum(top[1], r[:, 1])
         ix1, iy1 = np.minimum(top[2], r[:, 2]), np.minimum(top[3], r[:, 3])
         inter = np.clip(ix1 - ix0, 0, None) * np.clip(iy1 - iy0, 0, None)
-        area = (top[2] - top[0]) * (top[3] - top[1]) + (r[:, 2] - r[:, 0]) * (r[:, 3] - r[:, 1]) - inter
-        r = r[inter / np.maximum(area, 1e-9) < iou]
+        own, others = (top[2] - top[0]) * (top[3] - top[1]), (r[:, 2] - r[:, 0]) * (r[:, 3] - r[:, 1])
+        same = inter >= iou * np.maximum(own + others - inter, 1e-9)
+        if inside is not None:
+            same |= inter >= inside * np.maximum(np.minimum(own, others), 1e-9)
+        r = r[~same]
     return out
 
 
 def nms(rows: np.ndarray, iou: float = NMS_IOU) -> np.ndarray:
-    """Per-class non-maximum suppression on rows of (x0, y0, x1, y1, score, class, ...)."""
-    out = [kept for c in (np.unique(rows[:, 5]) if len(rows) else []) for kept in _suppress(rows[rows[:, 5] == c], iou)]
+    """Per-class non-maximum suppression on rows of (x0, y0, x1, y1, score, class, ...). A box that lies mostly inside
+    a better one of its class, or around it, is the same object."""
+    classes = np.unique(rows[:, 5]) if len(rows) else []
+    out = [kept for c in classes for kept in _suppress(rows[rows[:, 5] == c], iou, SAME)]
     return np.array(out, dtype=np.float32).reshape(-1, rows.shape[1])
 
 
@@ -103,9 +121,10 @@ def cut_by_edges(rows: np.ndarray, tx: int, ty: int, w: int, h: int) -> np.ndarr
 def join_cut(rows: np.ndarray, share: float = CUT_SHARE) -> np.ndarray:
     """Rows of (x0, y0, x1, y1, score, class, cut, tile). A box that its tile's edge cuts (cut = 1) is the part of
     a piece that this tile saw. Where a box of the same class from another tile covers at least `share` of it,
-    the two are one piece: that box grows to cover both, with the better score, and the cut one goes. nms keeps
-    both, since they overlap too little: on examples/floor-plan-darkmode.png, v4 saw a bed whole in the upper
-    tile and its lower half in the lower one, and the plan had two beds there."""
+    the two are one piece: that box grows to cover both, with its own score, and the cut one goes. nms keeps
+    both where they overlap too little, or keeps the part where it scores better: on
+    examples/floor-plan-darkmode.png, v4 saw a bed whole in the upper tile and its lower half in the lower one,
+    and the plan had two beds there."""
     rows = rows.copy()
     keep = np.ones(len(rows), dtype=bool)
     area = (rows[:, 2] - rows[:, 0]) * (rows[:, 3] - rows[:, 1])
@@ -125,7 +144,6 @@ def join_cut(rows: np.ndarray, share: float = CUT_SHARE) -> np.ndarray:
             continue
         b = rows[j]
         b[:4] = min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
-        b[4] = max(a[4], b[4])
         area[j] = (b[2] - b[0]) * (b[3] - b[1])
         keep[i] = False
     return rows[keep]
@@ -165,17 +183,50 @@ def detect_in_tiles(gray: np.ndarray, run_tile, min_score: float) -> list[Detect
     return out
 
 
-def as_paper(gray: np.ndarray) -> np.ndarray:
-    """Dark lines on light paper, as the model was trained on: a dark-mode plan (mostly dark) is inverted.
-    On examples/floor-plan-darkmode.png this cuts the boxes from 21 to 7 (v1) and from 46 to 5 (v2): the
-    extra ones were on the lettering."""
-    return 255 - gray if float(gray.mean()) < 128 else gray
-
-
 def detect_furniture(gray: np.ndarray, settings: Settings) -> list[Detection]:
-    """Furniture boxes in image pixels, best first; [] without a model."""
+    """Furniture boxes in image pixels, best first; [] without a model. `gray`: dark lines on white paper."""
     if not model_available(settings):
         return []
     session = _session(settings.detector_model_path)
     name = session.get_inputs()[0].name
-    return detect_in_tiles(as_paper(gray), lambda x: session.run(None, {name: x})[0], settings.detector_min_score)
+    return detect_in_tiles(gray, lambda x: session.run(None, {name: x})[0], settings.detector_min_score)
+
+
+def detect_in_plan(gray: np.ndarray, building: Building, stats: dict, settings: Settings) -> list[Detection]:
+    """The furniture in the picture that raster_plan.parse_image made `building` and `stats` from. The boxes are in plan
+    meters: from the lower left to the upper right corner."""
+    crop = plan_images.crop_to(building)
+    if crop is None:
+        return []
+    x0, y0, x1, y1 = crop
+    ppm = min(SEEN_AT, LONGEST / max(x1 - x0, y1 - y0))
+    found = detect_furniture(raster_plan.cut_out(gray, stats, crop, ppm), settings)
+    pieces = [
+        (kind, x0 + left / ppm, y1 - bottom / ppm, x0 + right / ppm, y1 - top / ppm, score)
+        for kind, left, top, right, bottom, score in found
+    ]
+    return [_sized(piece) for piece in pieces if _in_walls(piece[1:5], building.walls) < IN_WALLS]
+
+
+def _sized(piece: Detection) -> Detection:
+    """What a box in plan meters is, where its size says more than the model: a "fridge" with a side shorter than
+    FRIDGE_MIN is a sink."""
+    kind, x0, y0, x1, y1, score = piece
+    if kind == "fridge" and min(x1 - x0, y1 - y0) < FRIDGE_MIN:
+        return ("sink", x0, y0, x1, y1, score)
+    return piece
+
+
+def _in_walls(box: tuple[float, float, float, float], walls: list[Wall]) -> float:
+    """How much of a box is in the walls, with their windows and doors."""
+    x0, y0, x1, y1 = box
+    places = (np.arange(16) + 0.5) / 16
+    x, y = np.meshgrid(x0 + places * (x1 - x0), y0 + places * (y1 - y0))
+    inside = np.zeros(x.shape, bool)
+    for wall in walls:
+        (ax, ay), (bx, by), half = wall.start, wall.end, wall.thickness / 2
+        length = max(math.hypot(bx - ax, by - ay), 1e-9)
+        dx, dy = (bx - ax) / length, (by - ay) / length
+        along, across = (x - ax) * dx + (y - ay) * dy, (y - ay) * dx - (x - ax) * dy
+        inside |= (np.abs(across) <= half) & (along >= -half) & (along <= length + half)
+    return float(inside.mean())

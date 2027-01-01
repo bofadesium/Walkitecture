@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BackIcon } from "../brand/Icons";
+import { usePageTitle } from "../pageTitle";
 import type { Viewer } from "./engine";
 import { FIXTURE_NAMES, loadFixture, SAMPLE, START_VIEWS, titleOf } from "./fixtures";
 import type { SceneResponse } from "./types";
@@ -10,6 +11,7 @@ import ViewerPage from "./ViewerPage";
 export default function FixtureViewer() {
   const params = new URLSearchParams(window.location.search);
   const name = params.get("fixture") ?? SAMPLE;
+  usePageTitle(titleOf(name));
   const initialMode = params.get("view") === "top" ? "top-down" : undefined;
   const [scene, setScene] = useState<SceneResponse | null>(null);
   const [error, setError] = useState<string | null>(null);

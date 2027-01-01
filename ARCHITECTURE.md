@@ -736,6 +736,9 @@ startup = migrate → seed (if enabled) → uvicorn with `--proxy-headers`, trus
   required (compose fails fast without them), seeding **off unless `SEED_USERNAME` and `SEED_PASSWORD` are set in
   `.env`**, backend joins the external Traefik network (`TRAEFIK_NETWORK`, default `web`) with router labels for
   `Host(${APP_DOMAIN})`, entrypoint `websecure`, certresolver `letsencrypt`.
+- `docker-compose.pi.yml` — Raspberry Pi override, without Traefik and without an open port: the app stays on
+  `127.0.0.1:8000`, where `tailscale serve` picks it up, and the profile `public` adds `cloudflared`, which shares a network with
+  the app but not with the database. Same required secrets and seeding as above. Set up as [`docs/raspberry-pi.md`](docs/raspberry-pi.md) says.
 
 Deploy / update on the VPS:
 
@@ -770,6 +773,7 @@ characters or with the default seed password; login/register are rate-limited pe
 | `LOGIN_RATE_LIMIT`, `REGISTER_RATE_LIMIT` | backend | per-IP attempts per minute (0 disables) |
 | `*_LAYERS` | backend | layer-name globs (see `backend/.env.example`) |
 | `APP_DOMAIN`, `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER` | prod compose | `walkitecture.severyn.xyz`, `web`, `websecure`, `letsencrypt` on our VPS |
+| `COMPOSE_FILE`, `COMPOSE_PROFILES`, `TUNNEL_TOKEN` | compose on a Raspberry Pi | `docker-compose.yml:docker-compose.pi.yml`; `public` starts the Cloudflare Tunnel that the token belongs to |
 
 ### 9.4 One app container, for now
 
@@ -827,7 +831,7 @@ A restart also empties the counts, so the monthly limit in the OpenAI dashboard 
 - **Frontend:** `npm run build` type-checks against the generated contract types.
 - **On every pull request** (`.github/workflows/ci.yml`): all of the above and the unit tests, ruff, ESLint
   (`npm run lint`), the migrations against the models, and the Docker image: built, started, converting `/examples` and
-  running the tests that need `dwg2dxf`. The two example DWGs must be read as their scenes in `contracts/fixtures` show them. When the
+  running the tests that need `dwg2dxf`, on a PC's processor and on ARM, where it is also started as on a Raspberry Pi. The two example DWGs must be read as their scenes in `contracts/fixtures` show them. When the
   site or the app changes, `pico-apk.yml` also builds PICO's app with that site inside and runs its tests.
 - **Browser smoke test:** `cd frontend && npm run e2e -- <baseUrl> [dwgFile]` (puppeteer-core driving the local
   Chrome): login redirect → register → sample plan → click a window in 3D → 50% wider → undo → look at a door, its hint

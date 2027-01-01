@@ -1,6 +1,7 @@
 """Findings about walls that are missing: holes in the facade, a whole outer wall, a bathroom open to a room."""
 
 import math
+import re
 from dataclasses import dataclass
 
 from app.schemas.building import Point2, Wall
@@ -19,7 +20,7 @@ from app.services.geometry import (
 )
 from app.services.guardrails.boxes import _corners, _hull, _outside_hull, wall_boxes
 from app.services.guardrails.builder import _Builder, _what
-from app.services.guardrails.spaces import _region_label, _regions, _sides
+from app.services.guardrails.spaces import _region_label, _Regions, _regions, _sides
 from app.services.room_names import BATHROOM, OUTDOOR_ROOM
 
 FACADE_GAP = (0.6, 4.0)  # m between a free wall end and the wall its line runs into
@@ -149,6 +150,17 @@ def _gap_findings(b: _Builder) -> None:
 
 BATHROOM_GAP = 2.0  # m: widest hole considered a bathroom's door-free connection
 BATH_FIXTURES = ("toilet", "shower", "bathtub")
+ONLY_A_NUMBER = re.compile(r"Room \S*\d\S*")  # what the readers call a room without a name of its own
+
+
+def _has_door(regions: _Regions, label: int, walls: list[Wall]) -> bool:
+    """Does any door lead into the free area `label`?"""
+    return any(
+        any(i is not None and regions.labels[i] == label for i in _sides(regions, w, o.offset + o.width / 2))
+        for w in walls
+        for o in w.openings
+        if o.type == "door"
+    )
 
 
 def _bathroom_findings(b: _Builder) -> None:
@@ -156,7 +168,9 @@ def _bathroom_findings(b: _Builder) -> None:
     (a wall piece the drawing or parser lost, e.g. an angled wall around a shower) is impossible. Bathrooms
     are found by their fixtures (toilet, shower, bathtub), since room labels are often printed beside the
     room. A bathroom shares its space with another room when that room's label is in the same free area;
-    then the hole whose closing separates them is the finding."""
+    then the hole whose closing separates them is the finding. A lone "Room 12" there is no other room but the
+    bathroom's own name, and a hole that is the only way into what is behind it (a shower corner, a closet) is no
+    lost wall: closing it would leave a space that nobody can enter."""
     building = b.building
     fixtures = [f for f in building.furniture if f.category in BATH_FIXTURES]
     if not fixtures:
@@ -174,7 +188,7 @@ def _bathroom_findings(b: _Builder) -> None:
         done.add(label)
         here = [(n, pos) for n, pos in labelled if _region_label(regions, pos) == label]
         others = [n for n, _ in here if not BATHROOM.search(n)]
-        if not others:
+        if not others or (len(here) == 1 and ONLY_A_NUMBER.fullmatch(others[0])):
             continue  # a room of its own
         name = next((n for n, _ in here if BATHROOM.search(n)), f"The bathroom with {fixture.category} {fixture.id}")
         for hole in sorted(gaps, key=lambda g: math.dist(g.point, fixture.position)):
@@ -187,12 +201,13 @@ def _bathroom_findings(b: _Builder) -> None:
             if mine is None or any(_region_label(split, pos) == mine for n, pos in here if not BATHROOM.search(n)):
                 b.new_walls -= 1  # closing this hole does not separate the bathroom: give the id back
                 continue
-            has_door = any(
-                any(i is not None and split.labels[i] == mine for i in _sides(split, w, o.offset + o.width / 2))
-                for w in building.walls
-                for o in w.openings
-                if o.type == "door"
-            )
+            has_door = _has_door(split, mine, building.walls)
+            behind = {split.labels[i] for i in _sides(split, sealed, hole.ahead / 2) if i is not None} - {mine}
+            if has_door and any(
+                label != split.exterior and not _has_door(split, label, building.walls) for label in behind
+            ):
+                b.new_walls -= 1  # the only way into what is behind it
+                continue
             seal = {"start": list(hole.point), "end": list(hole.q), "thickness": hole.wall.thickness}
             add_wall = {"operation": "add_wall", "targetId": wall_id, "parameters": seal}
             options = [CheckOption(id="wall", description=f"Close the {hole.gap:.2f} m opening with a wall",

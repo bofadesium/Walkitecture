@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-01 — A shower corner that is open stays open
+
+- **The checks after an upload no longer wall off a part of a bathroom.** In `examples/floor-plan-darkmode.png`, the shower corner
+  of the lower right bathroom was behind a solid wall that nobody drew, with no way in. A room without a name of its own is called
+  "Room 12", and the check took that for another room that the bathroom was open to.
+- **An opening that is the only way into what is behind it is never walled up,** whatever the room is called. A bathroom with a door
+  that is open to a bedroom with a door of its own is still closed, as before.
+- A plan that is there already gets rid of the wall when it is uploaded again, or when one deletes the wall.
+- How it works: `_bathroom_findings` and `_has_door` in `guardrails/wall_findings.py`.
+- Tested: 1,830 server tests, 3 of them new, which fail without the change, and ruff. One that reads the example picture also checks
+  this now. The 51 tests that need a database run on the pull request. The example was looked at in 3D from above.
+
 ## 2027-01-01 — The furniture detector v4 and the new way of reading pictures, together
 
 - **v4 finds 25 of the 39 pieces of furniture in `examples/floor-plan-darkmode.png`, and v3 17,** now that the

@@ -440,6 +440,36 @@ def test_a_bathroom_without_doors_may_stay_open_and_other_rooms_are_not_checked(
     assert not [f for f in guardrails.analyze(bath_and_bedroom([living])).findings if f.kind == "bathroom_open"]
 
 
+def bath_with_a_shower_corner(name, *openings):
+    """Like the lower right bathroom of examples/floor-plan-darkmode.png: a door in the north, and a short wall beside
+    the shower in the south. Only the south part has the room's name."""
+    return Building(
+        ceiling_height=H,
+        walls=[wall("s", (0, 0), (2.1, 0), *openings), wall("e", (2.1, 0), (2.1, 2.4)),
+               wall("n", (2.1, 2.4), (0, 2.4), door("door_1", 1.0, 0.8)), wall("w", (0, 2.4), (0, 0)),
+               wall("stub", (1.15, 1.4), (2.1, 1.4))],
+        rooms=[Room(id="room_1", name=name, label_position=(0.8, 0.8))],
+        furniture=[item("f1", "toilet", "toilet_by_quaternius.glb", (1.6, 1.9), 0.4, 0.7, facing=(-1.0, 0.0))],
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ["Room 12", "Closet"])
+def test_the_only_way_into_a_part_of_a_bathroom_stays_open(name):
+    findings = guardrails.analyze(bath_with_a_shower_corner(name)).findings
+    assert [f.kind for f in findings if f.kind in ("bathroom_open", "enclosed_space")] == []
+
+
+def test_a_number_is_the_bathrooms_own_name_and_not_another_room():
+    """Here both parts have a door, so closing the opening would leave no room without one."""
+
+    def kinds(name):
+        building = bath_with_a_shower_corner(name, door("door_2", 0.2, 0.8))
+        return [f.kind for f in guardrails.analyze(building).findings if f.kind == "bathroom_open"]
+
+    assert kinds("Room 12") == [] and kinds("Room 1.04A") == []
+    assert kinds("Bedroom") == ["bathroom_open"]
+
+
 # --- The scene: nobody walks or falls off the map --------------------------------------------------
 
 

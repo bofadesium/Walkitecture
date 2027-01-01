@@ -485,6 +485,8 @@ async def test_uploaded_example_picture_gets_furniture_from_the_bundled_model(se
     assert detected["toilet"] == 3 and detected["bed"] >= 3 and detected["chair"] >= 8, detected
     assert detected["sofa"] >= 1 and detected["nightstand"] >= 5, detected
     assert detected["sink"] >= 4 and detected["fridge"] == 0, detected
+    # The shower corner of the lower right bathroom is open to the rest of it, as it is drawn.
+    assert "bathroom_open" not in {f.kind for f in built.report.findings}
 
 
 def test_pictures_and_pdfs_are_detected_as_image_uploads():

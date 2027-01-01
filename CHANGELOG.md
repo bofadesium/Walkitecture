@@ -2,6 +2,16 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-01 — The README is about PICO app 1.3
+
+- **Version 1.3 of the PICO app is the one under Releases now.** The README no longer describes 1.2 and what was missing in it. The
+  judges' steps say that a plan can be uploaded from the app itself, and that one can draw a plan without waiting for a new version.
+- **Whoever has 1.2 has to uninstall it first,** because the two are signed with different keys. The README says how.
+- What still doesn't work in 1.3: PDFs, pictures and scans can't be uploaded, because the live site's server is older.
+- Tested: GitHub built the APK from `main` (`4268fd8`). The site inside is the same as a local build of `main`. On that site, the headset test passes in
+  a 740 × 300 window, and so do the parts `headset`, `modes` and `creative` of `npm run e2e:play`. The app has not run in the PICO
+  Emulator or on a real PICO yet. Only documentation changed.
+
 ## 2027-01-01 — A Raspberry Pi with 2 GB of memory is enough, and GitHub builds the app for it
 
 - **The Pi no longer builds the app,** because one step of that needs 1.3 GB of memory by itself. GitHub builds it from `main`, when all

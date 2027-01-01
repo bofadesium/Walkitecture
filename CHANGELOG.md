@@ -2,7 +2,7 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
-## 2026-12-31 — Scan your home into a floor plan and a 3D model, and a place for the video on the front page
+## 2027-01-01 — Scan your home into a floor plan and a 3D model, and a place for the video on the front page
 
 - **Scan your home** (`/scan`, and **Scan** at the top of the front page). It says how to record a house with RealityScan and turn
   the pictures into a Gaussian splat (COLMAP export, then Brush, LichtFeld Studio or Postshot). A splat (PLY or SPLAT) or the
@@ -20,6 +20,18 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - Tested: 162 unit tests, 9 of them new: a made-up two-room house, turned 23°, upside down and in another unit, comes out 10 × 7 m
   with all its walls, an open door and 70 m² of floor. A PLY splat of the same house loads with Babylon.js and gives the same plan.
   ESLint, type check and build. Not yet tried in a browser.
+
+## 2027-01-01 — A shower corner that is open stays open
+
+- **The checks after an upload no longer wall off a part of a bathroom.** In `examples/floor-plan-darkmode.png`, the shower corner
+  of the lower right bathroom was behind a solid wall that nobody drew, with no way in. A room without a name of its own is called
+  "Room 12", and the check took that for another room that the bathroom was open to.
+- **An opening that is the only way into what is behind it is never walled up,** whatever the room is called. A bathroom with a door
+  that is open to a bedroom with a door of its own is still closed, as before.
+- A plan that is there already gets rid of the wall when it is uploaded again, or when one deletes the wall.
+- How it works: `_bathroom_findings` and `_has_door` in `guardrails/wall_findings.py`.
+- Tested: 1,830 server tests, 3 of them new, which fail without the change, and ruff. One that reads the example picture also checks
+  this now. The 51 tests that need a database run on the pull request. The example was looked at in 3D from above.
 
 ## 2027-01-01 — The furniture detector v4 and the new way of reading pictures, together
 

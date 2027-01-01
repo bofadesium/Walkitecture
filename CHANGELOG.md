@@ -2,6 +2,24 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-01 — The site can run on a Raspberry Pi, behind a Cloudflare Tunnel
+
+- **New guide, [`docs/raspberry-pi.md`](docs/raspberry-pi.md).** Visitors come through a Cloudflare Tunnel, at an address of one's own.
+  Whoever runs the site gets to the Pi over Tailscale, to look at it privately and to update it. No port is opened in the router. The
+  live site stays where it is until somebody moves it.
+- **First private, then public.** The tunnel only starts with `COMPOSE_PROFILES=public` in `.env`. It reaches the app, but not the
+  database.
+- **Raspberry Pi OS leaves out two protections** for files that strangers upload: Docker's memory limit, which can be turned on, and
+  Landlock, which can't. The guide says what that means. Ubuntu Server on the Pi has both.
+- **A Pi with 4 GB of memory can compile the DWG converter,** one file at a time, with `LIBREDWG_JOBS=1`.
+- GitHub now builds and checks the Docker image on ARM, the kind of processor in a Raspberry Pi, too, and starts it the way it runs
+  there.
+- How it works: `docker-compose.pi.yml` (new), and the job `image` in `ci.yml`.
+- Tested: on GitHub's ARM computers the image builds, starts with the Pi's setup, and reads the example drawings as the tests expect
+  (29 tests, those of the sandbox among them). Some lengths differ by about a centimeter from a PC's. The setup was also started twice on a PC. An account with an uploaded plan went from one to the other as the guide says.
+  The app only listens on the computer itself, the database isn't reachable from the tunnel's network, and the limit on logins holds
+  when the visitor's address is made up. Not tried on a real Raspberry Pi or with a real tunnel.
+
 ## 2027-01-01 — Scan your home into a floor plan and a 3D model, and a place for the video on the front page
 
 - **Scan your home** (`/scan`, and **Scan** at the top of the front page). It says how to record a house with RealityScan and turn

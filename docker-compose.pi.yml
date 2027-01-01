@@ -1,0 +1,44 @@
+# The live site on a Raspberry Pi: visitors come through a Cloudflare Tunnel, you come over Tailscale.
+# How to set it up: docs/raspberry-pi.md
+#
+#   docker compose up -d --build
+#
+# The top-level .env on the Pi needs COMPOSE_FILE=docker-compose.yml:docker-compose.pi.yml, POSTGRES_PASSWORD and
+# JWT_SECRET (`openssl rand -hex 32`). With COMPOSE_PROFILES=public and TUNNEL_TOKEN the site is public, too.
+# Nothing here opens a port to the internet or the Wi-Fi: cloudflared calls Cloudflare, not the other way round, and
+# the app's own port stays on 127.0.0.1, where `tailscale serve` picks it up.
+# Seeding is off unless SEED_USERNAME and SEED_PASSWORD are both set there (never the dev defaults).
+services:
+  db:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+
+  backend:
+    build:
+      args:
+        LIBREDWG_JOBS: ${LIBREDWG_JOBS:-}
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-walkitecture}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:-walkitecture}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      APP_ENV: production  # refuses to start with a weak JWT_SECRET or the default seed password
+      CORS_ORIGINS: ""  # same origin: the SPA is served by the backend
+      SEED_USERNAME: ${SEED_USERNAME:-}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+    networks: [default, tunnel]
+
+  # Which address leads here is set in the Cloudflare dashboard, with the service http://backend:8000.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [public]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [tunnel]  # it can reach the app, but not the database
+
+networks:
+  tunnel:

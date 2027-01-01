@@ -3,7 +3,7 @@
 #   backend    lint, migrations and all tests, with a real PostgreSQL
 #   frontend   lint, unit tests, type check and build, and that the API types match the contract
 #   image      builds the Docker image, starts it like docker-compose.yml does, converts the example drawings and
-#              runs the tests that need the DWG converter
+#              runs the tests that need the DWG converter; on a PC's processor and on a Raspberry Pi's (ARM)
 name: CI
 
 on:
@@ -67,7 +67,16 @@ jobs:
         run: npm run gen:types && git diff --exit-code src/api/types.ts
 
   image:
-    runs-on: ubuntu-latest
+    name: image (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: amd64
+            runner: ubuntu-latest
+          - platform: arm64 # a Raspberry Pi, see docs/raspberry-pi.md
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -77,8 +86,8 @@ jobs:
           context: .
           load: true
           tags: walkitecture-backend # the name in docker-compose.yml
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=image-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.platform }}
       - name: Start it and wait until it is healthy
         run: docker compose up --detach --no-build --wait --wait-timeout 300
       - name: The example drawings were converted, and uploads run in the sandbox
@@ -95,6 +104,19 @@ jobs:
           && /tmp/venv/bin/python scripts/export_fixtures.py /tmp/scenes
           && { diff --recursive --unified /contracts/fixtures /tmp/scenes || true; }
           && /tmp/venv/bin/python -m pytest -rs -p no:cacheprovider tests/test_real_drawings.py tests/test_sandbox.py"
+      - name: It starts the way it runs on a Raspberry Pi
+        env:
+          COMPOSE_FILE: docker-compose.yml:docker-compose.pi.yml
+          COMPOSE_PROJECT_NAME: walkitecture-pi # a database of its own
+          BACKEND_PORT: 8001 # the one from above still has 8000
+          POSTGRES_PASSWORD: only-for-this-check
+          JWT_SECRET: only-for-this-check-and-32-characters-long
+        run: |
+          docker compose up --detach --no-build --wait --wait-timeout 300
+          curl --fail --silent --show-error http://127.0.0.1:8001/api/health
+          curl --fail --silent --show-error http://127.0.0.1:8001/ | grep -q "<title>"
+          test "$(docker compose config --services | sort | xargs)" = "backend db" # not public without the profile
+          docker compose down --volumes
       - name: What the containers said
         if: failure()
         run: docker compose logs

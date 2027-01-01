@@ -382,7 +382,8 @@ unit tests, the linters and the Docker build on every pull request, and reads tw
 
 Put `OPENAI_API_KEY=...` in a top-level `.env` (git-ignored) to enable the LLM features (for another OpenAI-compatible
 service, also set `OPENAI_BASE_URL` and `OPENAI_MODEL`; see `.env.example`). Production deployment
-behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment).
+behind Traefik: see [`ARCHITECTURE.md` §9](ARCHITECTURE.md#9-deployment). On a Raspberry Pi: see
+[`docs/raspberry-pi.md`](docs/raspberry-pi.md).
 
 ### PICO headsets (VR and mixed reality)
 
@@ -488,6 +489,9 @@ You need Docker. On Linux, put `sudo` in front of the `docker` commands if you g
    out, not for production: Cloudflare lets 200 requests through at a time, those of all visitors together. That is enough
    for about a dozen people who open a 3D page at the same moment. When there are more, their pages ask again by themselves and take
    a little longer.
+
+For an address that stays, with the site running all the time, put it on a Raspberry Pi or any other Linux computer at home:
+[`docs/raspberry-pi.md`](docs/raspberry-pi.md) sets up a Cloudflare Tunnel for visitors and Tailscale for you.
 
 Anyone with the address can make an account and use your AI credit, up to the limits in `.env.example`. Set a
 spending limit, or turn off automatic top-up, at your AI provider.

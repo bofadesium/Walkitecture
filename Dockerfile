@@ -4,13 +4,15 @@
 # ---- Stage 1: build LibreDWG (provides `dwg2dxf` for DWG -> DXF conversion) ----------------
 FROM python:3.12-slim-trixie AS libredwg
 ARG LIBREDWG_VERSION=0.14
+# Files compiled at once; empty = one per processor core. Some take 1.3 GB of memory each.
+ARG LIBREDWG_JOBS=
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential ca-certificates curl xz-utils pkg-config \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN curl -fsSL "https://ftp.gnu.org/gnu/libredwg/libredwg-${LIBREDWG_VERSION}.tar.xz" | tar -xJ --strip-components=1
 RUN ./configure --prefix=/opt/libredwg --disable-bindings --disable-static \
- && make -j"$(nproc)" \
+ && make -j"${LIBREDWG_JOBS:-$(nproc)}" \
  && make install-strip
 
 # ---- Stage 2: build the frontend (static files incl. /furniture/*.glb) ------------------------

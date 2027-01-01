@@ -2,6 +2,25 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-01 — Scan your home into a floor plan and a 3D model, and a place for the video on the front page
+
+- **Scan your home** (`/scan`, and **Scan** at the top of the front page). It says how to record a house with RealityScan and turn
+  the pictures into a Gaussian splat (COLMAP export, then Brush, LichtFeld Studio or Postshot). A splat (PLY or SPLAT) or the
+  RealityScan app's own model (GLB, glTF or OBJ) dropped there is shown in 3D, stood up the right way and in meters. A splat's
+  ceiling can be taken off to look in from above.
+- **A floor plan from the scan.** Walls, open doorways and the floor's area, with a scale bar. The room height sets the scale, and
+  "Upside down?" turns a scan whose floor was taken for its ceiling. The plan can be downloaded, or sent to the usual upload with
+  **Walk it in 3D** to become a building to walk.
+- **A video on the front page**, from YouTube's privacy-enhanced player, under the cabin: [the Walkitecture video](https://youtu.be/jf48NZezYP8).
+  Another one goes in as `VIDEO_ID` in `landing/youtube.ts`.
+- The page is called "Scan your home" on the browser's tab.
+- The scan is read in the browser and is not uploaded. Only the plan goes to the server, and only with **Walk it in 3D**.
+- How it works: `scan/floorPlan.ts`, `scan/clouds.ts`, `scan/drawPlan.ts`, `scan/SplatView.tsx` and `scan/ScanPage.tsx` (all new);
+  Babylon.js's own Gaussian splat loader.
+- Tested: 162 unit tests, 9 of them new: a made-up two-room house, turned 23°, upside down and in another unit, comes out 10 × 7 m
+  with all its walls, an open door and 70 m² of floor. A PLY splat of the same house loads with Babylon.js and gives the same plan.
+  ESLint, type check and build. Not yet tried in a browser.
+
 ## 2027-01-01 — A shower corner that is open stays open
 
 - **The checks after an upload no longer wall off a part of a bathroom.** In `examples/floor-plan-darkmode.png`, the shower corner

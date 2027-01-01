@@ -14,6 +14,7 @@ const FixtureViewer = lazy(() => import("./viewer/FixtureViewer"));
 const StoryPage = lazy(PAGES.story);
 const CreativePage = lazy(PAGES.creative);
 const DemoPage = lazy(PAGES.demo);
+const ScanPage = lazy(() => import("./scan/ScanPage"));
 
 export default function App() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
               <Route path="/register" element={<AuthPage mode="register" />} />
               <Route path="/viewer" element={<FixtureViewer />} />
               <Route path="/play" element={<ModesPage />} />
+              <Route path="/scan" element={<ScanPage />} />
               <Route path="/play/story/:job?" element={<StoryPage />} />
               <Route path="/play/creative" element={<CreativePage />} />
               <Route path="/play/demo/:preset?" element={<DemoPage />} />

@@ -6,6 +6,7 @@ import { usePageTitle } from "../pageTitle";
 import Modes from "../play/modes/Modes";
 import { SAMPLE } from "../viewer/fixtures";
 import DrawnAndBuilt from "./DrawnAndBuilt";
+import Video from "./Video";
 import "./landing.css";
 
 /** What one does with a plan of one's own. */
@@ -35,6 +36,9 @@ export default function LandingPage() {
   return (
     <div className="site front">
       <SiteHeader>
+        <Link className="button ghost nav-play" to="/scan">
+          Scan
+        </Link>
         <Link className="button ghost nav-play" to="/play">
           Play
         </Link>
@@ -62,6 +66,8 @@ export default function LandingPage() {
           <DrawnAndBuilt />
         </section>
 
+        <Video />
+
         <section className="pick" aria-labelledby="pick-title">
           <h2 id="pick-title">Pick a door</h2>
           <p className="lede">Three ways to explore a floor plan, without an account or a drawing of your own.</p>
@@ -84,6 +90,19 @@ export default function LandingPage() {
             <img src="/landing/inside.webp" alt="The cabin's living room: sofa, table and chairs, and a wide window to the meadow" width={1200} height={900} loading="lazy" />
             <figcaption>The cabin from the top of this page, seen by the yellow dot.</figcaption>
           </figure>
+        </section>
+
+        <section className="scan-teaser" aria-labelledby="scan-teaser-title">
+          <div>
+            <h2 id="scan-teaser-title">No plan? Scan your home</h2>
+            <p>
+              Record your house with your phone and RealityScan, and get a floor plan and a 3D model of it from a Gaussian splat. Then walk it
+              here.
+            </p>
+          </div>
+          <Link className="button primary lg" to="/scan">
+            Scan your home
+          </Link>
         </section>
       </main>
 

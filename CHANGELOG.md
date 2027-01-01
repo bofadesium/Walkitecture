@@ -15,6 +15,10 @@ What changed recently, in plain language. Newest first. Every commit adds an ent
 - GitHub now builds and checks the Docker image on ARM, the kind of processor in a Raspberry Pi, too, and starts it the way it runs
   there.
 - How it works: `docker-compose.pi.yml` (new), and the job `image` in `ci.yml`.
+- Tested: on GitHub's ARM computers the image builds, starts with the Pi's setup, and reads the example drawings as the tests expect
+  (29 tests, those of the sandbox among them). Some lengths differ by about a centimeter from a PC's. The setup was also started twice on a PC. An account with an uploaded plan went from one to the other as the guide says.
+  The app only listens on the computer itself, the database isn't reachable from the tunnel's network, and the limit on logins holds
+  when the visitor's address is made up. Not tried on a real Raspberry Pi or with a real tunnel.
 
 ## 2027-01-01 — Scan your home into a floor plan and a 3D model, and a place for the video on the front page
 

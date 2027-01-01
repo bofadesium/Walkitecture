@@ -2,6 +2,18 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-01 — A Raspberry Pi with 2 GB of memory is enough, and GitHub builds the app for it
+
+- **The Pi no longer builds the app,** because one step of that needs 1.3 GB of memory by itself. GitHub builds it from `main`, when all
+  checks have passed, and puts it on `ghcr.io`, where the Pi downloads it. The owner of the repository has to make that package public
+  once. `LIBREDWG_JOBS` is gone again.
+- **It fits 2 GB.** On a Pi, the app reads one drawing at a time and gets 1.2 GB of memory. With more, `PARSE_WORKERS` and
+  `BACKEND_MEMORY_LIMIT` in `.env` raise that.
+- How it works: the job `publish` in `ci.yml`, and `docker-compose.pi.yml`.
+- Tested with 1.2 GB for the app, on a PC: three of the example drawings, the example picture and a scan of 70 megapixels were read,
+  with at most 1.1 GB. With 1 GB, the scan failed with a message, and the app went on. The job `publish` only runs on `main`, so it hasn't
+  run yet. Not tried on a real Raspberry Pi.
+
 ## 2027-01-01 — The site can run on a Raspberry Pi, behind a Cloudflare Tunnel
 
 - **New guide, [`docs/raspberry-pi.md`](docs/raspberry-pi.md).** Visitors come through a Cloudflare Tunnel, at an address of one's own.

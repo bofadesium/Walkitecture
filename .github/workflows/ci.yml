@@ -4,6 +4,7 @@
 #   frontend   lint, unit tests, type check and build, and that the API types match the contract
 #   image      builds the Docker image, starts it like docker-compose.yml does, converts the example drawings and
 #              runs the tests that need the DWG converter; on a PC's processor and on a Raspberry Pi's (ARM)
+#   publish    on main, when the rest has passed: puts the ARM image on ghcr.io for a Raspberry Pi to download
 name: CI
 
 on:
@@ -109,6 +110,7 @@ jobs:
           COMPOSE_FILE: docker-compose.yml:docker-compose.pi.yml
           COMPOSE_PROJECT_NAME: walkitecture-pi # a database of its own
           BACKEND_PORT: 8001 # the one from above still has 8000
+          WALKITECTURE_IMAGE: walkitecture-backend # the one just built
           POSTGRES_PASSWORD: only-for-this-check
           JWT_SECRET: only-for-this-check-and-32-characters-long
         run: |
@@ -120,3 +122,28 @@ jobs:
       - name: What the containers said
         if: failure()
         run: docker compose logs
+
+  # A Raspberry Pi downloads this image, see docs/raspberry-pi.md. Everything comes from the cache of the job above.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend, image]
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/walkitecture:arm64
+            ghcr.io/${{ github.repository_owner }}/walkitecture:arm64-${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=image-arm64

@@ -2,6 +2,21 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-02 — The detector's training goes on where it was stopped
+
+This is about training the furniture detector on the Jetson. Nothing changes in the app.
+
+- **`train_loop.py --resume` finishes the round that was cut short,** from its last epoch, with the settings and optimizer
+  state that it had. Then it scores that round like any other and goes on with the next one. Before, a loop that started
+  again began a new round from the best model so far, and the epochs of the stopped round were lost.
+- **Rounds are numbered on from the last one,** so a loop that starts again writes over none of them. Its first round was
+  called loop001 every time, the folder of a round that was there already.
+- On the Jetson, round 5's first round, stopped after 15 of its 20 epochs, trains on from epoch 16 with Ultralytics' own
+  resume, which is what `--resume` does.
+- How it works: `cut_short`, `finish` and `settle` in `detector/train_loop.py`; the commands are in `detector/README.md`.
+- Tested: 119 detector tests, 6 of them new, with a stand-in for Ultralytics. 5 of the new ones fail with the loop as it
+  was. ruff.
+
 ## 2027-01-01 — A Raspberry Pi with 2 GB of memory is enough, and GitHub builds the app for it
 
 - **The Pi no longer builds the app,** because one step of that needs 1.3 GB of memory by itself. GitHub builds it from `main`, when all

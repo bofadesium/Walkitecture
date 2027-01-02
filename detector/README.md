@@ -154,6 +154,11 @@ Each round fine-tunes the best model so far for 30 more epochs and keeps the res
 improves; the test score is logged but never used to choose, so it stays honest. The best model is always in `detector/runs/furniture/champion/`, and `loop.csv` has every
 round's score. To stop after the current round: `touch detector/runs/furniture/STOP`.
 
+Rounds are numbered on from the last one in `detector/runs/furniture/`, so a loop that starts again writes over none of
+them. To go on where a stopped loop left off, remove `STOP` and start the loop again with the same arguments and
+`--resume`. It first trains the round that was cut short on from its last epoch, with the settings and optimizer state
+that it had, scores it like any other round and then goes on with the next one.
+
 ## 4. Check a model on a picture
 
 `detector/eval/` has hand-made boxes for plan pictures that we may not train on, such as

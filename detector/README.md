@@ -159,6 +159,10 @@ them. To go on where a stopped loop left off, remove `STOP` and start the loop a
 `--resume`. It first trains the round that was cut short on from its last epoch, with the settings and optimizer state
 that it had, scores it like any other round and then goes on with the next one.
 
+Every training, score and export runs in a process of its own, which gives its memory back when it ends. On a Jetson,
+the GPU's memory is the computer's: a round that was trained in the process that had just scored and exported the
+champion ran short of it in its validations. Killing the loop ends the step that runs as well.
+
 ## 4. Check a model on a picture
 
 `detector/eval/` has hand-made boxes for plan pictures that we may not train on, such as

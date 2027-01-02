@@ -19,7 +19,9 @@ This is about training the furniture detector on the Jetson. Nothing changes in 
 - Tested: 123 detector tests, 4 of them new. One runs steps in real new processes and gets their results and errors
   back, one kills a loop and checks that its step ends, one checks how a step starts processes of its own, and one
   that the loop loads no model itself: the stand-in for Ultralytics fails outside a step. ruff finds nothing new.
-  Not yet tried with Ultralytics itself, which can't be installed here.
+- On the Jetson, with Ultralytics, round 5's second round went on from epoch 4 in a fresh process. Its swap peaked
+  at 4.3 GB, where it had reached 6.8, and the least memory free was 222 MB instead of 143. The driver still refused
+  memory in 1 of its first 2 validations there, against 2 of 3 before, and the training went on each time.
 
 ## 2027-01-02 — The detector's training goes on where it was stopped
 

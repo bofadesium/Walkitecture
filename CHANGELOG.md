@@ -2,6 +2,42 @@
 
 What changed recently, in plain language. Newest first. Every commit adds an entry here (see `CLAUDE.md`).
 
+## 2027-01-02 — Each training, score and export of the detector runs in a fresh process
+
+This is about training the furniture detector on the Jetson. Nothing changes in the app.
+
+- **`train_loop.py` trains, scores and exports each in a process of its own,** which gives its memory back when it
+  ends. On the Jetson, the GPU's memory is the computer's. Round 5's second round was trained in the process that
+  had just scored the round before and exported it as the new champion. In each of its first two validations, the
+  GPU's driver refused memory, and swap reached 6.8 of 8.2 GB. The training went on each time, but the next refusal
+  could end it. The round before, trained in a process of its own, had none.
+- **The loop itself no longer loads PyTorch.** It only waits for its steps.
+- **Killing the loop still stops its training:** the kernel ends the step that runs with it.
+- **A training starts its data loaders as before,** forked from it, as a program does on Linux. A process that
+  was started to run a step would have started them the same way as itself, each with its own PyTorch.
+- How it works: `apart`, `_step_begins` and `yolo` in `detector/train_loop.py`.
+- Tested: 123 detector tests, 4 of them new. One runs steps in real new processes and gets their results and errors
+  back, one kills a loop and checks that its step ends, one checks how a step starts processes of its own, and one
+  that the loop loads no model itself: the stand-in for Ultralytics fails outside a step. ruff finds nothing new.
+- On the Jetson, with Ultralytics, round 5's second round went on from epoch 4 in a fresh process. Its swap peaked
+  at 4.3 GB, where it had reached 6.8, and the least memory free was 222 MB instead of 143. The driver still refused
+  memory in 1 of its first 2 validations there, against 2 of 3 before, and the training went on each time.
+
+## 2027-01-02 — The detector's training goes on where it was stopped
+
+This is about training the furniture detector on the Jetson. Nothing changes in the app.
+
+- **`train_loop.py --resume` finishes the round that was cut short,** from its last epoch, with the settings and optimizer
+  state that it had. Then it scores that round like any other and goes on with the next one. Before, a loop that started
+  again began a new round from the best model so far, and the epochs of the stopped round were lost.
+- **Rounds are numbered on from the last one,** so a loop that starts again writes over none of them. Its first round was
+  called loop001 every time, the folder of a round that was there already.
+- On the Jetson, round 5's first round, stopped after 15 of its 20 epochs, trains on from epoch 16 with Ultralytics' own
+  resume, which is what `--resume` does.
+- How it works: `cut_short`, `finish` and `settle` in `detector/train_loop.py`; the commands are in `detector/README.md`.
+- Tested: 119 detector tests, 6 of them new, with a stand-in for Ultralytics. 5 of the new ones fail with the loop as it
+  was. ruff.
+
 ## 2027-01-01 — A Raspberry Pi with 2 GB of memory is enough, and GitHub builds the app for it
 
 - **The Pi no longer builds the app,** because one step of that needs 1.3 GB of memory by itself. GitHub builds it from `main`, when all
